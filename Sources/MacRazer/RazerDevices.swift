@@ -195,6 +195,9 @@ struct RazerDeviceInfo {
     /// take OpenRazer's polling_rate2 pair instead (`RazerCommands.getPollingRate2`). USB only:
     /// Bluetooth has no polling command at all.
     var usesPollingRate2 = false
+    /// The polling command, when it is neither the classic one nor polling_rate2
+    /// (`pollingCommand(pid:)`). Nil follows `usesPollingRate2`.
+    var pollingCommand: PollingCommand? = nil
     /// The highest rate the picker offers. 1000 Hz unless the vendor spec or a report shows
     /// more; only a polling_rate2 mouse can go past it. A top that's too high only costs
     /// failed writes: each change is read back, so a rate the mouse can't take shows as a
@@ -769,9 +772,12 @@ enum RazerDevices {
         // unverified until another dongle says the same.
         // Two more 0.12.1 reports (2026-12-08, firmware v1.0, two Macs, one with no Razer
         // software) got the same 0x05, and so did two on 0.13.0 (2026-12-13). Five reports agree, so
-        // the picker is hidden and a profile leaves the rate alone (`ignoresPollingWrites`). The
-        // test still tries it, so polling stays unverified.
-        .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, ignoresPollingWrites: true),
+        // the picker was hidden and a profile left the rate alone (`ignoresPollingWrites`).
+        // k4ton found why (#55, firmware v1.0): this dongle takes its own pair, 00:0E to set and
+        // 00:8E to read (`PollingCommand.basiliskV4HyperSpeed`, openrazer/openrazer#2959). On
+        // their mouse it read 1000 Hz, set 500 Hz and read 500 back. So the picker is back with
+        // 125, 500 and 1000 Hz. One mouse so far: polling stays unverified, and the test asks.
+        .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, pollingCommand: .basiliskV4HyperSpeed),
         // Basilisk V4 Pro over the dongle (in-app report, no credit given): battery, DPI and
         // stages, static color and brightness passed with 0x1f. LOGO and SCROLL answer
         // brightness, ZERO and BACKLIGHT return 0x03. The classic polling command answers
@@ -1532,9 +1538,16 @@ enum RazerDevices {
     static func verifiesBrightnessWrite(pid: Int) -> Bool { info(pid: pid)?.verifiesBrightnessWrite ?? false }
     static func usesPollingRate2(pid: Int) -> Bool { info(pid: pid)?.usesPollingRate2 ?? false }
     static func maxPollingRate(pid: Int) -> Int { info(pid: pid)?.maxPollingRate ?? 1000 }
+    /// The polling command a mouse takes: the row's own, else polling_rate2 or the classic one.
+    static func pollingCommand(pid: Int?) -> PollingCommand {
+        guard let pid, let row = info(pid: pid) else { return .classic }
+        return row.pollingCommand ?? (row.usesPollingRate2 ? .rate2 : .classic)
+    }
     /// The rates the picker offers, lowest first. The classic command's three for most mice,
-    /// and every polling_rate2 rate up to the row's `maxPollingRate` for the newer ones.
+    /// every polling_rate2 rate up to the row's `maxPollingRate` for the newer ones, and the
+    /// Basilisk V4 HyperSpeed dongle's own three.
     static func pollingRates(pid: Int?) -> [Int] {
+        if pollingCommand(pid: pid) == .basiliskV4HyperSpeed { return RazerCommands.pollingRatesV4HyperSpeed }
         guard let pid, let row = info(pid: pid), row.usesPollingRate2 else { return RazerCommands.supportedPollingRates }
         return RazerCommands.pollingRate2Codes.map(\.hz).filter { $0 <= row.maxPollingRate }.sorted()
     }

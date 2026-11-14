@@ -1306,7 +1306,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let d: Int? = dev.isBluetooth
             ? activeDpiStage.map { stages[$0] }
             : read(ActiveSlotChannel.pointed(dpiRead.report, at: dpiSlot)) { Int(dpiRead.parse($0).x) }
-        let pollRead = RazerCommands.pollingRateRead(usesPollingRate2: RazerDevices.usesPollingRate2(pid: dev.productID))
+        let pollRead = RazerCommands.pollingRateRead(command: RazerDevices.pollingCommand(pid: dev.productID))
         let p = read(pollRead.report, pollRead.parse)
         let brightnessLedRead = RazerDevices.brightnessLed(pid: dev.productID)
         let lightSlot = followsLighting ? activeSlot : Razer.varstore
@@ -2429,10 +2429,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// OpenRazer's writes, then a read-back, and the read decides (from fn-milans's Basilisk
     /// V4 Pro work, #55). Polling_rate2 is USB only, so that mouse is always an `HIDDevice`.
     private static func sendPollingRate(_ hz: Int, to dev: any RazerTransport) -> Bool {
-        guard let hid = dev as? HIDDevice, RazerDevices.usesPollingRate2(pid: hid.productID) else {
+        let command = RazerDevices.pollingCommand(pid: dev.productID)
+        guard let hid = dev as? HIDDevice, command != .classic else {
             return (try? dev.sendWithRetry(RazerCommands.setPollingRate(hz))) != nil
         }
-        return (try? DeviceProbe.writePollingRate(hid, hz: hz, usesPollingRate2: true))?.confirmed ?? false
+        return (try? DeviceProbe.writePollingRate(hid, hz: hz, command: command))?.confirmed ?? false
     }
 
     /// The onboard slot lighting goes to: the one in use on a model in
