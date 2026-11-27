@@ -49,8 +49,8 @@ Razer mice that use the same HID protocol family, but those are untested, so tre
   Mouse Fix, SteerMouse, BetterMouse) takes the side buttons' clicks first, the page names it
   so you know which one to quit.
 - **DPI button remap** over Bluetooth on the Basilisk V3 X HyperSpeed and the Cobra
-  HyperSpeed. On the Cobra it takes any action, a gesture included, through the mouse's driver
-  mode (see [The DPI button](#the-dpi-button)).
+  HyperSpeed, and on the Cobra's USB cable. On the Cobra it takes any action, a gesture
+  included, through the mouse's driver mode (see [The DPI button](#the-dpi-button)).
 - **Reverse scrolling on Razer mice**, under Settings › General. Reverses wheel and tilt
   scrolling on Razer mice while trackpads and other mice keep their directions. Off by
   default and saved once for the app. Requires Accessibility and MacRazer running; it does
@@ -320,18 +320,19 @@ moving and the **Click** action runs.
 - **Only the extra buttons** (the ones macOS reports as "other" mouse buttons) can be gestures,
   not the left and right buttons. The Click action fires when the button comes back up, so a
   gesture button can't be held to drag. The Cobra HyperSpeed's DPI button can be a gesture too,
-  over Bluetooth (see [The DPI button](#the-dpi-button)).
+  over Bluetooth or on its USB cable (see [The DPI button](#the-dpi-button)).
 - Like every remap, it works while MacRazer is running and the mouse is connected, and needs
   Accessibility. MacRazer only watches pointer drags while at least one button is a gesture.
 
 ### The DPI button
 
 Over Bluetooth, the DPI button of the **Basilisk V3 X HyperSpeed** and the **Cobra
-HyperSpeed** can be set to another action, in a section of Configure Buttons that appears only
-for those mice on Bluetooth. A function the mouse can do itself (DPI Cycle, a mouse button, a
-keyboard shortcut it can type) is written to the button's entry (`0x60`) in the mouse's
-function table, and keeps working without MacRazer. The two mice differ in what else they
-take and how MacRazer carries it out:
+HyperSpeed** can be set to another action, and so can the Cobra's on its USB cable, through
+driver mode alone (see *On the USB cable* below). It's a section of Configure Buttons that
+appears only for those mice on those links. Over Bluetooth, a function the mouse can do itself
+(DPI Cycle, a mouse button, a keyboard shortcut it can type) is written to the button's entry
+(`0x60`) in the mouse's function table, and keeps working without MacRazer. The two mice differ
+in what else they take and how MacRazer carries it out:
 
 - **Basilisk V3 X:** Double Click and the media keys, as before. The mouse types **F20** and
   MacRazer turns it into the action, which needs Accessibility and Input Monitoring. Nothing
@@ -378,10 +379,10 @@ stops acting on the DPI button and reports it as "private keys" in HID input rep
 
 How driver mode is handled:
 
-- **When it is on.** Only while the Cobra is connected over Bluetooth, the DPI button has an
-  action MacRazer carries out, and Accessibility and Input Monitoring are both granted (without
-  them the button keeps cycling DPI in the firmware rather than doing nothing). The section
-  shows where it stands, and why when it couldn't be set.
+- **When it is on.** Only while the Cobra is connected over Bluetooth or its USB cable (not
+  the dongle), the DPI button has an action MacRazer carries out, and Accessibility and Input
+  Monitoring are both granted (without them the button keeps cycling DPI in the firmware rather
+  than doing nothing). The section shows where it stands, and why when it couldn't be set.
 - **Accessibility applies at once; Input Monitoring needs a reopen.** MacRazer looks at the
   permissions again when the popover or the Buttons page opens, and every 3 seconds while one
   of the two is all that is missing. Input Monitoring turned on while MacRazer runs takes effect
@@ -412,6 +413,19 @@ How driver mode is handled:
   when it comes back. If MacRazer crashes or is killed, the DPI button **does nothing** until
   the mouse sleeps, reconnects or is switched off and on, or until MacRazer runs again, reads
   the mode once and writes normal mode back.
+- **On the USB cable.** Plugged in by cable, the Cobra's DPI button works through the same
+  driver mode, with the same actions, gestures and Hold slot as over Bluetooth. The mode is set
+  with a different command (read `00 84`, set `00 04` with `03 00` or `00 00`, in the cable's
+  90-byte report), and the keys it reports are the same (`0x52` short press, `0xD2` long
+  press). The difference is that nothing is written to the button's entry over USB: **DPI
+  Cycle (default)** is the firmware's own, and every other choice, a mouse button or a keyboard
+  shortcut included, is carried out by MacRazer and needs it running with Accessibility and
+  Input Monitoring. Tried on a real Cobra on its cable (macOS 27.2.1): a short press, a long
+  press and hold and swipe work, and driver mode stayed on across the app's 30-second checks.
+  **Not verified:** sleep and wake on the cable, what happens to driver mode when you unplug
+  the cable and the mouse moves to the dongle, and whether the "DPI Cycle (default)" label is
+  right on the cable if you had written another function to the button over Bluetooth (the
+  entry can't be read over USB).
 
 Both mice:
 
@@ -421,8 +435,8 @@ Both mice:
   mouse's onboard profile 1, so MacRazer only writes while the mouse is on that profile and asks
   you to switch to it otherwise. The device mode is the only other thing written, and only to
   the Cobra.
-- **Not supported:** the USB cable and the 2.4 GHz dongle. There the firmware handles the DPI
-  button onboard.
+- **Not supported:** the 2.4 GHz dongle, where nothing has been tried on the Cobra, and the
+  Basilisk V3 X on its cable or dongle. There the firmware handles the DPI button onboard.
 - **What has been tried on a real Cobra:** the entry write, with the read before and the read
   back. A trace on a Cobra over Bluetooth captured the device mode write accepted and read back,
   the link staying stable, the two keys behaving as described and normal mode restored on quit.

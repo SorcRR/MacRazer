@@ -92,6 +92,7 @@ Built in [`RazerCommands.swift`](../Sources/MacRazer/RazerCommands.swift). VID `
 | Get charging | `0x07` / `0x84` | `0x02` | response `args[1]` != 0 = charging. |
 | Get / Set DPI | `0x04` / `0x85` / `0x05` | `0x07` | VARSTORE + big-endian x/y; clamp **100-45000** (arbitrary DPI). |
 | Get / Set poll | `0x00` / `0x85` / `0x05` | `0x01` | 1000->`0x01`, 500->`0x02`, 125->`0x08` (basic set only). |
+| Get / Set device mode | `0x00` / `0x84` / `0x04` | `0x02` | `args[0]` is the mode, `03` driver and `00` normal, `args[1]` is `00`. Sent only to a mouse with `dpiButtonPrivateKeys`, once per read or write (§6.3.3). Confirmed on a Cobra HyperSpeed by cable (transaction id `0x1f`). |
 | Lighting effect | `0x0F` / `0x02` | varies | extended-matrix on **ZERO_LED (0x00)**; effect ids: none `0x00`, static `0x01`, breathing `0x02`, spectrum `0x03`, wave `0x04`. Breathing takes one colour (arg size `0x09`), two (`0x0C`) or none for random (`0x06`). |
 | Get / Set brightness | `0x0F` / `0x84` / `0x04` | `0x03` | value 0-255. LED group is **per model** (`RazerDevices.brightnessLed`), never ZERO_LED — see quirk below. |
 
@@ -167,8 +168,9 @@ on the Cobra HyperSpeed (Bluetooth PID `0x00DC`, vendor `0x068E`).
  on, and just after a wake the Cobra took it, read it back and then dropped it as it finished
  starting (§6.3.3). Only `DeviceMode` values can be built into the write
  (`deviceModeRequest(_:)`), it is only sent to a mouse with `RazerDevices.dpiButtonPrivateKeys`,
- and `BluetoothDevice.setDeviceMode(_:readFirst:)` reads first, writes once and reads back
- (`DeviceModeError`), through an exchange that is sent once and never retried.
+ and `setDeviceMode(_:readFirst:)` (`DeviceModeLink`, shared with USB, where the same two bytes
+ are command `0x00`/`0x04`, §3.3) reads first, writes once and reads back (`DeviceModeError`),
+ through an exchange that is sent once and never retried.
  `DPIStageTable.nextStage()` is the stage after the active one, for the software DPI cycle.
 - `BLEProtocol` translates `RazerReport` requests and replies, so `MouseController` and the
  `RazerCommands` parsers are shared with USB. Commands without a BLE equivalent (polling
@@ -698,16 +700,19 @@ four system presets does not fire once: it drives a swipe that follows the point
  turning it off mid-swipe cancelling the swipe for both, changing it mid-hold ending the hold
  without firing, the saved key being global, and the editor's text).
 
-### 6.3.3 The DPI button and driver mode, `ButtonRemapper.swift` + `DpiDriverMode.swift` + `DpiPrivateKeys.swift` + `BluetoothDevice.swift`
+### 6.3.3 The DPI button and driver mode, `ButtonRemapper.swift` + `DpiDriverMode.swift` + `DpiPrivateKeys.swift` + `BluetoothDevice.swift` + `RazerTransport.swift`
 
 On a mouse with `RazerDevices.supportsDpiButtonBinding` over Bluetooth (the Basilisk V3 X
 HyperSpeed `0x00BA` and the Cobra HyperSpeed `0x00DC`) the DPI button's assignment is entry
 `0x60` of the mouse's onboard function table, and the Buttons page has a "DPI Button" section
 (`DpiCycleBindingSection`, the shared `RemapActionMenu` with the mouse's own functions added).
-USB and the 2.4 GHz dongle are not supported: the firmware handles the button onboard there.
+The Cobra HyperSpeed on its USB cable (`0x00DA`) has the section too, but only driver mode
+reaches its button there and no entry is written (*The Cobra on its cable*, below). The 2.4 GHz
+dongle and the Basilisk's cable are not supported: the firmware handles the button onboard
+there, and nothing has been tried on the Cobra's dongle (`0x00DB`).
 
-- **Choosing** (`ButtonRemapper.dpiButtonAssignment(for:privateKeys:)`, pure): None and
- `.dpiCycle` are the firmware's DPI Cycle (`dpiCycleBlock`); a keystroke whose key
+- **Choosing** (`ButtonRemapper.dpiButtonAssignment(for:privateKeys:onboardEntry:)`, pure):
+ None and `.dpiCycle` are the firmware's DPI Cycle (`dpiCycleBlock`); a keystroke whose key
  `BLEProtocol.hidUsage(forMacKeyCode:)` knows, or a mouse button 1 to 5, is written as the
  mouse's own function. Everything else is MacRazer's, saved as `dpiCycleSoftwareAction`
  (`dpiCycleSoftwareAction-<device key>`), in one of two ways:
@@ -720,7 +725,9 @@ USB and the 2.4 GHz dongle are not supported: the firmware handles the button on
    `DpiButtonPrivateKeys.cobraHyperSpeed`): any action, a gesture included. The entry keeps
    DPI Cycle (an entry already reading it isn't written again), the mouse is put in driver mode
    while the action is saved, and the button's private keys are watched. No F20 and no key
-   events in the tap on this mouse.
+   events in the tap on this mouse. On the cable (`onboardEntry` false) there is no entry to
+   write, so every action but DPI Cycle is MacRazer's, a mouse button or a key the mouse could
+   type over Bluetooth included.
 - **Why driver mode.** The Cobra's DPI button is a tap/hold button: a short press cycles DPI and
  a long press invokes a function only Synapse knows. In normal mode entry `0x60` only fires at
  the release of a short press (an F20 pulse of about 50 ms, nothing while held), and the long
@@ -810,8 +817,9 @@ USB and the 2.4 GHz dongle are not supported: the firmware handles the button on
  quitting while connected restores as before. An observed removal of the mouse's HID device
  (`beginWakeRecovery` with `discardBluetoothSession`) ends the connection for driver mode at
  once (`dpiDriverModeConnectionLost`).
-- **The keys** (`DpiPrivateKeyWatcher`, an `IOHIDManager` on vendor `0x068E` and the product id,
- main thread, Input Monitoring) are watched exactly while `dpiDriverMode` is `.engaged`
+- **The keys** (`DpiPrivateKeyWatcher`, an `IOHIDManager` on vendor `0x068E` and the product id
+ over Bluetooth, and on a cable on the one interface that carries them, `PrivateKeyInterface`
+ below; main thread, Input Monitoring) are watched exactly while `dpiDriverMode` is `.engaged`
  (`privateKeysActive`). A watch that can't start (`startWorks`: no device opened, or the manager
  refused) sets `privateKeyInputBlocked`, so driver mode is no longer wanted; every look at the
  permissions tries an open and close (`canWatch`, nothing sent to the mouse) to lift it. The
@@ -825,8 +833,8 @@ USB and the 2.4 GHz dongle are not supported: the firmware handles the button on
  the **Click** slot. `.dpiCycle` there (or in Hold, or in a direction) calls
  `MouseController.cycleDpiStage()` through `perform`: it reads the stage table, writes
  `DPIStageTable.nextStage()` (the first after the last) and publishes it, since the firmware no
- longer cycles DPI in driver mode. Anywhere else `.dpiCycle` is inert. Any other action fires on
- the short key, and a long press does nothing for it.
+ longer cycles DPI in driver mode (over USB `cycleUSBStage`, below). Anywhere else `.dpiCycle`
+ is inert. Any other action fires on the short key, and a long press does nothing for it.
 - **Gesture data.** `GestureBindings.hold` is offered only for this button
  (`gestureSlots(of:)`); a missing `hold` key decodes as None, and it is encoded only when it
  isn't None, so gestures and profiles saved before it are written exactly as before. A new DPI
@@ -841,6 +849,52 @@ USB and the 2.4 GHz dongle are not supported: the firmware handles the button on
  `.notTheDpiButton`); the write is sent once (`DPIButtonWriteError.notTaken`) and read back
  (`.notReadBack`), with no second write. `MouseController.dpiButtonErrorText` turns each into a
  plain sentence. Entry `0x60` and `SideButtonReset`'s entries `0x04` and `0x05` never overlap.
+- **The Cobra on its cable** (`DeviceModeLink`, `PrivateKeyInterface`,
+ `ButtonRemapper.DpiButtonSection`). The book and the lifecycle above are the same on both
+ links; what differs is how the mode is sent, where the keys come from and what the page offers.
+  - **One link type for the mode.** `DeviceModeLink` (`DpiDriverMode.swift`) is the read and
+   the write one connection needs, each one exchange; `BluetoothDevice` and `HIDDevice`
+   conform. `setDeviceMode` (read first, one write, read back, no second write) and
+   `DeviceModeChange.apply` live there, so `MouseController` runs `syncDpiDriverMode`, the
+   leftover check, the restore and the quit restore on either link, with one
+   `DpiDriverModeBook` per connection.
+  - **The command over USB** (§3.3). `RazerCommands.getDeviceMode()` is `0x00`/`0x84` and
+   `setDeviceMode(_:)` is `0x00`/`0x04` with args `[mode, 0]`, built only from a
+   `BLEProtocol.DeviceMode`; `parseDeviceMode` reads a successful answer to either as the same
+   u16 as over Bluetooth (`03 00` is 3). `HIDDevice` sends each as one `send`, never the retry
+   ladder, and a write counts only when the answer's status is a success. On a real Cobra by
+   cable (firmware v1.0, control interface, transaction id `0x1f`, the 90-byte feature
+   report): the read answered `00 00`; the write with `03 00` was answered with status 02
+   echoing `03 00`; the read then answered `03 00`, and still did seconds later; `00 00`
+   written the same way read back `00 00`.
+  - **Which interface sends the keys.** Over Bluetooth every HID device of the mouse delivers
+   report 4. On the cable only one does: the third of the Cobra's four, a keyboard-usage
+   interface declaring reports 1 to 3 (keyboard, consumer, system control) and reports 4 and 5
+   as 15-byte arrays in Generic Desktop collections of usage 0.
+   `PrivateKeyInterface.matching(productID:)` asks IOKit for Razer's USB vendor, the exact
+   product id and that collection, and `accepts` checks each device again before
+   `DpiPrivateKeyWatcher` opens it. The product id has to be one the registry lists with
+   private keys, as a Huntsman V2 Tenkeyless keyboard (`0x026B`) declares the same collection.
+   The pointer interface is never opened, and the interface's other reports (its keyboard
+   keys) are neither copied nor looked at.
+  - **Registry.** `0x00DA` has `dpiButtonPrivateKeys` (`.cobraHyperSpeed`: a trace of real
+   presses on the cable showed the same `0x52` and `0xD2` as over Bluetooth) and not
+   `supportsDpiButtonBinding`, as no entry is written over USB. The dongle, `0x00DB`, is left
+   out: nothing was tried on it.
+  - **What the page offers** (`ButtonRemapper.dpiButtonSection(pid:bluetooth:)`):
+   `.onboardEntry` for a mouse with an entry to write over Bluetooth, `.driverModeOnly` for
+   private keys without one (the Cobra by cable). `offersDpiButton` is what loads and keeps the
+   saved action. On `driverModeOnly`, `configureDpiCycle` saves the action at once without a
+   write (any binding but DPI Cycle changes nothing), and `RemapView` neither reads the entry
+   nor shows its errors, labels the menu as if the entry held DPI Cycle, offers no firmware
+   mouse functions, and `dpiButtonHelpText(privateKeys:onboardEntry:)` says every choice but
+   DPI Cycle needs MacRazer.
+  - **The software DPI cycle over USB** (`MouseController.cycleUSBStage`). There the current
+   DPI is apart from the stage table, and the button in normal mode moves both, so it reads
+   the table, sets the next stage's DPI first (what the hand feels), writes the table with that
+   stage active (`RazerCommands.DPIStageTable.nextStage()`, the same wrap as over Bluetooth)
+   and reads it back; an active stage other than the one written throws. With one stage
+   nothing is written.
 - **Hardware.** On a Cobra over Bluetooth: the entry write with its read before and after; and,
  through the trace, the device-mode write accepted and read back, the link staying up, the two
  keys as described and normal mode restored on quit. The product code path was then used on
@@ -850,7 +904,14 @@ USB and the 2.4 GHz dongle are not supported: the firmware handles the button on
  on the new connection. Re-arming after sleep was fixed from that trace (the settling and
  notification checks above, with unit tests), and the fix itself has not yet been re-tried on
  the mouse. Not yet tried: the Hold slot. Driver mode is not enabled on the Basilisk:
- unverified there, and another project saw its link fail writing it.
+ unverified there, and another project saw its link fail writing it. On a Cobra on its cable
+ (`0x00DA`, firmware v1.0, macOS 27.2.1): the mode written, read back and held as above; a
+ short press, a long press and hold and swipe working; the keys `0x52` and `0xD2`, with no
+ other code in the trace; and the mode still set across the 30 s re-checks. Not verified on
+ the cable: sleep and wake (the settling and notification checks were written from Bluetooth
+ traces), unplugging it in driver mode and moving to the dongle, and whether "DPI Cycle
+ (default)" is the right label there after another function was written to the entry over
+ Bluetooth, as the entry can't be read over USB.
 - **Gesture trace** (`GestureDebugLog.swift`). Off by default; `defaults write
  com.macrazer.menubar gestureDebugLog -bool true` and a relaunch make it append to
  `~/Library/Logs/MacRazer/gesture.log`: holds and pointer deltas, dock swipe frames, the dock
@@ -860,22 +921,30 @@ USB and the 2.4 GHz dongle are not supported: the firmware handles the button on
  Natural scrolling setting), each change of the follow-the-pointer setting, F20
  timing, the mouse's HID input reports other than pointer movement (`GestureDebugHIDWatch`,
  `HIDREPORT`; a keyboard report only when its keys are F13 to F20,
- `GestureDebugReportFilter`), Razer's GATT characteristics and unsolicited notifications,
- read-only probes once per connection (`BLEProtocol.traceProbeKeys`, `BLEREAD`, built only
- from read keys), each device-mode read and write and why (`DEVMODE`: also the settling
- re-checks scheduled and what each found, a notification that called for a re-check, with its
- code, or was MacRazer's own DPI change, an early re-check called off, and a restore dropped
- because its connection went), the private keys (`PRIVKEY`) and the software DPI cycle. It is
- how the findings above were obtained.
+ `GestureDebugReportFilter`; on a cable also the key interface of a mouse with private keys,
+ reports 4 and 5 whole and any other held to the same rule,
+ `GestureDebugHIDWatch.watchesPrivateKeyInterface`), Razer's GATT characteristics and
+ unsolicited notifications, read-only probes once per connection (`BLEProtocol.traceProbeKeys`,
+ `BLEREAD`, built only from read keys), each device-mode read and write and why (`DEVMODE`,
+ marked "over USB" from `HIDDevice`: also the settling re-checks scheduled and what each found,
+ a notification that called for a re-check, with its code, or was MacRazer's own DPI change,
+ an early re-check called off, and a restore dropped because its connection went), the
+ private keys (`PRIVKEY`, naming a key down that is neither code expected for the mouse) and
+ the software DPI cycle. It is how the findings above were obtained.
 - **Tests.** `DpiButtonPrivateKeyTests` (report 4 and the tracker, report 5's notifications,
  the hold, Click and Hold, DPI Cycle, other actions, resets, the watcher and the notifications
  handed on from it, what driver mode needs, the reopen, the permission timer, asking for Input
  Monitoring once, choosing on both mice, the editor and the texts), `DpiDriverModeTests` (`DpiDriverModeBook`, with the settling
  and notification checks, a disconnect dropping a pending restore and the Cobra's sleep and wake
- trace replayed, and `BluetoothDevice.setDeviceMode` with a mouse made of closures),
- `DpiCycleSoftwareBridgeTests` (the entry's checked write, the Cobra enabled over Bluetooth
- only, error texts), `InteractiveSwipeTests` (the Cobra's long press driving a dock swipe),
- `BLEProtocolTests` (device mode, `nextStage`, the trace's reads) and
+ trace replayed, and `DeviceModeChange.apply` with a mouse made of closures),
+ `DpiButtonUSBTests` (the cable: the two commands and the answers captured on the real mouse,
+ the change over a fake mouse, the book on that link, `cycleUSBStage` and `nextStage`, the key
+ interface matched and a keyboard of the same collection refused, report 4 read as over
+ Bluetooth, the trace's filter for that interface, the section, the assignment and the help on
+ a cable, and the cable's keys driving the same gesture), `DpiCycleSoftwareBridgeTests` (the
+ entry's checked write, the Cobra's entry over Bluetooth only and its cable saving an action
+ without one, error texts), `InteractiveSwipeTests` (the Cobra's long press driving a dock
+ swipe), `BLEProtocolTests` (device mode, `nextStage`, the trace's reads) and
  `GestureDebugTraceTests`. No test touches a real mouse.
 
 ### 6.4 Device test, `DeviceTest*.swift` + the Worker
@@ -1172,17 +1241,17 @@ that path draws the content but needs an explicit size, since there is no window
 | `RazerAccessories.swift` | Keyboards and mousepads whose lighting MacRazer sets (PID, kind, transaction id, LEDs, effects), their interface pick, Synapse detection. |
 | `AccessoryController.swift` | `Accessories`, the list of plugged-in accessories, and one `AccessoryController` each: its own device and queue, follow-the-mouse, who sets colours while Synapse runs. |
 | `AccessoryCard.swift` | An accessory's popover card, and the lighting controls it shares with the mouse's row (swatches, sliders). |
-| `RazerTransport.swift` | Transport protocol shared by USB and Bluetooth, plus the shared retry ladder. |
+| `RazerTransport.swift` | Transport protocol shared by USB and Bluetooth, plus the shared retry ladder; `HIDDevice`'s device mode over USB (`DeviceModeLink`, one `send` per read or write). |
 | `BLEProtocol.swift` | Bluetooth LE framing and `RazerReport` translation, the DPI button's entry 0x60 (`DPIButtonBinding`, `parseDpiButtonBinding`), device mode (`DeviceMode`), `DPIStageTable.nextStage()`, the trace's reads. |
-| `BluetoothDevice.swift` | CoreBluetooth connection to Razer's vendor GATT service; the DPI button's checked write (`writeDpiCycleBinding`), `setDeviceMode`, the trace's GATT and probe hooks. |
+| `BluetoothDevice.swift` | CoreBluetooth connection to Razer's vendor GATT service; the DPI button's checked write (`writeDpiCycleBinding`), the device mode's read and write (`DeviceModeLink`), the trace's GATT and probe hooks. |
 | `BluetoothProbe.swift` | The device test's own Bluetooth connection: GATT services, PnP ID, battery, read-only keys. |
 | `StatusItemClick.swift` | Whether a menu bar icon click opens the popover or the right-click menu. |
 | `FormControls.swift` | The windows' text fields, comment boxes and choice buttons. |
 | `RazerReport.swift` | 90-byte `razer_report` struct + CRC. |
-| `RazerCommands.swift` | Command-byte builders (battery/DPI/poll/RGB/brightness) + Razer constants. |
-| `RazerDevices.swift` | PID to {name, supported, hasBattery} registry; `dpiButtonPrivateKeys` marks a mouse whose DPI button reports private keys in driver mode (the Cobra HyperSpeed). |
-| `DpiPrivateKeys.swift` | The DPI button's private keys (`DpiButtonPrivateKeys`), report 4 (`PrivateKeyReport`), `PrivateKeyTracker`, the mouse's notifications in report 5 (`MouseNotice`, `MouseNoticeReport`), and `DpiPrivateKeyWatcher`. |
-| `DpiDriverMode.swift` | `DpiDriverModeState`, `DpiDriverModeNeed` and the pure `DpiDriverModeBook`: when driver mode is wanted, engaged, re-checked (also as the mouse settles and on its notifications), retried and given back. |
+| `RazerCommands.swift` | Command-byte builders (battery/DPI/poll/RGB/brightness, device mode `getDeviceMode`/`setDeviceMode`/`parseDeviceMode`) + Razer constants. |
+| `RazerDevices.swift` | PID to {name, supported, hasBattery} registry; `dpiButtonPrivateKeys` marks a mouse whose DPI button reports private keys in driver mode (the Cobra HyperSpeed, over Bluetooth and on its cable). |
+| `DpiPrivateKeys.swift` | The DPI button's private keys (`DpiButtonPrivateKeys`), report 4 (`PrivateKeyReport`), `PrivateKeyTracker`, the mouse's notifications in report 5 (`MouseNotice`, `MouseNoticeReport`), `DpiPrivateKeyWatcher`, and `PrivateKeyInterface`, which HID device carries the keys over Bluetooth or on a cable. |
+| `DpiDriverMode.swift` | `DpiDriverModeState`, `DpiDriverModeNeed` and the pure `DpiDriverModeBook`: when driver mode is wanted, engaged, re-checked (also as the mouse settles and on its notifications), retried and given back; `DeviceModeLink` and `DeviceModeChange`, the read and write one connection needs, Bluetooth or USB. |
 | `GestureDebugLog.swift` | The hidden `gestureDebugLog` trace: holds, pointer deltas, the dock swipe method, F20, HID reports (never typed keys), GATT, read-only probes, device mode and private keys, in `~/Library/Logs/MacRazer/gesture.log`. |
 | `BatteryHistory.swift` | Sample log + learned discharge rate + time estimate. |
 | `PopoverView.swift` | Main popover UI + page navigation. |
