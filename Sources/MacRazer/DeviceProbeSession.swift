@@ -46,11 +46,12 @@ struct ActiveSlotChannel: DeviceProbeChannel {
     let base: DeviceProbeChannel
     let slot: UInt8
 
-    /// `base` pointed at the active slot, or `base` itself when the slot is 1 (nothing to
-    /// change) or the read gives no slot in 1...5.
+    /// `base` pointed at the active slot, or `base` itself when the read gives no slot in
+    /// 1...5. Slot 1 is wrapped too, though its commands go out unchanged, so a step can tell
+    /// "slot 1" from "no answer" and record which (`DPIData.onboardSlot`).
     static func wrapping(_ base: DeviceProbeChannel) -> DeviceProbeChannel {
         guard let reply = try? base.sendWithRetry(DeviceTestSteps.activeSlotRead, attempts: 2),
-              let slot = slot(from: reply), slot != Razer.varstore else { return base }
+              let slot = slot(from: reply) else { return base }
         return ActiveSlotChannel(base: base, slot: slot)
     }
 

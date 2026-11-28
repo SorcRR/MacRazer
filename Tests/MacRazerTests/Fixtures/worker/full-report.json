@@ -460,6 +460,7 @@
       "activeStageByte" : 4,
       "firstStageNumber" : 1,
       "maxProbe" : 26000,
+      "onboardSlot" : 2,
       "original" : 6400,
       "readBack" : 6350,
       "restored" : true,
@@ -736,6 +737,7 @@
         "UNDERGLOW" : 14,
         "ZERO" : 12
       },
+      "onboardSlot" : 2,
       "redShown" : true,
       "restored" : true,
       "turnedRed" : true

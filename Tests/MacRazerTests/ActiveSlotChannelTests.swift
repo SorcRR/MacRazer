@@ -14,6 +14,12 @@ final class ActiveSlotChannelTests: XCTestCase {
         var answersSlotRead = true
         var refusesBrightnessReads = false
         private(set) var brightness: [UInt8: UInt8] = [:]
+        /// DPI per slot, as a raw (hi, lo) pair for X.
+        var dpi: [UInt8: UInt16] = [:]
+        /// Each slot's effect per zone: the effect report's arguments past the slot byte.
+        var effects: [UInt8: [UInt8: [UInt8]]] = [:]
+        /// The zones that answer an effect read (0F/82). Others refuse it.
+        var effectReadable: Set<UInt8> = []
         private(set) var sent: [RazerReport] = []
 
         init(active: UInt8) { self.active = active }
@@ -38,6 +44,21 @@ final class ActiveSlotChannelTests: XCTestCase {
             case (0x0F, 0x84):
                 if refusesBrightnessReads { throw HIDDevice.HIDError.notSupported }
                 reply.arguments[2] = brightness[report.arguments[0]] ?? 255
+            case (0x04, 0x05):
+                dpi[report.arguments[0]] = UInt16(report.arguments[1]) << 8 | UInt16(report.arguments[2])
+            case (0x04, 0x85):
+                let value = dpi[report.arguments[0]] ?? 800
+                for i in [1, 3] {
+                    reply.arguments[i] = UInt8(value >> 8)
+                    reply.arguments[i + 1] = UInt8(value & 0xFF)
+                }
+            case (0x0F, 0x02):
+                effects[report.arguments[0], default: [:]][report.arguments[1]] = Array(report.arguments[2..<12])
+            case (0x0F, 0x82):
+                let led = report.arguments[1]
+                guard effectReadable.contains(led) else { throw HIDDevice.HIDError.notSupported }
+                reply.arguments[0] = 0
+                for (i, b) in (effects[report.arguments[0]]?[led] ?? []).enumerated() { reply.arguments[2 + i] = b }
             default: break
             }
             return reply
@@ -45,6 +66,17 @@ final class ActiveSlotChannelTests: XCTestCase {
 
         /// What the owner sees.
         var shown: UInt8 { brightness[active] ?? 255 }
+
+        /// A zone's static colour in `slot`, nil when it holds another effect or none.
+        func staticColour(slot: UInt8, led: UInt8) -> RGB? {
+            guard let e = effects[slot]?[led], e[0] == 0x01 else { return nil }
+            return RGB(r: e[4], g: e[5], b: e[6])
+        }
+
+        /// Sets a zone's effect in `slot` as Synapse would leave it.
+        func store(_ report: RazerReport, slot: UInt8) {
+            effects[slot, default: [:]][report.arguments[1]] = Array(report.arguments[2..<12])
+        }
     }
 
     private func dim(_ mouse: SlotMouse, activeSlot: Bool) {
@@ -73,8 +105,12 @@ final class ActiveSlotChannelTests: XCTestCase {
     }
 
     func testSlotOneAndNoAnswerLeaveTheCommandsAsTheyWere() {
+        // Slot 1 is wrapped, so the report can say which slot it was, but nothing changes.
         let onOne = SlotMouse(active: 1)
-        XCTAssertFalse(ActiveSlotChannel.wrapping(onOne) is ActiveSlotChannel)
+        let wrapped = try? XCTUnwrap(ActiveSlotChannel.wrapping(onOne) as? ActiveSlotChannel)
+        XCTAssertEqual(wrapped?.slot, 1)
+        let write = RazerCommands.setBrightness(0, led: Razer.logoLed)
+        XCTAssertEqual(wrapped?.pointed(write).arguments, write.arguments)
         let silent = SlotMouse(active: 2)
         silent.answersSlotRead = false
         XCTAssertFalse(ActiveSlotChannel.wrapping(silent) is ActiveSlotChannel)
@@ -164,5 +200,94 @@ extension ActiveSlotChannelTests {
         XCTAssertNotNil(RazerCommands.effectRestore(from: settled, led: Razer.logoLed))
         XCTAssertEqual(channel.settled(reply, for: RazerCommands.getBrightness(led: Razer.logoLed)).arguments[0], 2,
                        "only the effect read is settled")
+    }
+}
+
+extension ActiveSlotChannelTests {
+    /// The DPI step reads, writes and restores the slot in use, and says which it was.
+    func testTheDPIStepRunsOnTheActiveSlot() {
+        let mouse = SlotMouse(active: 2)
+        mouse.dpi = [1: 1600, 2: 800]
+        let record = DeviceTestSteps.recorded(mouse, standard: 0x1F, matrix: 0x1F, activeSlot: true) {
+            DeviceTestSteps.dpi($0, maxProbe: false)
+        }
+        XCTAssertEqual(record.outcome, .passed)
+        XCTAssertEqual(record.data?.original, 800, "slot 2's DPI, not slot 1's")
+        XCTAssertEqual(record.data?.onboardSlot, 2)
+        XCTAssertTrue(mouse.sent.contains { $0.commandClass == 0x04 && $0.commandId == 0x05 && $0.arguments[0] == 2 })
+        XCTAssertEqual(mouse.dpi, [1: 1600, 2: 800], "both slots as they were")
+    }
+
+    /// No slot answer: the step writes slot 1, as the app does, and the report says nothing.
+    func testWithNoSlotAnswerTheReportNamesNoSlot() {
+        let mouse = SlotMouse(active: 2)
+        mouse.answersSlotRead = false
+        let record = DeviceTestSteps.recorded(mouse, standard: 0x1F, matrix: 0x1F, activeSlot: true) {
+            DeviceTestSteps.dpi($0, maxProbe: false)
+        }
+        XCTAssertNil(record.data?.onboardSlot)
+    }
+
+    /// The red goes only to zones whose own effect on the active slot was read, and the app's
+    /// own setting (what it keeps on slot 1) is never written to the slot in use.
+    func testTheRedSkipsAZoneWhoseEffectCantBeReadBack() throws {
+        let mouse = SlotMouse(active: 2)
+        let blue = RGB(r: 0, g: 0, b: 255)
+        mouse.store(RazerCommands.setStatic(led: Razer.logoLed, rgb: blue), slot: 2)
+        mouse.store(RazerCommands.setStatic(led: Razer.scrollLed, rgb: blue), slot: 2)
+        mouse.effectReadable = [Razer.logoLed]   // the scroll wheel's effect can't be read
+        var swept = RazerCommands.getBrightness(led: Razer.logoLed)
+        swept.arguments[2] = 200
+        let sweep = [DeviceProbe.LEDAnswer(name: "LOGO", led: Razer.logoLed,
+                                           result: .success(.init(value: 200, response: swept)))]
+        let green = RGB(r: 0, g: 255, b: 0)
+        let appSetting = [RazerCommands.setStatic(led: Razer.logoLed, rgb: green),
+                          RazerCommands.setStatic(led: Razer.scrollLed, rgb: green)]
+        let red = RGB(r: 255, g: 0, b: 0)
+        let reds = [RazerCommands.setStatic(led: Razer.logoLed, rgb: red),
+                    RazerCommands.setStatic(led: Razer.scrollLed, rgb: red)]
+        let record = DeviceTestSteps.recorded(mouse, standard: 0x1F, matrix: 0x1F, activeSlot: true) {
+            DeviceTestSteps.lighting($0, sweep: sweep, restoreEffect: appSetting, red: reds,
+                                     seconds: 0, wait: { _ in })
+        }
+        let data = try XCTUnwrap(record.data)
+        XCTAssertTrue(data.redShown)
+        XCTAssertTrue(data.restored)
+        XCTAssertEqual(data.onboardSlot, 2)
+        XCTAssertEqual(mouse.staticColour(slot: 2, led: Razer.logoLed), blue, "the logo's own colour back")
+        XCTAssertEqual(mouse.staticColour(slot: 2, led: Razer.scrollLed), blue, "the scroll wheel never touched")
+        XCTAssertFalse(mouse.sent.contains { $0.commandId == 0x02 && $0.arguments[6...8] == [0, 255, 0] },
+                       "the app's setting never sent")
+    }
+
+    /// With no zone's own effect readable on the active slot, nothing turns red, and that
+    /// isn't a failed restore.
+    func testNoReadableEffectMeansNoRedAndNothingToRestore() throws {
+        let mouse = SlotMouse(active: 2)
+        var swept = RazerCommands.getBrightness(led: Razer.logoLed)
+        swept.arguments[2] = 200
+        let sweep = [DeviceProbe.LEDAnswer(name: "LOGO", led: Razer.logoLed,
+                                           result: .success(.init(value: 200, response: swept)))]
+        let record = DeviceTestSteps.recorded(mouse, standard: 0x1F, matrix: 0x1F, activeSlot: true) {
+            DeviceTestSteps.lighting($0, sweep: sweep,
+                                     restoreEffect: [RazerCommands.setStatic(led: Razer.logoLed, rgb: RGB(r: 0, g: 255, b: 0))],
+                                     red: [RazerCommands.setStatic(led: Razer.logoLed, rgb: RGB(r: 255, g: 0, b: 0))],
+                                     seconds: 0, wait: { _ in })
+        }
+        let data = try XCTUnwrap(record.data)
+        XCTAssertTrue(data.dimShown)
+        XCTAssertFalse(data.redShown)
+        XCTAssertTrue(data.restored)
+        XCTAssertNil(mouse.effects[2])
+    }
+
+    /// The button step's watch reads DPI from the slot in use, so a DPI button there shows.
+    func testTheStateWatchReadsTheActiveSlotsDPI() {
+        let mouse = SlotMouse(active: 2)
+        mouse.dpi = [1: 1600, 2: 800]
+        let channel = FixedTransactionChannel(base: mouse, standard: 0x1F, matrix: 0x1F, overrides: [:])
+        XCTAssertEqual(DeviceTestSteps.mouseState(channel, activeSlot: true).dpi, 800)
+        XCTAssertEqual(DeviceTestSteps.mouseState(channel, activeSlot: true).slot, 2)
+        XCTAssertEqual(DeviceTestSteps.mouseState(channel).dpi, 1600, "other models read slot 1")
     }
 }

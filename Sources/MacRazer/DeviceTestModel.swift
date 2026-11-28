@@ -808,7 +808,7 @@ final class DeviceTestModel: ObservableObject {
     /// read on a dongle would otherwise push it past the press that caused it.
     private func startStateWatch() {
         stateWatch?.cancel()
-        let standard = standardId, matrix = matrixId, overrides = overrides
+        let standard = standardId, matrix = matrixId, overrides = overrides, activeSlot = activeSlot
         stateWatch = Task { [weak self] in
             var last: (dpi: Int?, slot: Int?)?
             var silentRounds = 0
@@ -816,7 +816,8 @@ final class DeviceTestModel: ObservableObject {
                 guard let controller = self?.controller, let ms = self?.buttonStepMs else { return }
                 let state = try? await controller.runDeviceTestStep { device in
                     DeviceTestSteps.mouseState(FixedTransactionChannel(base: device, standard: standard,
-                                                                       matrix: matrix, overrides: overrides))
+                                                                       matrix: matrix, overrides: overrides),
+                                               activeSlot: activeSlot)
                 }
                 guard !Task.isCancelled, let self else { return }
                 if let state, state.dpi != nil || state.slot != nil {

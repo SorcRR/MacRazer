@@ -159,6 +159,10 @@ struct DeviceReport: Codable, Equatable {
         /// Optional, run only when asked: what the mouse kept when asked for the protocol's
         /// ceiling. A mouse that clamps reads back its real maximum.
         var maxProbe: Int?
+        /// The onboard slot the step wrote to, on a model in `RazerDevices.testsInActiveSlot`
+        /// whose slot read answered. Nil everywhere else, including such a model whose slot
+        /// read didn't answer: the step then wrote to slot 1, as the app does.
+        var onboardSlot: Int?
     }
 
     struct PollingData: Codable, Equatable {
@@ -182,6 +186,8 @@ struct DeviceReport: Codable, Equatable {
         var dimmed: Bool?
         var turnedRed: Bool?
         var restored: Bool = false
+        /// The onboard slot the step wrote to, as for `DPIData.onboardSlot`.
+        var onboardSlot: Int?
 
         /// Something was shown, so there are questions to ask. Red alone on a light without
         /// brightness (`colourOnly`).
@@ -459,10 +465,17 @@ enum DeviceTestSteps {
 
     /// The mouse's DPI and active profile slot, for the button step's watch (`ButtonEvent`).
     /// One attempt each: it runs twice a second, and a miss is only a gap. Nil for a read the
-    /// mouse refuses or doesn't answer.
-    static func mouseState(_ channel: DeviceProbeChannel) -> (dpi: Int?, slot: Int?) {
-        let dpi = (try? channel.send(RazerCommands.getDPI())).map { Int(RazerCommands.parseDPI($0).x) }
-        let slot = (try? channel.send(activeSlotRead)).map { Int($0.arguments[0]) }
+    /// mouse refuses or doesn't answer. With `activeSlot` (`RazerDevices.testsInActiveSlot`),
+    /// the DPI is read from the slot just read, as the DPI step reads it, so a DPI button
+    /// pressed on slot 2 shows as a change.
+    static func mouseState(_ channel: DeviceProbeChannel, activeSlot: Bool = false) -> (dpi: Int?, slot: Int?) {
+        let slotReply = try? channel.send(activeSlotRead)
+        let slot = slotReply.map { Int($0.arguments[0]) }
+        var dpiChannel = channel
+        if activeSlot, let active = slotReply.flatMap(ActiveSlotChannel.slot(from:)) {
+            dpiChannel = ActiveSlotChannel(base: channel, slot: active)
+        }
+        let dpi = (try? dpiChannel.send(RazerCommands.getDPI())).map { Int(RazerCommands.parseDPI($0).x) }
         return (dpi, slot)
     }
 
@@ -879,6 +892,7 @@ enum DeviceTestSteps {
     static func dpi(_ channel: DeviceProbeChannel, maxProbe: Bool, singleAxis: Bool = false) -> DeviceReport.StepRecord<DeviceReport.DPIData> {
         var record = DeviceReport.StepRecord<DeviceReport.DPIData>()
         var data = DeviceReport.DPIData()
+        data.onboardSlot = (channel as? ActiveSlotChannel).map { Int($0.slot) }
         do {
             let original = try DeviceProbe.readDPI(channel).value
             data.original = Int(original.x)
@@ -982,10 +996,12 @@ enum DeviceTestSteps {
             guard let reading = try? answer.result.get() else { return nil }
             return (answer.name, answer.led, reading.value)
         }
+        let slotted = channel as? ActiveSlotChannel
+        data.onboardSlot = slotted.map { Int($0.slot) }
         // Identify's sweep read slot 1. On the active slot, each light is read again there,
         // so the restore puts back what the owner had. A light that doesn't answer there is
         // left out: restoring slot 1's value would change the owner's profile.
-        if let slotted = channel as? ActiveSlotChannel {
+        if let slotted {
             let found = answering.count
             answering = answering.compactMap { group in
                 guard let reply = try? channel.sendWithRetry(RazerCommands.getBrightness(led: group.1), attempts: 2),
@@ -997,6 +1013,7 @@ enum DeviceTestSteps {
             if found > 0, answering.isEmpty {
                 record.outcome = .failed
                 record.error = "No light answered brightness on onboard slot \(slotted.slot), though \(found) did on slot 1."
+                record.data = data
                 return record
             }
         }
@@ -1025,16 +1042,25 @@ enum DeviceTestSteps {
                 return (led, own)
             }, uniquingKeysWith: { first, _ in first })
         }
+        // On a model tested on its active slot, `restoreEffect` (the app's own setting) is
+        // what the app keeps on slot 1. Written to the slot in use it would replace the
+        // owner's effect there, so a zone whose own effect can't be read back isn't turned
+        // red at all, and nothing falls back to the app's setting.
+        func redFor(_ own: [UInt8: RazerReport]) -> [RazerReport] {
+            slotted == nil ? red : red.filter { own[$0.arguments[1]] != nil }
+        }
+        let fallbacks = slotted == nil
         guard !answering.isEmpty else {
             // Red alone, then back to each zone's own effect. A light that refuses red is
             // still "not on this mouse", as before.
             if colourOnly, let restoreEffect {
                 let ownEffect = readOwnEffects()
-                let turnedRed = applyLighting(channel, red)
+                let turnedRed = applyLighting(channel, redFor(ownEffect))
                 data.redShown = !turnedRed.isEmpty
                 if data.redShown {
                     wait(seconds)
-                    data.restored = restoreEffects(channel, restoreEffect, own: ownEffect, turnedRed: turnedRed)
+                    data.restored = restoreEffects(channel, restoreEffect, own: ownEffect, turnedRed: turnedRed,
+                                                   fallbacks: fallbacks)
                     record.outcome = .skipped
                     record.data = data
                     return record
@@ -1060,10 +1086,13 @@ enum DeviceTestSteps {
 
         if let restoreEffect {
             for (_, led, _) in lit { _ = try? DeviceProbe.writeBrightness(channel, raw: 255, led: led) }
-            let turnedRed = applyLighting(channel, red)
+            let turnedRed = applyLighting(channel, redFor(ownEffect))
             data.redShown = !turnedRed.isEmpty
             if data.redShown { wait(seconds) }
-            let effectBack = restoreEffects(channel, restoreEffect, own: ownEffect, turnedRed: turnedRed)
+            // On the active slot with no zone's own effect read, nothing was turned red, so
+            // there is nothing to put back.
+            let effectBack = (!fallbacks && turnedRed.isEmpty)
+                || restoreEffects(channel, restoreEffect, own: ownEffect, turnedRed: turnedRed, fallbacks: fallbacks)
             allBack = restoreBrightness(channel, answering) && effectBack && allBack
             _ = restoreBrightness(channel, zones)
         }
@@ -1078,14 +1107,17 @@ enum DeviceTestSteps {
     /// Puts each zone's own effect back, or the app's setting where the zone didn't say or
     /// refuses its own. True when some zone took one and every zone in `turnedRed` did: a
     /// zone that refused the red was never changed, but one that took it and refuses both
-    /// restores is left red.
-    private static func restoreEffects(_ channel: DeviceProbeChannel, _ fallbacks: [RazerReport],
-                                       own: [UInt8: RazerReport], turnedRed: Set<UInt8>) -> Bool {
+    /// restores is left red. Without `fallbacks` (the active slot), only the zones' own
+    /// effects go back, and a zone with none is left as it was.
+    private static func restoreEffects(_ channel: DeviceProbeChannel, _ settings: [RazerReport],
+                                       own: [UInt8: RazerReport], turnedRed: Set<UInt8>,
+                                       fallbacks: Bool = true) -> Bool {
         var anyBack = false, redAllBack = true
-        for fallback in fallbacks {
+        for fallback in settings {
             let led = fallback.arguments[1]
+            guard fallbacks || own[led] != nil else { continue }
             let back = own[led].flatMap { try? DeviceProbe.applyLighting(channel, $0) } != nil
-                || (try? DeviceProbe.applyLighting(channel, fallback)) != nil
+                || (fallbacks && (try? DeviceProbe.applyLighting(channel, fallback)) != nil)
             anyBack = anyBack || back
             if turnedRed.contains(led), !back { redAllBack = false }
         }
