@@ -395,8 +395,16 @@ enum RazerDevices {
         // DPI, polling, static color and brightness passed with 0x1f. LOGO and SCROLL answer
         // brightness, ZERO and BACKLIGHT return 0x03. 16000 is OpenRazer's DPI_MAX. A second
         // report from another owner saw neither the dim nor the red, though every write
-        // succeeded; kept verified until a third report says which one is right.
-        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // succeeded; kept verified until a third report says which one is right. The third
+        // (0.11.0, firmware v1.2, 2026-11-28, no credit given) saw neither either, again with
+        // every write acked: two misses to one pass. Its zone reads answer on LOGO, SCROLL and
+        // the side (0x11), all on spectrum, and ZERO answers as LOGO. That owner's mouse has
+        // three onboard slots with slot 2 active, while every write names slot 1 (the first
+        // argument, OpenRazer's VARSTORE). On the Basilisk V4 Pro (PR #55) a write to a slot
+        // that isn't active is acked and changes nothing, which would explain both misses.
+        // Lighting is hidden until a report shows it working. Its effects also go to each
+        // zone (`effectZones`), in case ZERO_LED is the problem instead.
+        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Naga Classic Edition (in-app report on 0.10.0, firmware v1.0, credit spellbook):
         // wired only, so no battery (0x05). DPI and stages, polling and lighting passed with
         // 0x1f. LOGO and SCROLL answer brightness, both dimmed and came back, and the red
@@ -541,12 +549,15 @@ enum RazerDevices {
         // and polling passed with 0x1f. 0xFF and 0x80 time out. No lighting (every group
         // returns 0x03). 30000 is the vendor spec, as for the Vertical Edition. Its zone effect
         // read answers on 0x00 and 0x0A, though, and a cable report's owner wrote "Lighting no
-        // longer working": it may take effects without brightness, like the Vertical. Not
-        // changed here until that's tried.
-        .init(pid: 0x00D1, name: "Razer Pro Click V2", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
+        // longer working": it may take effects without brightness, like the Vertical. A 0.11.0
+        // report over the dongle (firmware v1.0, 2026-11-28, no credit given) says the same:
+        // brightness 0x03 on every group, zone reads on 0x00 and 0x0A, and the owner wrote that
+        // the mouse does have lights. So it is set up as the Vertical is: effects on ZERO_LED
+        // and 0x0A (`effectZones`), no slider, lighting unverified until the test's red step lands.
+        .init(pid: 0x00D1, name: "Razer Pro Click V2", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false),
         // Its cable (in-app report on firmware v1.0, no credit given): battery, DPI and stages,
         // and polling passed with 0x1f. Lighting as over the dongle.
-        .init(pid: 0x00D0, name: "Razer Pro Click V2 (Wired)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
+        .init(pid: 0x00D0, name: "Razer Pro Click V2 (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false),
         // Pro Click over the dongle and on the cable (in-app reports on firmware v1.2, no credit
         // given): battery, DPI and stages, and polling passed with 0x1f, and every id answers.
         // No lighting: every group answers 0x05. The firmware echoed a 45000 DPI write; 16000
@@ -1209,6 +1220,11 @@ enum RazerDevices {
         0x006C: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed, Razer.rightSideLed],
         // Naga X: scroll wheel and side grid (0x01 and 0x11 answer; 0x00 answers as 0x01).
         0x0096: [Razer.zeroLed, Razer.scrollLed, Razer.leftSideLed],
+        // Naga Trinity: logo, scroll wheel and side grid, from its third report's zone reads.
+        0x0067: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed],
+        // Pro Click V2: its zone read on 0x00 answers as 0x0A, so the effects go there too.
+        0x00D0: [Razer.zeroLed, Razer.underglowLed],
+        0x00D1: [Razer.zeroLed, Razer.underglowLed],
     ]
 
     /// Every LED group an effect write goes to. ZERO_LED alone unless `effectZones` lists
