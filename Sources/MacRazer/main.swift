@@ -884,9 +884,11 @@ case "devicetest":
     let info = RazerDevices.info(pid: dev.productID)
     let (identify, lightSweep) = DeviceTestSteps.identifyMouse(dev, registry: info)
     let (standardId, matrixId) = DeviceTestSteps.chosenIds(identify, registry: info)
-    func step<T>(_ body: (DeviceProbeChannel) -> DeviceReport.StepRecord<T>) -> DeviceReport.StepRecord<T> {
+    func step<T>(slotted: Bool = false,
+                 _ body: (DeviceProbeChannel) -> DeviceReport.StepRecord<T>) -> DeviceReport.StepRecord<T> {
         DeviceTestSteps.recorded(dev, standard: standardId, matrix: matrixId,
-                                 overrides: info?.transactionOverrides ?? [:], body)
+                                 overrides: info?.transactionOverrides ?? [:],
+                                 activeSlot: slotted && RazerDevices.testsInActiveSlot.contains(dev.productID), body)
     }
     status("Running. The mouse's lights will go dark for two seconds.")
     let (interfaces, control) = HIDDevice.interfaceSummaries(vendorId: Razer.vendorId)
@@ -898,9 +900,9 @@ case "devicetest":
         registry: info.map(DeviceReport.Registry.init),
         identify: identify,
         battery: step { DeviceTestSteps.battery($0, expectsBattery: info?.hasBattery) },
-        dpi: step { DeviceTestSteps.dpi($0, maxProbe: false, singleAxis: RazerDevices.singleAxisDPI(pid: dev.productID)) },
+        dpi: step(slotted: true) { DeviceTestSteps.dpi($0, maxProbe: false, singleAxis: RazerDevices.singleAxisDPI(pid: dev.productID)) },
         polling: step { DeviceTestSteps.polling($0, usesPollingRate2: RazerDevices.usesPollingRate2(pid: dev.productID)) },
-        lighting: step {
+        lighting: step(slotted: true) {
             DeviceTestSteps.lighting($0, sweep: lightSweep, restoreEffect: nil,
                                      zoneGroups: DeviceProbe.effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: dev.productID)),
                                      seconds: 2)

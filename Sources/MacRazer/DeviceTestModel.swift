@@ -140,6 +140,8 @@ final class DeviceTestModel: ObservableObject {
     private var matrixId: UInt8 = 0x1F
     /// A known model's per-command ids, used as the app's own traffic would.
     private var overrides: [UInt16: UInt8] = [:]
+    /// The steps write to the mouse's active onboard slot (`RazerDevices.testsInActiveSlot`).
+    private var activeSlot = false
     private var lightSweep: [DeviceProbe.LEDAnswer]?
     private var sessionOpen = false
     /// The Bluetooth test is reading, which `endSession` waits for.
@@ -521,6 +523,7 @@ final class DeviceTestModel: ObservableObject {
             report?.capabilities = result.capabilities
             (standardId, matrixId) = DeviceTestSteps.chosenIds(result.record, registry: info)
             overrides = info?.transactionOverrides ?? [:]
+            activeSlot = RazerDevices.testsInActiveSlot.contains(result.pid)
             lightSweep = result.sweep
             if let focus {
                 for feature in RazerFeature.allCases where !focus.contains(feature) {
@@ -565,16 +568,20 @@ final class DeviceTestModel: ObservableObject {
     }
 
     /// Runs one step over the ids Identify found and stores its record in the report.
+    /// `slotted` is for the steps whose commands take the onboard slot (DPI and lighting):
+    /// on a model in `RazerDevices.testsInActiveSlot`, they go to the active one.
     private func run<T>(_ keyPath: WritableKeyPath<DeviceReport, DeviceReport.StepRecord<T>>,
+                        slotted: Bool = false,
                         _ step: @escaping @Sendable (DeviceProbeChannel) -> DeviceReport.StepRecord<T>) async
     where T: Sendable {
         running = true
         defer { running = false }
-        let standard = standardId, matrix = matrixId, overrides = overrides
+        let standard = standardId, matrix = matrixId, overrides = overrides, activeSlot = activeSlot && slotted
         let record: DeviceReport.StepRecord<T>?
         do {
             record = try await controller.runDeviceTestStep { device in
-                DeviceTestSteps.recorded(device, standard: standard, matrix: matrix, overrides: overrides, step)
+                DeviceTestSteps.recorded(device, standard: standard, matrix: matrix, overrides: overrides,
+                                         activeSlot: activeSlot, step)
             }
         } catch {
             if HIDDevice.isHeldByAnotherApp(error) { return stopHeldByAnotherApp() }
@@ -626,7 +633,7 @@ final class DeviceTestModel: ObservableObject {
     func runDPI() async {
         let probe = maxProbe
         let singleAxis = testedPID.map(RazerDevices.singleAxisDPI(pid:)) ?? false
-        await run(\.dpi) { DeviceTestSteps.dpi($0, maxProbe: probe, singleAxis: singleAxis) }
+        await run(\.dpi, slotted: true) { DeviceTestSteps.dpi($0, maxProbe: probe, singleAxis: singleAxis) }
     }
 
     func runPolling() async {
@@ -651,7 +658,7 @@ final class DeviceTestModel: ObservableObject {
         let colourOnly = colourOnlyLighting
         dimmed = nil
         turnedRed = nil
-        await run(\.lighting) {
+        await run(\.lighting, slotted: true) {
             DeviceTestSteps.lighting($0, sweep: sweep, restoreEffect: restore, red: red,
                                      zoneGroups: zoneGroups, colourOnly: colourOnly, seconds: 3)
         }

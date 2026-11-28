@@ -444,12 +444,15 @@ struct DeviceTestVerdict: Codable, Equatable {
 enum DeviceTestSteps {
     /// Runs a step over the ids Identify found, keeping the evidence of every command it sent.
     /// Identify is the exception: it chooses ids itself, and records its own exchanges.
+    /// With `activeSlot`, the step's lighting and DPI commands go to the mouse's active
+    /// onboard slot (`ActiveSlotChannel`). The slot read is recorded with the rest.
     static func recorded<T>(_ device: TransactionChannel, standard: UInt8, matrix: UInt8,
-                            overrides: [UInt16: UInt8] = [:],
+                            overrides: [UInt16: UInt8] = [:], activeSlot: Bool = false,
                             _ step: (DeviceProbeChannel) -> DeviceReport.StepRecord<T>) -> DeviceReport.StepRecord<T> {
         let recording = RecordingChannel(base: device)
-        var record = step(FixedTransactionChannel(base: recording, standard: standard, matrix: matrix,
-                                                  overrides: overrides))
+        let fixed = FixedTransactionChannel(base: recording, standard: standard, matrix: matrix,
+                                            overrides: overrides)
+        var record = step(activeSlot ? ActiveSlotChannel.wrapping(fixed) : fixed)
         record.exchanges = recording.exchanges
         return record
     }
@@ -975,9 +978,27 @@ enum DeviceTestSteps {
         -> DeviceReport.StepRecord<DeviceReport.LightingData> {
         var record = DeviceReport.StepRecord<DeviceReport.LightingData>()
         var data = DeviceReport.LightingData()
-        let answering = (sweep ?? []).compactMap { answer -> (String, UInt8, UInt8)? in
+        var answering = (sweep ?? []).compactMap { answer -> (String, UInt8, UInt8)? in
             guard let reading = try? answer.result.get() else { return nil }
             return (answer.name, answer.led, reading.value)
+        }
+        // Identify's sweep read slot 1. On the active slot, each light is read again there,
+        // so the restore puts back what the owner had. A light that doesn't answer there is
+        // left out: restoring slot 1's value would change the owner's profile.
+        if let slotted = channel as? ActiveSlotChannel {
+            let found = answering.count
+            answering = answering.compactMap { group in
+                guard let reply = try? channel.sendWithRetry(RazerCommands.getBrightness(led: group.1), attempts: 2),
+                      reply.arguments[1] == group.1 else { return nil }
+                return (group.0, group.1, reply.arguments[2])
+            }
+            // Lights found on slot 1 that none answer on the active slot: a failure, not "no
+            // lights", and nothing has been written yet.
+            if found > 0, answering.isEmpty {
+                record.outcome = .failed
+                record.error = "No light answered brightness on onboard slot \(slotted.slot), though \(found) did on slot 1."
+                return record
+            }
         }
         // Only past a sweep that found a light: an effects-only mouse keeps the red alone. The
         // answer must name the zone asked, as a ZERO read can answer for another.

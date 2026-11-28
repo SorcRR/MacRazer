@@ -17,6 +17,11 @@ expect rough edges until 1.0.
   though the mouse accepted every write. The likely cause is its onboard profiles: the app
   writes to the first one, and the mouse may be using another. The lighting card comes back
   once a device test shows the light change.
+- **The device test on a Naga Trinity now tests the profile in use.** The mouse keeps
+  several onboard profiles, and the test always wrote to the first one. Two reports saw no
+  lighting change, and a write to a profile that isn't in use may be why. The test's lighting
+  and DPI steps now go to the active profile. The app's own settings don't change yet, until
+  a report shows this was the cause.
 - **Ornata V3 Tenkeyless tested.** Brightness and a static colour both worked in two reports,
   so its UNTESTED tag comes off.
 
