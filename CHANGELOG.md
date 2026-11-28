@@ -9,9 +9,10 @@ expect rough edges until 1.0.
 ### Changed
 - **Pro Click V2 lighting effects.** Its owner says it has lights, but every light refuses
   brightness, so the app left lighting out. Now the popover shows its lighting effects the
-  way it does for the Vertical Edition, with no brightness slider. Effects go to its
-  underglow zone as well. These effects are untested until a device test turns the mouse
-  red. Run the test to help.
+  way it does for the Vertical Edition, with no brightness slider. Effects also go to a
+  second lighting zone the mouse answers on. These effects are untested until a device test
+  turns the mouse red. Run the test to help. A profile saved before this leaves the
+  lighting as it is.
 - **Naga Trinity lighting is hidden for now.** Two of three test reports saw no change,
   though the mouse accepted every write. The likely cause is its onboard profiles: the app
   writes to the first one, and the mouse may be using another. The lighting card comes back
