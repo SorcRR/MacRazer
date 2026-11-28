@@ -25,6 +25,13 @@ struct SupportPromptRecord: Codable, Equatable {
     /// A report for this PID was sent. Opening the GitHub issue counts only in a build that
     /// can't send, where it is the one way to report.
     var reported = false
+    /// The app version the report was sent from. Nil for a report from before this was kept,
+    /// which counts as an older version.
+    var reportedVersion: String?
+    /// The version the "test again" window was last shown for (`SupportPromptPolicy.shouldAskRetest`).
+    var retestAskedVersion: String?
+    /// The version the "test again" card was hidden for. Hiding it lasts until the next release.
+    var retestHiddenVersion: String?
 }
 
 /// When to ask someone with an unsupported mouse to run the device test. Pure, so the cases
@@ -50,6 +57,27 @@ enum SupportPromptPolicy {
     /// the window, because it only shows when they've opened the popover themselves.
     static func showsCard(pid: Int, record: SupportPromptRecord, enabled: Bool) -> Bool {
         enabled && RazerDevices.needsReport(pid: pid) && !record.declined && !record.reported
+    }
+
+    /// A new release for a mouse already reported that still isn't fully supported: worth
+    /// testing again, since the release may have changed what works. Only when a test on this
+    /// link can confirm something (not `nothingToRunHere`). "Don't ask for this mouse" still
+    /// ends it for good, and a report sent from this version ends it until the next one.
+    static func wantsRetest(pid: Int, record: SupportPromptRecord, enabled: Bool, version: String) -> Bool {
+        guard enabled, record.reported, !record.declined, record.reportedVersion != version else { return false }
+        let ask = RazerDevices.ask(pid: pid)
+        return ask.needsReport && !ask.nothingToRunHere
+    }
+
+    /// The "test again" window: once per release.
+    static func shouldAskRetest(pid: Int, record: SupportPromptRecord, enabled: Bool, version: String) -> Bool {
+        wantsRetest(pid: pid, record: record, enabled: enabled, version: version) && record.retestAskedVersion != version
+    }
+
+    /// The "test again" card: until a test from this version is sent, or the card is hidden
+    /// for this version.
+    static func showsRetestCard(pid: Int, record: SupportPromptRecord, enabled: Bool, version: String) -> Bool {
+        wantsRetest(pid: pid, record: record, enabled: enabled, version: version) && record.retestHiddenVersion != version
     }
 }
 
@@ -89,14 +117,17 @@ final class SupportPrompt: ObservableObject {
     static let checkupAskedKey = "supportPrompt.checkupAsked"
 
     private let defaults: UserDefaults
+    /// The running app's version, which a "test again" ask is tied to.
+    let version: String
     @Published private(set) var records: [Int: SupportPromptRecord]
     /// Settings › "Ask me to help test my mouse".
     @Published var isEnabled: Bool {
         didSet { defaults.set(isEnabled, forKey: Self.enabledKey) }
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, version: String = AppInfo.version ?? "dev") {
         self.defaults = defaults
+        self.version = version
         isEnabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
         // A record that fails to decode is treated as never asked: one extra prompt is the
         // worst that can happen.
@@ -136,21 +167,46 @@ final class SupportPrompt: ObservableObject {
     /// Once shown, never again, whatever the answer.
     func markCheckupAsked() { defaults.set(true, forKey: Self.checkupAskedKey) }
 
+    /// The window: the first asks for a mouse never reported, or the "test again" ask for one
+    /// reported from an older version.
     func shouldAsk(pid: Int, now: Date = Date()) -> Bool {
-        SupportPromptPolicy.shouldAsk(pid: pid, record: record(pid: pid), enabled: isEnabled, now: now)
+        let record = record(pid: pid)
+        return SupportPromptPolicy.shouldAsk(pid: pid, record: record, enabled: isEnabled, now: now)
+            || SupportPromptPolicy.shouldAskRetest(pid: pid, record: record, enabled: isEnabled, version: version)
     }
 
     func showsCard(pid: Int) -> Bool {
-        SupportPromptPolicy.showsCard(pid: pid, record: record(pid: pid), enabled: isEnabled)
+        let record = record(pid: pid)
+        return SupportPromptPolicy.showsCard(pid: pid, record: record, enabled: isEnabled)
+            || SupportPromptPolicy.showsRetestCard(pid: pid, record: record, enabled: isEnabled, version: version)
+    }
+
+    /// Whether an ask for this mouse is the "test again" one, which has its own wording.
+    func isRetest(pid: Int) -> Bool {
+        SupportPromptPolicy.wantsRetest(pid: pid, record: record(pid: pid), enabled: isEnabled, version: version)
     }
 
     func markAsked(pid: Int, now: Date = Date()) {
-        update(pid) { $0.timesAsked += 1; $0.lastAsked = now }
+        if isRetest(pid: pid) {
+            update(pid) { [version] in $0.retestAskedVersion = version }
+        } else {
+            update(pid) { $0.timesAsked += 1; $0.lastAsked = now }
+        }
     }
 
     func markDeclined(pid: Int) { update(pid) { $0.declined = true } }
 
-    func markReported(pid: Int) { update(pid) { $0.reported = true } }
+    /// Hide on the popover card. For a "test again" card it lasts until the next release;
+    /// otherwise it ends the asks for this mouse, as it always did.
+    func hideCard(pid: Int) {
+        if isRetest(pid: pid) {
+            update(pid) { [version] in $0.retestHiddenVersion = version }
+        } else {
+            markDeclined(pid: pid)
+        }
+    }
+
+    func markReported(pid: Int) { update(pid) { [version] in $0.reported = true; $0.reportedVersion = version } }
 
     private func update(_ pid: Int, _ change: (inout SupportPromptRecord) -> Void) {
         var record = record(pid: pid)

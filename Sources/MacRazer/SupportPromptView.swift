@@ -13,6 +13,10 @@ struct SupportPromptView: View {
     /// The one check-up ask for a fully supported mouse (`CheckupPolicy`), not a request for
     /// a report.
     var checkup = false
+    /// The "test again" ask for a mouse reported from an older version
+    /// (`SupportPromptPolicy.wantsRetest`), with `version` the one just released.
+    var retest = false
+    var version = ""
     var onRunTest: () -> Void
     var onNotNow: () -> Void
     var onDontAsk: () -> Void
@@ -21,11 +25,15 @@ struct SupportPromptView: View {
     private var support: RazerDevices.LinkSupport { ask.support }
     private var links: [RazerDevices.LinkToTest] { ask.links }
     private var nothingToRunHere: Bool { ask.nothingToRunHere }
+    /// The "test again" wording only where there's a test to run here, as the policy asks.
+    private var showsRetest: Bool { retest && !checkup && mouse.canControl && !nothingToRunHere }
 
-    init(mouse: UnsupportedMouse, checkup: Bool = false, onRunTest: @escaping () -> Void,
-         onNotNow: @escaping () -> Void, onDontAsk: @escaping () -> Void) {
+    init(mouse: UnsupportedMouse, checkup: Bool = false, retest: Bool = false, version: String = "",
+         onRunTest: @escaping () -> Void, onNotNow: @escaping () -> Void, onDontAsk: @escaping () -> Void) {
         self.mouse = mouse
         self.checkup = checkup
+        self.retest = retest
+        self.version = version
         self.onRunTest = onRunTest
         self.onNotNow = onNotNow
         self.onDontAsk = onDontAsk
@@ -36,6 +44,11 @@ struct SupportPromptView: View {
         VStack(alignment: .leading, spacing: 16) {
             header
             Divider()
+            if showsRetest {
+                Text(Self.retestLead(version: version))
+                    .font(.system(size: 13))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if checkup {
                 checkupBody
             } else if !mouse.canControl {
@@ -110,8 +123,14 @@ struct SupportPromptView: View {
         }
     }
 
+    /// The first line of the "test again" window.
+    static func retestLead(version: String) -> String {
+        "Thanks for testing this mouse before. MacRazer \(version) is out, and your mouse may work better now. A new test shows what changed."
+    }
+
     private var title: String {
         if checkup { return "Check that everything works" }
+        if showsRetest { return "Test your mouse again" }
         guard mouse.canControl else { return "We found a new Razer mouse" }
         if nothingToRunHere {
             return links.count > 1 ? "Test your mouse's other connections" : "Test your mouse's other connection"
@@ -132,10 +151,15 @@ struct SupportPromptView: View {
         let otherLinksOnly: Bool
     }
 
-    static func card(pid: Int) -> Card {
+    /// `retest` gives the "test again" wording for a mouse reported from an older version.
+    static func card(pid: Int, retest: Bool = false, version: String = "") -> Card {
         let ask = RazerDevices.ask(pid: pid)
-        let text = cardText(ask)
+        let text = retest && !ask.nothingToRunHere ? retestCardText(version: version) : cardText(ask)
         return Card(pid: pid, title: text.title, detail: text.detail, otherLinksOnly: ask.nothingToRunHere)
+    }
+
+    static func retestCardText(version: String) -> (title: String, detail: String) {
+        ("Test your mouse again", "MacRazer \(version) is out. A new test shows whether this mouse works better now.")
     }
 
     static func cardText(pid: Int) -> (title: String, detail: String) {
@@ -368,9 +392,12 @@ final class SupportPromptWindowController: NSObject, AppWindowPresenter, NSWindo
         // Rebuilt each time: the mouse, and with it the whole message, can differ.
         window?.delegate = nil
         window?.close()
+        let retest = !checkup && prompt.isRetest(pid: mouse.pid)
         let controller = NSHostingController(rootView: SupportPromptView(
             mouse: mouse,
             checkup: checkup,
+            retest: retest,
+            version: prompt.version,
             onRunTest: { [weak self] in
                 self?.window?.close()
                 self?.onRunTest(checkup)
@@ -382,7 +409,7 @@ final class SupportPromptWindowController: NSObject, AppWindowPresenter, NSWindo
             }))
         controller.sizingOptions = [.preferredContentSize]
         let w = NSWindow(contentViewController: controller)
-        w.title = checkup ? "Mouse Check-up" : "Help Support This Mouse"
+        w.title = checkup ? "Mouse Check-up" : retest ? "Test Your Mouse Again" : "Help Support This Mouse"
         w.styleMask = [.titled, .closable]
         w.isReleasedWhenClosed = false
         AppearanceSettings.shared.track(w)

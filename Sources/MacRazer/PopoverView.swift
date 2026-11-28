@@ -586,7 +586,7 @@ struct PopoverView: View {
     /// only the card pointing at another link: the device test runs over the cable or dongle.
     private var supportCard: SupportPromptView.Card? {
         guard controller.connected, let pid = controller.deviceID, supportPrompt.showsCard(pid: pid) else { return nil }
-        let card = SupportPromptView.card(pid: pid)
+        let card = SupportPromptView.card(pid: pid, retest: supportPrompt.isRetest(pid: pid), version: supportPrompt.version)
         return !controller.deviceIsBluetooth || card.otherLinksOnly ? card : nil
     }
 
@@ -614,7 +614,7 @@ struct PopoverView: View {
                         .buttonStyle(RazerProminentButtonStyle())
                         .controlSize(.small)
                 } else {
-                    Button("Hide") { supportPrompt.markDeclined(pid: pid) }
+                    Button("Hide") { supportPrompt.hideCard(pid: pid) }
                         .buttonStyle(.plain)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)

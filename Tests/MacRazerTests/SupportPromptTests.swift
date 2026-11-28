@@ -343,3 +343,133 @@ final class CheckupStorageTests: XCTestCase {
         XCTAssertFalse(UpdateChecker.isFirstRun(defaults: defaults))
     }
 }
+
+/// The "test again" ask on each release, for a mouse already reported that still isn't fully
+/// supported (`SupportPromptPolicy.wantsRetest`).
+@MainActor
+final class SupportPromptRetestTests: XCTestCase {
+    private let unknown = 0xFFFE
+    private let reported = SupportPromptRecord(reported: true, reportedVersion: "0.11.0")
+
+    private func wants(_ pid: Int, _ record: SupportPromptRecord, version: String = "0.12.0", enabled: Bool = true) -> Bool {
+        SupportPromptPolicy.wantsRetest(pid: pid, record: record, enabled: enabled, version: version)
+    }
+
+    func testANewReleaseAsksAgain() {
+        XCTAssertTrue(wants(unknown, reported))
+        XCTAssertTrue(SupportPromptPolicy.shouldAskRetest(pid: unknown, record: reported, enabled: true, version: "0.12.0"))
+        XCTAssertTrue(SupportPromptPolicy.showsRetestCard(pid: unknown, record: reported, enabled: true, version: "0.12.0"))
+        XCTAssertFalse(wants(unknown, reported, version: "0.11.0"), "not on the version the report came from")
+    }
+
+    /// Reports sent before the version was kept: treated as from an older version.
+    func testAReportWithNoVersionCountsAsOlder() {
+        XCTAssertTrue(wants(unknown, SupportPromptRecord(reported: true)))
+    }
+
+    func testNotForANeverReportedDeclinedOrSupportedMouse() throws {
+        XCTAssertFalse(wants(unknown, SupportPromptRecord()), "the first asks cover it")
+        var declined = reported
+        declined.declined = true
+        XCTAssertFalse(wants(unknown, declined), "\"Don't ask for this mouse\" lasts")
+        XCTAssertFalse(wants(unknown, reported, enabled: false))
+        let supported = RazerDevices.known.first {
+            $0.fullySupported && RazerDevices.linksToTest(besides: $0.pid).isEmpty
+        }!.pid
+        XCTAssertFalse(wants(supported, reported))
+        guard let verifiedHere = RazerDevices.known.first(where: {
+            $0.fullySupported && !RazerDevices.linksToTest(besides: $0.pid).isEmpty
+        })?.pid else { throw XCTSkip("every verified row has all its links verified") }
+        XCTAssertFalse(wants(verifiedHere, reported), "nothing to run on this link")
+    }
+
+    func testTheWindowOncePerReleaseAndTheCardUntilHidden() {
+        var record = reported
+        record.retestAskedVersion = "0.12.0"
+        XCTAssertFalse(SupportPromptPolicy.shouldAskRetest(pid: unknown, record: record, enabled: true, version: "0.12.0"))
+        XCTAssertTrue(SupportPromptPolicy.showsRetestCard(pid: unknown, record: record, enabled: true, version: "0.12.0"),
+                      "the card stays after the window")
+        XCTAssertTrue(SupportPromptPolicy.shouldAskRetest(pid: unknown, record: record, enabled: true, version: "0.13.0"))
+
+        record.retestHiddenVersion = "0.12.0"
+        XCTAssertFalse(SupportPromptPolicy.showsRetestCard(pid: unknown, record: record, enabled: true, version: "0.12.0"))
+        XCTAssertTrue(SupportPromptPolicy.showsRetestCard(pid: unknown, record: record, enabled: true, version: "0.13.0"),
+                      "hidden until the next release")
+    }
+
+    func testCardWording() {
+        let card = SupportPromptView.card(pid: unknown, retest: true, version: "0.12.0")
+        XCTAssertEqual(card.title, "Test your mouse again")
+        XCTAssertTrue(card.detail.contains("0.12.0"))
+        XCTAssertEqual(SupportPromptView.card(pid: unknown).title, "Help us support this mouse")
+        XCTAssertTrue(SupportPromptView.retestLead(version: "0.12.0").contains("0.12.0"))
+        for text in [card.title, card.detail, SupportPromptView.retestLead(version: "0.12.0")] {
+            XCTAssertFalse(text.contains("\u{2014}"), "no em dashes")
+        }
+    }
+}
+
+@MainActor
+final class SupportPromptRetestStoreTests: XCTestCase {
+    nonisolated private static let suite = "SupportPromptRetestStoreTests"
+    private var defaults: UserDefaults { UserDefaults(suiteName: Self.suite)! }
+    private let pid = 0xFFFE
+
+    override func setUp() {
+        super.setUp()
+        UserDefaults().removePersistentDomain(forName: Self.suite)
+    }
+
+    override func tearDown() {
+        UserDefaults().removePersistentDomain(forName: Self.suite)
+        super.tearDown()
+    }
+
+    func testAReportFromTheLastReleaseAsksAgainOnTheNext() {
+        let old = SupportPrompt(defaults: defaults, version: "0.11.0")
+        old.markReported(pid: pid)
+        XCTAssertEqual(old.record(pid: pid).reportedVersion, "0.11.0")
+        XCTAssertFalse(old.shouldAsk(pid: pid))
+        XCTAssertFalse(old.showsCard(pid: pid))
+
+        let new = SupportPrompt(defaults: defaults, version: "0.12.0")
+        XCTAssertTrue(new.isRetest(pid: pid))
+        XCTAssertTrue(new.shouldAsk(pid: pid))
+        XCTAssertTrue(new.showsCard(pid: pid))
+        new.markAsked(pid: pid)
+        XCTAssertEqual(new.record(pid: pid).retestAskedVersion, "0.12.0")
+        XCTAssertEqual(new.record(pid: pid).timesAsked, 0, "the first asks' count is left alone")
+        XCTAssertFalse(new.shouldAsk(pid: pid), "the window once per release")
+        XCTAssertTrue(new.showsCard(pid: pid))
+
+        new.markReported(pid: pid)
+        XCTAssertFalse(new.showsCard(pid: pid), "tested again on this release")
+        XCTAssertFalse(new.isRetest(pid: pid))
+    }
+
+    func testHidingTheRetestCardLastsOneRelease() {
+        SupportPrompt(defaults: defaults, version: "0.11.0").markReported(pid: pid)
+        let new = SupportPrompt(defaults: defaults, version: "0.12.0")
+        new.hideCard(pid: pid)
+        XCTAssertFalse(new.showsCard(pid: pid))
+        XCTAssertFalse(new.record(pid: pid).declined)
+        XCTAssertTrue(SupportPrompt(defaults: defaults, version: "0.13.0").showsCard(pid: pid))
+    }
+
+    func testHidingTheFirstCardStillEndsTheAsks() {
+        let prompt = SupportPrompt(defaults: defaults, version: "0.12.0")
+        prompt.hideCard(pid: pid)
+        XCTAssertTrue(prompt.record(pid: pid).declined)
+        XCTAssertFalse(SupportPrompt(defaults: defaults, version: "0.13.0").showsCard(pid: pid))
+    }
+
+    /// Records written before the version fields existed still load.
+    func testOldRecordsStillDecode() throws {
+        let old = Data(#"{"65534":{"timesAsked":2,"declined":false,"reported":true}}"#.utf8)
+        defaults.set(old, forKey: SupportPrompt.recordsKey)
+        let prompt = SupportPrompt(defaults: defaults, version: "0.12.0")
+        XCTAssertEqual(prompt.record(pid: pid).timesAsked, 2)
+        XCTAssertNil(prompt.record(pid: pid).reportedVersion)
+        XCTAssertTrue(prompt.shouldAsk(pid: pid), "reported before versions were kept: asked again")
+    }
+}
