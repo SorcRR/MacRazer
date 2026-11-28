@@ -1792,8 +1792,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             .map { max(100, min($0, 45000)) }
         let stagesReport = stages.isEmpty ? nil
             : RazerCommands.setDPIStages(stages, activeStage: stages.firstIndex(of: profile.dpi) ?? 0)
+        // A profile saved while the mouse showed no lighting holds no effect (""). Applying
+        // it leaves the lights alone: read as `.off`, it would turn them off on a mouse whose
+        // lighting the app offers only since (the Pro Click V2).
+        let profileHasLighting = !profile.effect.isEmpty
         // A colour picked while the profile is still applying builds on the profile's effect.
-        let token = deviceHasLighting ? pendingEffect.begin(effect) : nil
+        let token = deviceHasLighting && profileHasLighting ? pendingEffect.begin(effect) : nil
 
         userCommand { [weak self] in
             guard let self else { return }
@@ -1814,7 +1818,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             let pollOK = RazerDevices.ignoresPollingWrites(pid: dev.productID) || Self.sendPollingRate(hz, to: dev)
             // Lighting commands only count on models that have lighting — the Atheris
             // (correctly) refuses them, and that must not block its profiles from applying.
-            let hasLighting = RazerDevices.hasLighting(pid: dev.productID)
+            let hasLighting = RazerDevices.hasLighting(pid: dev.productID) && profileHasLighting
             let brightOK = !hasLighting || !RazerDevices.hasBrightness(pid: dev.productID)
                 || (try? Self.writeBrightness(RazerCommands.brightnessRaw(fromPercent: brightnessPct), to: dev)) != nil
             // Built for the mouse it reaches: if that changed since the profile was read, an

@@ -155,7 +155,7 @@ final class AccessoryTestTests: XCTestCase {
     /// Verified by the first reports from the lighting test: each keeps OpenRazer's other
     /// effects marked untried, and the Goliathus reads brightness where it answered.
     func testReportedAccessoriesAreVerified() throws {
-        for pid in [0x02A1, 0x02A2, 0x0C02] {
+        for pid in [0x02A1, 0x02A2, 0x02A3, 0x0C02] {
             let info = try XCTUnwrap(RazerAccessories.info(pid: pid))
             XCTAssertTrue(info.verified, String(format: "0x%04X", pid))
             XCTAssertTrue(info.isTested(.staticColor))
