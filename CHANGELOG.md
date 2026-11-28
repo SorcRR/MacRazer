@@ -7,10 +7,11 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Changed
-- **Pro Click V2 lighting is back.** Its owner says it has lights, but every light refuses
+- **Pro Click V2 lighting effects.** Its owner says it has lights, but every light refuses
   brightness, so the app left lighting out. Now the popover shows its lighting effects the
-  way it does for the Vertical Edition, with no brightness slider. These effects are untested
-  until a device test turns the mouse red. Run the test to help.
+  way it does for the Vertical Edition, with no brightness slider. Effects go to its
+  underglow zone as well. These effects are untested until a device test turns the mouse
+  red. Run the test to help.
 - **Ornata V3 Tenkeyless tested.** Brightness and a static colour both worked in two reports,
   so its UNTESTED tag comes off.
 

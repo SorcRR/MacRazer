@@ -543,7 +543,9 @@ final class RazerDevicesTests: XCTestCase {
             XCTAssertTrue(RazerDevices.hasLighting(pid: pid), "its owner says it has lights")
             XCTAssertFalse(RazerDevices.hasBrightness(pid: pid), "every group refuses brightness")
             XCTAssertEqual(RazerDevices.info(pid: pid)?.notOnMouse, [])
+            XCTAssertEqual(RazerDevices.effectLeds(pid: pid), [Razer.zeroLed, Razer.underglowLed])
         }
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00D1), [.init(connection: .wired, missing: [.lighting])], "the cable still needs the light")
 
         XCTAssertTrue(RazerDevices.fullySupported(pid: 0x00A7), "Naga V2 Pro")
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x00A7))

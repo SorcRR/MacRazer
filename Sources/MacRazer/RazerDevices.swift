@@ -544,12 +544,12 @@ enum RazerDevices {
         // longer working": it may take effects without brightness, like the Vertical. A 0.11.0
         // report over the dongle (firmware v1.0, 2026-11-28, no credit given) says the same:
         // brightness 0x03 on every group, zone reads on 0x00 and 0x0A, and the owner wrote that
-        // the mouse does have lights. So it is set up as the Vertical is: effects on ZERO_LED,
-        // no slider, lighting unverified until the test's red step lands.
-        .init(pid: 0x00D1, name: "Razer Pro Click V2", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false),
+        // the mouse does have lights. So it is set up as the Vertical is: effects on ZERO_LED
+        // and 0x0A (`effectZones`), no slider, lighting unverified until the test's red step lands.
+        .init(pid: 0x00D1, name: "Razer Pro Click V2", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false),
         // Its cable (in-app report on firmware v1.0, no credit given): battery, DPI and stages,
         // and polling passed with 0x1f. Lighting as over the dongle.
-        .init(pid: 0x00D0, name: "Razer Pro Click V2 (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false),
+        .init(pid: 0x00D0, name: "Razer Pro Click V2 (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false),
         // Pro Click over the dongle and on the cable (in-app reports on firmware v1.2, no credit
         // given): battery, DPI and stages, and polling passed with 0x1f, and every id answers.
         // No lighting: every group answers 0x05. The firmware echoed a 45000 DPI write; 16000
@@ -1212,6 +1212,9 @@ enum RazerDevices {
         0x006C: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed, Razer.rightSideLed],
         // Naga X: scroll wheel and side grid (0x01 and 0x11 answer; 0x00 answers as 0x01).
         0x0096: [Razer.zeroLed, Razer.scrollLed, Razer.leftSideLed],
+        // Pro Click V2: its zone read on 0x00 answers as 0x0A, so the effects go there too.
+        0x00D0: [Razer.zeroLed, Razer.underglowLed],
+        0x00D1: [Razer.zeroLed, Razer.underglowLed],
     ]
 
     /// Every LED group an effect write goes to. ZERO_LED alone unless `effectZones` lists
