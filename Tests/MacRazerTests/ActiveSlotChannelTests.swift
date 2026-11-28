@@ -12,6 +12,7 @@ final class ActiveSlotChannelTests: XCTestCase {
     private final class SlotMouse: TransactionChannel {
         var active: UInt8
         var answersSlotRead = true
+        var refusesBrightnessReads = false
         private(set) var brightness: [UInt8: UInt8] = [:]
         private(set) var sent: [RazerReport] = []
 
@@ -35,6 +36,7 @@ final class ActiveSlotChannelTests: XCTestCase {
             case (0x0F, 0x04):
                 brightness[report.arguments[0]] = report.arguments[2]
             case (0x0F, 0x84):
+                if refusesBrightnessReads { throw HIDDevice.HIDError.notSupported }
                 reply.arguments[2] = brightness[report.arguments[0]] ?? 255
             default: break
             }
@@ -129,5 +131,22 @@ extension ActiveSlotChannelTests {
         XCTAssertEqual(record.data?.groups["LOGO"], 90, "the report gives slot 2's brightness")
         XCTAssertEqual(mouse.shown, 90, "slot 2 back to its own brightness")
         XCTAssertEqual(mouse.brightness[1], 200, "slot 1 untouched")
+    }
+}
+
+extension ActiveSlotChannelTests {
+    /// A light that won't answer on the active slot is left out, not restored from slot 1.
+    func testALightThatDoesntAnswerOnTheSlotIsLeftAlone() {
+        let mouse = SlotMouse(active: 2)
+        var swept = RazerCommands.getBrightness(led: Razer.scrollLed)
+        swept.arguments[2] = 200
+        let sweep = [DeviceProbe.LEDAnswer(name: "SCROLL", led: Razer.scrollLed,
+                                           result: .success(.init(value: 200, response: swept)))]
+        mouse.refusesBrightnessReads = true
+        let record = DeviceTestSteps.recorded(mouse, standard: 0x1F, matrix: 0x1F, activeSlot: true) {
+            DeviceTestSteps.lighting($0, sweep: sweep, restoreEffect: nil, seconds: 0, wait: { _ in })
+        }
+        XCTAssertNil(record.data?.groups["SCROLL"])
+        XCTAssertNil(mouse.brightness[2], "nothing written to slot 2")
     }
 }

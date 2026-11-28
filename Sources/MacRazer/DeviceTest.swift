@@ -983,11 +983,12 @@ enum DeviceTestSteps {
             return (answer.name, answer.led, reading.value)
         }
         // Identify's sweep read slot 1. On the active slot, each light is read again there,
-        // so the restore puts back what the owner had, not slot 1's value.
+        // so the restore puts back what the owner had. A light that doesn't answer there is
+        // left out: restoring slot 1's value would change the owner's profile.
         if channel is ActiveSlotChannel {
-            answering = answering.map { group in
-                guard let reply = try? channel.send(RazerCommands.getBrightness(led: group.1)),
-                      reply.arguments[1] == group.1 else { return group }
+            answering = answering.compactMap { group in
+                guard let reply = try? channel.sendWithRetry(RazerCommands.getBrightness(led: group.1), attempts: 2),
+                      reply.arguments[1] == group.1 else { return nil }
                 return (group.0, group.1, reply.arguments[2])
             }
         }
