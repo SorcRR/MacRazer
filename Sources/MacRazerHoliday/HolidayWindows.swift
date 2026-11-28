@@ -84,20 +84,15 @@ extension View {
 /// The windows' background while the decorations are on: faint candy canes scattered behind
 /// the content and a little snow. It sits under the window's content and takes no clicks.
 public enum HolidayWindowDecor {
-    private static let id = NSUserInterfaceItemIdentifier("MacRazer.holidayDecor")
-
-    /// Adds the background to a window, once. It shows and hides itself with the season.
+    /// The background for one window. It shows and hides itself with the season, and watches
+    /// the window only to pause the snow while it's off screen. The caller puts it under the
+    /// window's content: a view added to the window's frame view makes AppKit log a warning.
     @MainActor
-    public static func attach(to window: NSWindow) {
-        guard let content = window.contentView, let frameView = content.superview,
-              !frameView.subviews.contains(where: { $0.identifier == id }) else { return }
+    public static func makeView(for window: NSWindow) -> NSView {
         let visibility = WindowVisibility()
         let host = PassThroughHostingView(rootView: WindowBackground(visibility: visibility))
-        host.identifier = id
-        host.frame = frameView.bounds
-        host.autoresizingMask = [.width, .height]
-        frameView.addSubview(host, positioned: .below, relativeTo: content)
         visibility.watch(window)
+        return host
     }
 
     private final class PassThroughHostingView<V: View>: NSHostingView<V> {
