@@ -80,7 +80,11 @@ enum RazerAccessories {
         .init(pid: 0x02A2, name: "Razer Ornata V3 X", kind: .keyboard, verified: true, transactionId: 0x1F,
               effectLed: Razer.backlightLed, brightnessLed: Razer.backlightLed,
               untestedEffects: [.breathing, .spectrum, .wave, .off]),
-        keyboard(0x02A3, "Razer Ornata V3 Tenkeyless", transactionId: 0x1F),
+        // Tenkeyless, from two in-app reports on 0.11.0 (firmware v1.0, 2026-11-28): brightness
+        // on BACKLIGHT dimmed and came back, and a static red landed, with 0x1F.
+        .init(pid: 0x02A3, name: "Razer Ornata V3 Tenkeyless", kind: .keyboard, verified: true, transactionId: 0x1F,
+              effectLed: Razer.backlightLed, brightnessLed: Razer.backlightLed,
+              untestedEffects: [.breathing, .spectrum, .wave, .off]),
         // Joro on its cable, from a 0.10.0 report (firmware v1.2, credit Kartas). Not in the
         // table before, so the app tested it as a mouse: brightness answered on BACKLIGHT and
         // ZERO and dimmed and came back, and a static red on ZERO_LED landed, all with 0x1F.
