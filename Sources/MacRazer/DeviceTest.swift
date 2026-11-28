@@ -1008,11 +1008,11 @@ enum DeviceTestSteps {
                       reply.arguments[1] == group.1 else { return nil }
                 return (group.0, group.1, reply.arguments[2])
             }
-            // Lights found on slot 1 that none answer on the active slot: a failure, not "no
-            // lights", and nothing has been written yet.
+            // Lights Identify found (on slot 1) that none answer on the active slot: a failure,
+            // not "no lights", and nothing has been written yet.
             if found > 0, answering.isEmpty {
                 record.outcome = .failed
-                record.error = "No light answered brightness on onboard slot \(slotted.slot), though \(found) did on slot 1."
+                record.error = "No light answered brightness on onboard slot \(slotted.slot) when asked again, though \(found) answered during Identify."
                 record.data = data
                 return record
             }
