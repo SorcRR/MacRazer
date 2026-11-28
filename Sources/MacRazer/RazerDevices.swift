@@ -398,8 +398,12 @@ enum RazerDevices {
         // succeeded; kept verified until a third report says which one is right. The third
         // (0.11.0, firmware v1.2, 2026-11-28, no credit given) saw neither either, again with
         // every write acked: two misses to one pass. Its zone reads answer on LOGO, SCROLL and
-        // the side (0x11), all on spectrum, and ZERO answers as LOGO. So its effects now go to
-        // each zone (`effectZones`), and lighting is hidden until a report shows them.
+        // the side (0x11), all on spectrum, and ZERO answers as LOGO. That owner's mouse has
+        // three onboard slots with slot 2 active, while every write names slot 1 (the first
+        // argument, OpenRazer's VARSTORE). On the Basilisk V4 Pro (PR #55) a write to a slot
+        // that isn't active is acked and changes nothing, which would explain both misses.
+        // Lighting is hidden until a report shows it working. Its effects also go to each
+        // zone (`effectZones`), in case ZERO_LED is the problem instead.
         .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Naga Classic Edition (in-app report on 0.10.0, firmware v1.0, credit spellbook):
         // wired only, so no battery (0x05). DPI and stages, polling and lighting passed with

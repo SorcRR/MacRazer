@@ -13,9 +13,9 @@ expect rough edges until 1.0.
   underglow zone as well. These effects are untested until a device test turns the mouse
   red. Run the test to help.
 - **Naga Trinity lighting is hidden for now.** Two of three test reports saw no change,
-  though the mouse accepted every write. The lighting effects now go to each of its zones
-  (logo, scroll wheel and side). The lighting card comes back once a device test shows the
-  light change.
+  though the mouse accepted every write. The likely cause is its onboard profiles: the app
+  writes to the first one, and the mouse may be using another. The lighting card comes back
+  once a device test shows the light change.
 - **Ornata V3 Tenkeyless tested.** Brightness and a static colour both worked in two reports,
   so its UNTESTED tag comes off.
 
