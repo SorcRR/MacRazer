@@ -395,8 +395,12 @@ enum RazerDevices {
         // DPI, polling, static color and brightness passed with 0x1f. LOGO and SCROLL answer
         // brightness, ZERO and BACKLIGHT return 0x03. 16000 is OpenRazer's DPI_MAX. A second
         // report from another owner saw neither the dim nor the red, though every write
-        // succeeded; kept verified until a third report says which one is right.
-        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // succeeded; kept verified until a third report says which one is right. The third
+        // (0.11.0, firmware v1.2, 2026-11-28, no credit given) saw neither either, again with
+        // every write acked: two misses to one pass. Its zone reads answer on LOGO, SCROLL and
+        // the side (0x11), all on spectrum, and ZERO answers as LOGO. So its effects now go to
+        // each zone (`effectZones`), and lighting is hidden until a report shows them.
+        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Naga Classic Edition (in-app report on 0.10.0, firmware v1.0, credit spellbook):
         // wired only, so no battery (0x05). DPI and stages, polling and lighting passed with
         // 0x1f. LOGO and SCROLL answer brightness, both dimmed and came back, and the red
@@ -1212,6 +1216,8 @@ enum RazerDevices {
         0x006C: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed, Razer.rightSideLed],
         // Naga X: scroll wheel and side grid (0x01 and 0x11 answer; 0x00 answers as 0x01).
         0x0096: [Razer.zeroLed, Razer.scrollLed, Razer.leftSideLed],
+        // Naga Trinity: logo, scroll wheel and side grid, from its third report's zone reads.
+        0x0067: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed],
         // Pro Click V2: its zone read on 0x00 answers as 0x0A, so the effects go there too.
         0x00D0: [Razer.zeroLed, Razer.underglowLed],
         0x00D1: [Razer.zeroLed, Razer.underglowLed],

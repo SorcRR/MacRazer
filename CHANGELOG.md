@@ -12,6 +12,10 @@ expect rough edges until 1.0.
   way it does for the Vertical Edition, with no brightness slider. Effects go to its
   underglow zone as well. These effects are untested until a device test turns the mouse
   red. Run the test to help.
+- **Naga Trinity lighting is hidden for now.** Two of three test reports saw no change,
+  though the mouse accepted every write. The lighting effects now go to each of its zones
+  (logo, scroll wheel and side). The lighting card comes back once a device test shows the
+  light change.
 - **Ornata V3 Tenkeyless tested.** Brightness and a static colour both worked in two reports,
   so its UNTESTED tag comes off.
 
