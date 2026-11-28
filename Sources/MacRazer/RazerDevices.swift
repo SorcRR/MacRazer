@@ -1211,6 +1211,12 @@ enum RazerDevices {
         0x0096: [Razer.zeroLed, Razer.scrollLed, Razer.leftSideLed],
     ]
 
+    /// Models whose device test sends lighting and DPI to the active onboard slot
+    /// (`ActiveSlotChannel`), not slot 1. Naga Trinity: its third report had slot 2 of 3
+    /// active and saw neither the dim nor the red, though every write was acked and read back.
+    /// The app's own traffic still uses slot 1 until a report shows this is the cause.
+    static let testsInActiveSlot: Set<Int> = [0x0067]
+
     /// Every LED group an effect write goes to. ZERO_LED alone unless `effectZones` lists
     /// the model, which is how every mouse here was driven before.
     static func effectLeds(pid: Int?) -> [UInt8] {

@@ -886,7 +886,8 @@ case "devicetest":
     let (standardId, matrixId) = DeviceTestSteps.chosenIds(identify, registry: info)
     func step<T>(_ body: (DeviceProbeChannel) -> DeviceReport.StepRecord<T>) -> DeviceReport.StepRecord<T> {
         DeviceTestSteps.recorded(dev, standard: standardId, matrix: matrixId,
-                                 overrides: info?.transactionOverrides ?? [:], body)
+                                 overrides: info?.transactionOverrides ?? [:],
+                                 activeSlot: RazerDevices.testsInActiveSlot.contains(dev.productID), body)
     }
     status("Running. The mouse's lights will go dark for two seconds.")
     let (interfaces, control) = HIDDevice.interfaceSummaries(vendorId: Razer.vendorId)

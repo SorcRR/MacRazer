@@ -37,6 +37,55 @@ struct FixedTransactionChannel: DeviceProbeChannel {
     }
 }
 
+/// Points lighting and DPI commands at the mouse's active onboard profile slot. Their first
+/// argument is OpenRazer's VARSTORE (0x01), but on the Basilisk V4 Pro (#55) it is the slot
+/// number: a write to a slot that isn't active is acked and changes nothing on the mouse, and
+/// a read gives back that slot's stored value. A mouse on slot 2 then passes every read-back
+/// while its owner sees nothing. Only for the models in `RazerDevices.testsInActiveSlot`.
+struct ActiveSlotChannel: DeviceProbeChannel {
+    let base: DeviceProbeChannel
+    let slot: UInt8
+
+    /// `base` pointed at the active slot, or `base` itself when the slot is 1 (nothing to
+    /// change) or the read gives no slot in 1...5.
+    static func wrapping(_ base: DeviceProbeChannel) -> DeviceProbeChannel {
+        guard let reply = try? base.sendWithRetry(DeviceTestSteps.activeSlotRead, attempts: 2),
+              let slot = slot(from: reply), slot != Razer.varstore else { return base }
+        return ActiveSlotChannel(base: base, slot: slot)
+    }
+
+    /// The slot a 05/84 reply names, when it's one a mouse can have.
+    static func slot(from reply: RazerReport) -> UInt8? {
+        guard reply.status == RazerStatus.successful.rawValue else { return nil }
+        let slot = reply.arguments[0]
+        return (1...5).contains(slot) ? slot : nil
+    }
+
+    /// Lighting (class 0x0F) and the DPI and stage commands (04/05, 04/85, 04/06, 04/86), only
+    /// where the first argument is VARSTORE.
+    static func takesSlot(_ report: RazerReport) -> Bool {
+        guard report.arguments[0] == Razer.varstore else { return false }
+        switch report.commandClass {
+        case 0x0F: return true
+        case 0x04: return [0x05, 0x85, 0x06, 0x86].contains(report.commandId)
+        default: return false
+        }
+    }
+
+    func pointed(_ report: RazerReport) -> RazerReport {
+        guard Self.takesSlot(report) else { return report }
+        var r = report
+        r.arguments[0] = slot
+        return r
+    }
+
+    func send(_ report: RazerReport) throws -> RazerReport { try base.send(pointed(report)) }
+
+    func sendWithRetry(_ report: RazerReport, attempts: Int) throws -> RazerReport {
+        try base.sendWithRetry(pointed(report), attempts: attempts)
+    }
+}
+
 /// Records every command that passes through, as evidence for the device test's report: what
 /// was asked, with which transaction id, what came back or what went wrong, and how long it
 /// took. This is the raw output CONTRIBUTING asks contributors to paste, gathered for them.

@@ -140,6 +140,8 @@ final class DeviceTestModel: ObservableObject {
     private var matrixId: UInt8 = 0x1F
     /// A known model's per-command ids, used as the app's own traffic would.
     private var overrides: [UInt16: UInt8] = [:]
+    /// The steps write to the mouse's active onboard slot (`RazerDevices.testsInActiveSlot`).
+    private var activeSlot = false
     private var lightSweep: [DeviceProbe.LEDAnswer]?
     private var sessionOpen = false
     /// The Bluetooth test is reading, which `endSession` waits for.
@@ -521,6 +523,7 @@ final class DeviceTestModel: ObservableObject {
             report?.capabilities = result.capabilities
             (standardId, matrixId) = DeviceTestSteps.chosenIds(result.record, registry: info)
             overrides = info?.transactionOverrides ?? [:]
+            activeSlot = RazerDevices.testsInActiveSlot.contains(result.pid)
             lightSweep = result.sweep
             if let focus {
                 for feature in RazerFeature.allCases where !focus.contains(feature) {
@@ -570,11 +573,12 @@ final class DeviceTestModel: ObservableObject {
     where T: Sendable {
         running = true
         defer { running = false }
-        let standard = standardId, matrix = matrixId, overrides = overrides
+        let standard = standardId, matrix = matrixId, overrides = overrides, activeSlot = activeSlot
         let record: DeviceReport.StepRecord<T>?
         do {
             record = try await controller.runDeviceTestStep { device in
-                DeviceTestSteps.recorded(device, standard: standard, matrix: matrix, overrides: overrides, step)
+                DeviceTestSteps.recorded(device, standard: standard, matrix: matrix, overrides: overrides,
+                                         activeSlot: activeSlot, step)
             }
         } catch {
             if HIDDevice.isHeldByAnotherApp(error) { return stopHeldByAnotherApp() }
