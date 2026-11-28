@@ -6,6 +6,14 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Changed
+- **Pro Click V2 lighting can be tested.** Its owner says it has lights, but every light
+  refuses brightness, so the app left lighting out. It is now set up like the Vertical
+  Edition: effects with no brightness slider. The lighting card stays hidden until a device
+  test shows the red landing. Run the test to help.
+- **Ornata V3 Tenkeyless tested.** Brightness and a static colour both worked in two reports,
+  so its UNTESTED tag comes off.
+
 ## [0.11.0] — 2026-11-28
 
 ### Added

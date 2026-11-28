@@ -297,7 +297,7 @@ final class RazerDevicesTests: XCTestCase {
 
     /// The mice from the reports after 0.9.0 (2026-11-08 to 11-11).
     func testMiceFromTheZeroNineReports() {
-        for pid in [0x00AB, 0x00AA, 0x009C, 0x00C1, 0x00D0] {
+        for pid in [0x00AB, 0x00AA, 0x009C, 0x00C1] {
             XCTAssertEqual(RazerDevices.support(pid: pid), .full, String(format: "0x%04X", pid))
         }
         XCTAssertFalse(RazerDevices.canCharge(pid: 0x009C), "it runs on an AA cell")
@@ -537,9 +537,13 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EA), [])
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EB), [.init(connection: .wirelessDongle, missing: [.polling])])
 
-        XCTAssertTrue(RazerDevices.fullySupported(pid: 0x00D1), "Pro Click V2")
-        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00D1))
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00D1), [], "its cable has a row now, and passed")
+        // Pro Click V2: effects only, like the Vertical, until the red step lands.
+        for pid in [0x00D0, 0x00D1] {
+            XCTAssertEqual(RazerDevices.unverified(pid: pid), [.lighting], String(format: "0x%04X", pid))
+            XCTAssertTrue(RazerDevices.hasLighting(pid: pid), "its owner says it has lights")
+            XCTAssertFalse(RazerDevices.hasBrightness(pid: pid), "every group refuses brightness")
+            XCTAssertEqual(RazerDevices.info(pid: pid)?.notOnMouse, [])
+        }
 
         XCTAssertTrue(RazerDevices.fullySupported(pid: 0x00A7), "Naga V2 Pro")
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x00A7))
