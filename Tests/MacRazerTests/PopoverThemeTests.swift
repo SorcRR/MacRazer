@@ -233,4 +233,31 @@ final class PopoverThemeTests: XCTestCase {
         XCTAssertEqual(window.frame.height, 320 + strip, accuracy: 0.5)
         XCTAssertEqual(hosting.view.frame.height, 320, accuracy: 0.5)
     }
+
+    /// A new window has its size as soon as it's tracked, so the `center()` the controllers
+    /// call next centers the real window rather than a 1-point sliver.
+    @MainActor
+    func testATrackedWindowIsSizedBeforeItIsCentered() throws {
+        let suite = "PopoverThemeTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppearanceSettings(defaults: defaults)
+
+        let hosting = NSHostingController(rootView: Color.clear.frame(width: 400, height: 300))
+        let window = NSWindow(contentViewController: hosting)
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        settings.track(window)
+        let strip = window.frame.height - window.contentLayoutRect.height
+        XCTAssertEqual(window.frame.size, NSSize(width: 400, height: 300 + strip))
+
+        window.center()
+        let centered = window.frame
+        window.orderFront(nil)
+        defer { window.close() }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(window.frame, centered)
+        let screen = try XCTUnwrap(window.screen?.visibleFrame)
+        XCTAssertEqual(window.frame.midX, screen.midX, accuracy: 1)
+    }
 }

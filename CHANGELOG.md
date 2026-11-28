@@ -10,6 +10,8 @@ expect rough edges until 1.0.
 - **No more "unknown subview" warning in the system log** when a window opens. The glass and
   tint behind each window now sit inside the window's own content, and so does the holiday
   background, instead of in the part of the window AppKit draws itself.
+- **Windows open centred.** They were centred while still a sliver, before their content had
+  given them a size, and then grew out to one side.
 
 ## [0.11.0] — 2026-11-28
 

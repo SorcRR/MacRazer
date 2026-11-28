@@ -125,7 +125,8 @@ final class AppearanceSettings: ObservableObject {
         let look = windowLook ?? look(systemIsDark: NSApplication.shared.effectiveAppearance.isDark)
         WindowBackdrop.apply(look, to: window)
         // Candy canes and snow behind the content in December; nothing the rest of the year.
-        WindowBackdrop.container(of: window).setDecor(HolidayWindowDecor.makeView(for: window))
+        let container = WindowBackdrop.container(of: window)
+        if container.decor == nil { container.setDecor(HolidayWindowDecor.makeView(for: window)) }
     }
 
     /// Re-applies a look to every tracked window. Takes the look rather than working it out
@@ -213,6 +214,11 @@ enum WindowBackdrop {
         container.view.frame = NSRect(origin: .zero, size: window.contentRect(forFrameRect: frame).size)
         window.contentViewController = container
         window.setFrame(frame, display: false)
+        // A hosting controller's size only reaches the window on its first layout pass, so a
+        // new window is still a 1-point sliver here. Give it its size now, so a `center()`
+        // that follows centers the real window, and it doesn't grow out from that point later.
+        let fitted = container.view.fittingSize
+        if fitted.width > 1, fitted.height > titleBar + 1 { window.setContentSize(fitted) }
         return container
     }
 }
