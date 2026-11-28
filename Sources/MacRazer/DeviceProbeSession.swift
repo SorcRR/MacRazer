@@ -79,10 +79,21 @@ struct ActiveSlotChannel: DeviceProbeChannel {
         return r
     }
 
-    func send(_ report: RazerReport) throws -> RazerReport { try base.send(pointed(report)) }
+    func send(_ report: RazerReport) throws -> RazerReport { settled(try base.send(pointed(report)), for: report) }
 
     func sendWithRetry(_ report: RazerReport, attempts: Int) throws -> RazerReport {
-        try base.sendWithRetry(pointed(report), attempts: attempts)
+        settled(try base.sendWithRetry(pointed(report), attempts: attempts), for: report)
+    }
+
+    /// A zone effect read (0F/82) answers with 0 in its first byte when asked on VARSTORE,
+    /// and `RazerCommands.effectRestore` relies on that. A reply that echoes the slot instead
+    /// is read as that 0, so the zone's effect can still be put back.
+    func settled(_ reply: RazerReport, for report: RazerReport) -> RazerReport {
+        guard Self.takesSlot(report), report.commandClass == 0x0F, report.commandId == 0x82,
+              reply.arguments[0] == slot else { return reply }
+        var r = reply
+        r.arguments[0] = 0
+        return r
     }
 }
 

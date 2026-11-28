@@ -985,11 +985,19 @@ enum DeviceTestSteps {
         // Identify's sweep read slot 1. On the active slot, each light is read again there,
         // so the restore puts back what the owner had. A light that doesn't answer there is
         // left out: restoring slot 1's value would change the owner's profile.
-        if channel is ActiveSlotChannel {
+        if let slotted = channel as? ActiveSlotChannel {
+            let found = answering.count
             answering = answering.compactMap { group in
                 guard let reply = try? channel.sendWithRetry(RazerCommands.getBrightness(led: group.1), attempts: 2),
                       reply.arguments[1] == group.1 else { return nil }
                 return (group.0, group.1, reply.arguments[2])
+            }
+            // Lights found on slot 1 that none answer on the active slot: a failure, not "no
+            // lights", and nothing has been written yet.
+            if found > 0, answering.isEmpty {
+                record.outcome = .failed
+                record.error = "No light answered brightness on onboard slot \(slotted.slot), though \(found) did on slot 1."
+                return record
             }
         }
         // Only past a sweep that found a light: an effects-only mouse keeps the red alone. The

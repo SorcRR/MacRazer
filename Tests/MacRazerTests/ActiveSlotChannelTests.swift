@@ -146,7 +146,23 @@ extension ActiveSlotChannelTests {
         let record = DeviceTestSteps.recorded(mouse, standard: 0x1F, matrix: 0x1F, activeSlot: true) {
             DeviceTestSteps.lighting($0, sweep: sweep, restoreEffect: nil, seconds: 0, wait: { _ in })
         }
-        XCTAssertNil(record.data?.groups["SCROLL"])
+        XCTAssertEqual(record.outcome, .failed, "not read as a mouse without lights")
+        XCTAssertEqual(record.error?.contains("slot 2"), true)
         XCTAssertNil(mouse.brightness[2], "nothing written to slot 2")
+    }
+}
+
+extension ActiveSlotChannelTests {
+    /// A zone effect reply that echoes the slot still restores.
+    func testAnEffectReplyEchoingTheSlotStillRestores() throws {
+        let channel = ActiveSlotChannel(base: SlotMouse(active: 2), slot: 2)
+        var reply = RazerCommands.getEffect(led: Razer.logoLed)
+        reply.status = RazerStatus.successful.rawValue
+        for (i, b) in [UInt8(2), Razer.logoLed, 0x01, 0, 0, 0x01, 255, 0, 0, 0, 0, 0].enumerated() { reply.arguments[i] = b }
+        let settled = channel.settled(reply, for: RazerCommands.getEffect(led: Razer.logoLed))
+        XCTAssertEqual(settled.arguments[0], 0)
+        XCTAssertNotNil(RazerCommands.effectRestore(from: settled, led: Razer.logoLed))
+        XCTAssertEqual(channel.settled(reply, for: RazerCommands.getBrightness(led: Razer.logoLed)).arguments[0], 2,
+                       "only the effect read is settled")
     }
 }
