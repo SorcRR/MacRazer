@@ -14,7 +14,8 @@ import XCTest
 ///
 /// The main checks look at the views: everything in the frame view besides the content view
 /// comes from AppKit, and the glass, tint and holiday background sit inside the content view.
-/// Those catch every offender. AppKit's own warning is watched too, but AppKit gives it only
+/// Those catch every offender. AppKit's own warning is watched too where the macOS running
+/// the tests has the method behind it (older ones, like CI's, don't). AppKit gives it only
 /// once per process, so that check sees just the first one.
 final class WindowFrameViewTests: XCTestCase {
     /// Each way the app builds its windows, tracked twice (the controllers track again each
@@ -22,7 +23,7 @@ final class WindowFrameViewTests: XCTestCase {
     /// with only what AppKit puts there.
     @MainActor
     func testNoTrackedWindowAddsToTheFrameView() throws {
-        try UnknownSubviewWatch.install()
+        let watching = UnknownSubviewWatch.install()
         let suite = "WindowFrameViewTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -54,14 +55,19 @@ final class WindowFrameViewTests: XCTestCase {
             for (part, view) in parts {
                 XCTAssertTrue(view.isDescendant(of: content), "\(name) has its \(part) outside the content view")
             }
-            XCTAssertEqual(UnknownSubviewWatch.count, warnings, "AppKit warned about \(name)")
+            if watching {
+                XCTAssertEqual(UnknownSubviewWatch.count, warnings, "AppKit warned about \(name)")
+            }
         }
     }
 
-    /// AppKit still has the method the watch wraps. Without it the watch sees nothing and the
-    /// check above it is empty, so this fails and says what to look for.
-    func testAppKitStillHasTheWarningsMethod() throws {
-        try UnknownSubviewWatch.install()
+    /// Says so when the watch can't run here, so a skipped watch shows in the results rather
+    /// than passing quietly. The placement checks above run either way.
+    func testAppKitsWarningCanBeWatched() throws {
+        guard UnknownSubviewWatch.install() else {
+            throw XCTSkip("This macOS has no -[NSThemeFrame _didAddUnknownSubview:], so AppKit's "
+                + "warning isn't watched here. The placement checks still run.")
+        }
     }
 
     /// The windows the app builds, one of each kind: plain hosting windows (most of them),
@@ -125,10 +131,12 @@ private enum UnknownSubviewWatch {
     private(set) static var count = 0
     private static var installed = false
 
-    nonisolated static func install() throws {
+    /// Starts watching. False when this macOS doesn't have the method.
+    @discardableResult
+    nonisolated static func install() -> Bool {
         let selector = NSSelectorFromString("_didAddUnknownSubview:")
         guard let frameClass = NSClassFromString("NSThemeFrame"),
-              let method = class_getInstanceMethod(frameClass, selector) else { throw Missing() }
+              let method = class_getInstanceMethod(frameClass, selector) else { return false }
         MainActor.assumeIsolated {
             guard !installed else { return }
             typealias Original = @convention(c) (AnyObject, Selector, NSView) -> Void
@@ -140,12 +148,6 @@ private enum UnknownSubviewWatch {
             method_setImplementation(method, imp_implementationWithBlock(block))
             installed = true
         }
-    }
-
-    struct Missing: Error, CustomStringConvertible {
-        var description: String {
-            "AppKit no longer has -[NSThemeFrame _didAddUnknownSubview:]. Find the method behind "
-                + "the \"unknown subview\" warning and watch that instead."
-        }
+        return true
     }
 }
