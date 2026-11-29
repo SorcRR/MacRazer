@@ -478,9 +478,11 @@ case "render-support-prompt":
     // The window asking to test a mouse. `noaccess` shows the Input Monitoring version, with a
     // made-up mouse. `partly` shows a partly verified one (the Basilisk V4 Pro), and `links` one
     // verified on its dongle whose cable still needs a test (the Naga Pro). `checkup` shows the
-    // one-time check-up ask for a fully supported mouse (the Cobra HyperSpeed).
+    // one-time check-up ask for a fully supported mouse (the Cobra HyperSpeed). `retest` adds
+    // the "test again" wording, for a mouse reported from an older version.
     _ = NSApplication.shared
     let checkup = args.contains("checkup")
+    let retest = args.contains("retest")
     let mouse = checkup
         ? UnsupportedMouse(pid: 0x00DB, name: "Razer Cobra HyperSpeed", canControl: true)
         : args.contains("partly")
@@ -488,7 +490,8 @@ case "render-support-prompt":
         : args.contains("links")
         ? UnsupportedMouse(pid: 0x0090, name: "Razer Naga Pro", canControl: true)
         : UnsupportedMouse(pid: 0xFFFE, name: "Razer DeathAdder V3 Pro", canControl: !args.contains("noaccess"))
-    writeHostedPNG(SupportPromptView(mouse: mouse, checkup: checkup, onRunTest: {}, onNotNow: {}, onDontAsk: {}),
+    writeHostedPNG(SupportPromptView(mouse: mouse, checkup: checkup, retest: retest, version: AppInfo.version ?? "0.12.0",
+                                     onRunTest: {}, onNotNow: {}, onDontAsk: {}),
                    look: renderLook(args), to: outputPath(args.dropFirst(), default: "support-prompt-preview.png"))
 
 case "render-about":

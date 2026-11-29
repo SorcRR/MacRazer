@@ -586,7 +586,7 @@ struct PopoverView: View {
     /// only the card pointing at another link: the device test runs over the cable or dongle.
     private var supportCard: SupportPromptView.Card? {
         guard controller.connected, let pid = controller.deviceID, supportPrompt.showsCard(pid: pid) else { return nil }
-        let card = SupportPromptView.card(pid: pid)
+        let card = SupportPromptView.card(pid: pid, retest: supportPrompt.isRetest(pid: pid), version: supportPrompt.version)
         return !controller.deviceIsBluetooth || card.otherLinksOnly ? card : nil
     }
 
@@ -609,16 +609,23 @@ struct PopoverView: View {
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 if card.otherLinksOnly {
-                    // Nothing to run on this link: the card only points at another one.
-                    Button("Got It") { supportPrompt.markDeclined(pid: pid) }
-                        .buttonStyle(RazerProminentButtonStyle())
-                        .controlSize(.small)
-                } else {
-                    Button("Hide") { supportPrompt.markDeclined(pid: pid) }
+                    // Nothing to run on this link: the card only points at another one. It
+                    // gets no window each release, so the card has the lasting "no" itself.
+                    Button("Don't Ask Again") { supportPrompt.markDeclined(pid: pid) }
                         .buttonStyle(.plain)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
-                        .help("Hide this card. \"Help test it\" stays under the mouse name.")
+                        .help("Stop asking about this mouse's other connections.")
+                    Button("Got It") { supportPrompt.hideCard(pid: pid) }
+                        .buttonStyle(RazerProminentButtonStyle())
+                        .controlSize(.small)
+                        .help("Hide this card until the next update.")
+                } else {
+                    Button("Not Now") { supportPrompt.hideCard(pid: pid) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .help("Hide this card until the next update. \"Help test it\" stays under the mouse name.")
                     Button("Run the Test", action: onOpenDeviceTest)
                         .buttonStyle(RazerProminentButtonStyle())
                         .controlSize(.small)
