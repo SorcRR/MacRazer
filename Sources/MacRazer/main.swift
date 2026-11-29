@@ -356,13 +356,14 @@ case "render-ui":
     let launchAtLogin = LaunchAtLogin()
     launchAtLogin.loadPreviewState()
     // Accessories under "Other Razer devices": `keyboard` (Cynosa Chroma), `pad` (Firefly V2),
-    // `three` (both plus an untested Ornata V3), `untested` (the Ornata V3 alone, open). Then `follow` (the keyboard follows the
+    // `three` (both plus an untested Ornata V3), `untested` (the Ornata V3 alone, open), `dock` (the Thunderbolt 5 Dock). Then `follow` (the keyboard follows the
     // mouse), `wave`, `synapse` (Synapse running; `macrazer` gives the pad back to MacRazer).
     var accessoryPIDs: [Int] = []
     if args.contains("keyboard") || args.contains("three") { accessoryPIDs.append(0x022A) }
     if args.contains("pad") || args.contains("three") { accessoryPIDs.append(0x0C04) }
     if args.contains("three") { accessoryPIDs.append(0x02A1) }
     if args.contains("untested") { accessoryPIDs.append(0x028F) }
+    if args.contains("dock") { accessoryPIDs.append(0x0F52) }
     if !accessoryPIDs.isEmpty {
         Accessories.shared.loadPreviewState(pids: accessoryPIDs,
                                             followsMouse: args.contains("follow") ? [0x022A] : [],

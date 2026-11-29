@@ -390,6 +390,7 @@ struct AccessoryIcon: View {
             switch kind {
             case .keyboard: drawKeyboard(in: &context, size: size)
             case .mousepad: drawMousepad(in: &context, size: size)
+            case .dock: drawDock(in: &context, size: size)
             }
         }
         .frame(width: 24, height: 24)
@@ -457,5 +458,28 @@ struct AccessoryIcon: View {
                        control1: CGPoint(x: pad.maxX - 3, y: pad.minY - 2.5),
                        control2: CGPoint(x: pad.maxX, y: 2.5))
         context.stroke(cable, with: .color(.primary.opacity(0.7)), style: StrokeStyle(lineWidth: 1, lineCap: .round))
+    }
+
+    /// A desktop dock from the front: a low box with a row of ports and the light along its
+    /// foot.
+    private func drawDock(in context: inout GraphicsContext, size: CGSize) {
+        let box = CGRect(x: 1, y: 7, width: size.width - 2, height: 10)
+        let outline = Path(roundedRect: box, cornerRadius: 2.5)
+        context.fill(outline, with: .color(.primary.opacity(0.18)))
+        context.stroke(outline, with: .color(.primary.opacity(0.85)), lineWidth: 1)
+        // Ports: three small slots across the face.
+        let port = CGSize(width: 4, height: 2)
+        let gap = (box.width - 3 * port.width) / 4
+        for i in 0..<3 {
+            let x = box.minX + gap + CGFloat(i) * (port.width + gap)
+            context.fill(Path(roundedRect: CGRect(x: x, y: box.midY - 1.5, width: port.width, height: port.height),
+                              cornerRadius: 0.6), with: .color(.primary.opacity(0.7)))
+        }
+        // The light: a strip under the box, with a soft glow.
+        let strip = CGRect(x: box.minX + 2, y: box.maxY + 1.5, width: box.width - 4, height: 1.6)
+        var halo = context
+        halo.addFilter(.blur(radius: 1.2))
+        halo.fill(Path(roundedRect: strip, cornerRadius: 0.8), with: shading(across: strip))
+        context.fill(Path(roundedRect: strip, cornerRadius: 0.8), with: shading(across: strip))
     }
 }
