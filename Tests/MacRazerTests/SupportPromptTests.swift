@@ -497,6 +497,17 @@ final class SupportPromptRetestStoreTests: XCTestCase {
         XCTAssertTrue(SupportPrompt(defaults: defaults, version: "0.13.0").showsCard(pid: pid))
     }
 
+    /// A build run from source never asks on a release, so old records don't all ask at once.
+    func testADevBuildNeverAsksOnARelease() {
+        let old = Data(#"{"65534":{"timesAsked":2,"declined":false,"reported":true}}"#.utf8)
+        defaults.set(old, forKey: SupportPrompt.recordsKey)
+        let dev = SupportPrompt(defaults: defaults, version: SupportPromptPolicy.devVersion)
+        XCTAssertFalse(dev.shouldAsk(pid: pid))
+        XCTAssertFalse(dev.showsCard(pid: pid))
+        XCTAssertFalse(dev.isRetest(pid: pid))
+        XCTAssertTrue(SupportPrompt(defaults: defaults, version: "0.12.0").shouldAsk(pid: pid))
+    }
+
     func testTheFirstAsksThenOncePerRelease() {
         let at = Date(timeIntervalSince1970: 1_800_000_000)
         let v12 = SupportPrompt(defaults: defaults, version: "0.12.0")

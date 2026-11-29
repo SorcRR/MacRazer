@@ -20,8 +20,9 @@ struct UnsupportedMouse: Equatable {
 struct SupportPromptRecord: Codable, Equatable {
     var timesAsked = 0
     var lastAsked: Date?
-    /// "Don't ask for this mouse" in the window. Older versions set it for Hide on the popover
-    /// card too.
+    /// "Don't ask for this mouse" in the window, or "Don't Ask Again" on the popover card.
+    /// Earlier versions set it for Hide and Got It on the card too, and the two can't be
+    /// told apart now, so those owners stay unasked.
     var declined = false
     /// A report for this PID was sent. Opening the GitHub issue counts only in a build that
     /// can't send, where it is the one way to report.
@@ -70,7 +71,7 @@ enum SupportPromptPolicy {
     /// link can confirm something (not `nothingToRunHere`). "Don't ask for this mouse" still
     /// ends it for good, and a report sent from this version ends it until the next one.
     static func wantsRetest(pid: Int, record: SupportPromptRecord, enabled: Bool, version: String) -> Bool {
-        guard enabled, record.reported, !record.declined,
+        guard enabled, version != devVersion, record.reported, !record.declined,
               isNewRelease(version, since: record.reportedVersion) else { return false }
         let ask = RazerDevices.ask(pid: pid)
         return ask.needsReport && !ask.nothingToRunHere
@@ -81,11 +82,16 @@ enum SupportPromptPolicy {
     /// this link can confirm something; a window just to point at another link isn't worth a
     /// ping each release. A reported mouse gets the "test again" wording (`wantsRetest`).
     static func shouldAskOnRelease(pid: Int, record: SupportPromptRecord, enabled: Bool, version: String) -> Bool {
-        guard enabled, !record.declined, isNewRelease(version, since: record.askedVersion) else { return false }
+        guard enabled, version != devVersion, !record.declined,
+              isNewRelease(version, since: record.askedVersion) else { return false }
         if record.reported { return wantsRetest(pid: pid, record: record, enabled: enabled, version: version) }
         let ask = RazerDevices.ask(pid: pid)
         return record.timesAsked >= maxAsks && ask.needsReport && !ask.nothingToRunHere
     }
+
+    /// A build run from source, which has no version. It never asks on a release: records
+    /// from before versions were kept would all count as older.
+    static let devVersion = "dev"
 
     /// Newer only, so a downgrade or a dev build doesn't count as a release. Nil is a version
     /// from before this was kept, which counts as older.
@@ -139,7 +145,7 @@ final class SupportPrompt: ObservableObject {
         didSet { defaults.set(isEnabled, forKey: Self.enabledKey) }
     }
 
-    init(defaults: UserDefaults = .standard, version: String = AppInfo.version ?? "dev") {
+    init(defaults: UserDefaults = .standard, version: String = AppInfo.version ?? SupportPromptPolicy.devVersion) {
         self.defaults = defaults
         self.version = version
         isEnabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
@@ -209,8 +215,8 @@ final class SupportPrompt: ObservableObject {
 
     func markDeclined(pid: Int) { update(pid) { $0.declined = true } }
 
-    /// Hide or Got It on the popover card: until the next release. "Don't ask for this mouse"
-    /// in the window is the one that ends it for good.
+    /// Not Now or Got It on the popover card: until the next release. "Don't ask for this
+    /// mouse" in the window and "Don't Ask Again" on the card end it for good.
     func hideCard(pid: Int) { update(pid) { [version] in $0.hiddenVersion = version } }
 
     func markReported(pid: Int) { update(pid) { [version] in $0.reported = true; $0.reportedVersion = version } }

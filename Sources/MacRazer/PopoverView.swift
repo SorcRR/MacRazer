@@ -609,12 +609,19 @@ struct PopoverView: View {
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 if card.otherLinksOnly {
-                    // Nothing to run on this link: the card only points at another one.
+                    // Nothing to run on this link: the card only points at another one. It
+                    // gets no window each release, so the card has the lasting "no" itself.
+                    Button("Don't Ask Again") { supportPrompt.markDeclined(pid: pid) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .help("Stop asking about this mouse's other connections.")
                     Button("Got It") { supportPrompt.hideCard(pid: pid) }
                         .buttonStyle(RazerProminentButtonStyle())
                         .controlSize(.small)
+                        .help("Hide this card until the next update.")
                 } else {
-                    Button("Hide") { supportPrompt.hideCard(pid: pid) }
+                    Button("Not Now") { supportPrompt.hideCard(pid: pid) }
                         .buttonStyle(.plain)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
