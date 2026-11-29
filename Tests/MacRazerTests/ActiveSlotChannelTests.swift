@@ -254,6 +254,7 @@ extension ActiveSlotChannelTests {
         XCTAssertTrue(data.redShown)
         XCTAssertTrue(data.restored)
         XCTAssertEqual(data.onboardSlot, 2)
+        XCTAssertEqual(data.redSkipped, true, "the scroll wheel was left out")
         XCTAssertEqual(mouse.staticColour(slot: 2, led: Razer.logoLed), blue, "the logo's own colour back")
         XCTAssertEqual(mouse.staticColour(slot: 2, led: Razer.scrollLed), blue, "the scroll wheel never touched")
         XCTAssertFalse(mouse.sent.contains { $0.commandId == 0x02 && $0.arguments[6...8] == [0, 255, 0] },
@@ -277,8 +278,47 @@ extension ActiveSlotChannelTests {
         let data = try XCTUnwrap(record.data)
         XCTAssertTrue(data.dimShown)
         XCTAssertFalse(data.redShown)
+        XCTAssertEqual(data.redSkipped, true, "not tried, rather than refused")
         XCTAssertTrue(data.restored)
         XCTAssertNil(mouse.effects[2])
+    }
+
+    /// On slot 1 the app's setting is what the slot holds, so a zone whose effect can't be
+    /// read still turns red and goes back to that setting, as on any other model.
+    func testOnSlotOneTheRedStillFallsBackToTheAppsSetting() throws {
+        let mouse = SlotMouse(active: 1)
+        var swept = RazerCommands.getBrightness(led: Razer.logoLed)
+        swept.arguments[2] = 200
+        let sweep = [DeviceProbe.LEDAnswer(name: "LOGO", led: Razer.logoLed,
+                                           result: .success(.init(value: 200, response: swept)))]
+        let green = RGB(r: 0, g: 255, b: 0)
+        let record = DeviceTestSteps.recorded(mouse, standard: 0x1F, matrix: 0x1F, activeSlot: true) {
+            DeviceTestSteps.lighting($0, sweep: sweep,
+                                     restoreEffect: [RazerCommands.setStatic(led: Razer.logoLed, rgb: green)],
+                                     red: [RazerCommands.setStatic(led: Razer.logoLed, rgb: RGB(r: 255, g: 0, b: 0))],
+                                     seconds: 0, wait: { _ in })
+        }
+        let data = try XCTUnwrap(record.data)
+        XCTAssertEqual(data.onboardSlot, 1)
+        XCTAssertTrue(data.redShown)
+        XCTAssertNil(data.redSkipped)
+        XCTAssertTrue(data.restored)
+        XCTAssertEqual(mouse.staticColour(slot: 1, led: Razer.logoLed), green)
+    }
+
+    /// An effects-only light on another slot whose effect can't be read: the red isn't tried,
+    /// and that is a failure to say so, not "no lights".
+    func testAColourOnlyLightWithNoReadableEffectIsNotReportedAsMissing() {
+        let mouse = SlotMouse(active: 2)
+        let record = DeviceTestSteps.recorded(mouse, standard: 0x1F, matrix: 0x1F, activeSlot: true) {
+            DeviceTestSteps.lighting($0, sweep: [],
+                                     restoreEffect: [RazerCommands.setStatic(led: Razer.logoLed, rgb: RGB(r: 0, g: 255, b: 0))],
+                                     red: [RazerCommands.setStatic(led: Razer.logoLed, rgb: RGB(r: 255, g: 0, b: 0))],
+                                     colourOnly: true, seconds: 0, wait: { _ in })
+        }
+        XCTAssertEqual(record.outcome, .failed)
+        XCTAssertEqual(record.data?.redSkipped, true)
+        XCTAssertNil(mouse.effects[2], "nothing written")
     }
 
     /// The button step's watch reads DPI from the slot in use, so a DPI button there shows.
@@ -289,5 +329,17 @@ extension ActiveSlotChannelTests {
         XCTAssertEqual(DeviceTestSteps.mouseState(channel, activeSlot: true).dpi, 800)
         XCTAssertEqual(DeviceTestSteps.mouseState(channel, activeSlot: true).slot, 2)
         XCTAssertEqual(DeviceTestSteps.mouseState(channel).dpi, 1600, "other models read slot 1")
+    }
+
+    /// A missed slot read is a gap for the DPI too: slot 1's value would read as a change.
+    func testTheStateWatchSkipsDPIWhenTheSlotReadMisses() {
+        let mouse = SlotMouse(active: 2)
+        mouse.dpi = [1: 1600, 2: 800]
+        mouse.answersSlotRead = false
+        let channel = FixedTransactionChannel(base: mouse, standard: 0x1F, matrix: 0x1F, overrides: [:])
+        let state = DeviceTestSteps.mouseState(channel, activeSlot: true)
+        XCTAssertNil(state.dpi)
+        XCTAssertNil(state.slot)
+        XCTAssertEqual(DeviceTestSteps.mouseState(channel).dpi, 1600, "other models still read DPI")
     }
 }

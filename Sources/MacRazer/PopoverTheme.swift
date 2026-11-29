@@ -298,7 +298,10 @@ final class WindowBackdropContainer: NSViewController {
         guard size.width > 0, size.height > 0 else { return }
         let wanted = NSSize(width: size.width, height: size.height + titleBarHeight)
         preferredContentSize = wanted
-        guard let window = view.window, window.contentView === view, view.frame.size != wanted else { return }
+        // Within half a point is the size already: AppKit rounds a frame to the display's
+        // pixels, and an exact compare would resize again on every layout pass.
+        guard let window = view.window, window.contentView === view,
+              abs(view.frame.width - wanted.width) > 0.5 || abs(view.frame.height - wanted.height) > 0.5 else { return }
         let old = window.frame
         var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: wanted))
         frame.origin = NSPoint(x: old.minX, y: old.maxY - frame.height)

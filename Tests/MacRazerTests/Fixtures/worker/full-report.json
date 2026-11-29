@@ -739,6 +739,7 @@
       },
       "onboardSlot" : 2,
       "redShown" : true,
+      "redSkipped" : true,
       "restored" : true,
       "turnedRed" : true
     },

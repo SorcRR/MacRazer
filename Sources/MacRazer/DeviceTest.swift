@@ -188,6 +188,10 @@ struct DeviceReport: Codable, Equatable {
         var restored: Bool = false
         /// The onboard slot the step wrote to, as for `DPIData.onboardSlot`.
         var onboardSlot: Int?
+        /// True when some zone was left out of the red because its own effect couldn't be
+        /// read back on an onboard slot other than 1. Nil otherwise. A `redShown` of false
+        /// with this set means the red wasn't tried there, not that the mouse refused it.
+        var redSkipped: Bool?
 
         /// Something was shown, so there are questions to ask. Red alone on a light without
         /// brightness (`colourOnly`).
@@ -472,8 +476,13 @@ enum DeviceTestSteps {
         let slotReply = try? channel.send(activeSlotRead)
         let slot = slotReply.map { Int($0.arguments[0]) }
         var dpiChannel = channel
-        if activeSlot, let active = slotReply.flatMap(ActiveSlotChannel.slot(from:)) {
-            dpiChannel = ActiveSlotChannel(base: channel, slot: active)
+        if activeSlot {
+            // No slot answer this round: slot 1's DPI would read as a change on a mouse in
+            // another slot, so the DPI is a gap too.
+            guard let slotReply else { return (nil, nil) }
+            if let active = ActiveSlotChannel.slot(from: slotReply) {
+                dpiChannel = ActiveSlotChannel(base: channel, slot: active)
+            }
         }
         let dpi = (try? dpiChannel.send(RazerCommands.getDPI())).map { Int(RazerCommands.parseDPI($0).x) }
         return (dpi, slot)
@@ -996,8 +1005,10 @@ enum DeviceTestSteps {
             guard let reading = try? answer.result.get() else { return nil }
             return (answer.name, answer.led, reading.value)
         }
-        let slotted = channel as? ActiveSlotChannel
-        data.onboardSlot = slotted.map { Int($0.slot) }
+        data.onboardSlot = (channel as? ActiveSlotChannel).map { Int($0.slot) }
+        // A slot other than 1. Slot 1 is where Identify's sweep read and where the app keeps
+        // its own setting, so there the step runs as on any other model.
+        let slotted = (channel as? ActiveSlotChannel).flatMap { $0.slot == Razer.varstore ? nil : $0 }
         // Identify's sweep read slot 1. On the active slot, each light is read again there,
         // so the restore puts back what the owner had. A light that doesn't answer there is
         // left out: restoring slot 1's value would change the owner's profile.
@@ -1047,7 +1058,10 @@ enum DeviceTestSteps {
         // owner's effect there, so a zone whose own effect can't be read back isn't turned
         // red at all, and nothing falls back to the app's setting.
         func redFor(_ own: [UInt8: RazerReport]) -> [RazerReport] {
-            slotted == nil ? red : red.filter { own[$0.arguments[1]] != nil }
+            guard slotted != nil else { return red }
+            let kept = red.filter { own[$0.arguments[1]] != nil }
+            if kept.count < red.count { data.redSkipped = true }
+            return kept
         }
         let fallbacks = slotted == nil
         guard !answering.isEmpty else {
@@ -1062,6 +1076,14 @@ enum DeviceTestSteps {
                     data.restored = restoreEffects(channel, restoreEffect, own: ownEffect, turnedRed: turnedRed,
                                                    fallbacks: fallbacks)
                     record.outcome = .skipped
+                    record.data = data
+                    return record
+                }
+                // Nothing was sent because no zone's own effect could be read back: that
+                // says nothing about whether the mouse has lights.
+                if let slotted, data.redSkipped == true, turnedRed.isEmpty {
+                    record.outcome = .failed
+                    record.error = "No light's own effect could be read on onboard slot \(slotted.slot), so the red was left out."
                     record.data = data
                     return record
                 }
