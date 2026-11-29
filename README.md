@@ -125,7 +125,7 @@ says so.
 | Razer Naga Pro (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous report |
 | Razer Naga V3 Pro (Wireless) | Battery, DPI, DPI stages, polling, lighting, brightness | [@chris-agnew](https://github.com/chris-agnew) |
 | Razer Naga V3 Pro (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | [@chris-agnew](https://github.com/chris-agnew) |
-| Razer Naga Trinity | DPI, DPI stages, polling, lighting, brightness | anonymous report |
+| Razer Naga Trinity | DPI, DPI stages, polling (lighting is hidden until a device test shows it changing) | anonymous reports |
 | Razer Naga Left Handed Edition | DPI, DPI stages, polling, lighting, brightness | anonymous report |
 | Razer Naga Classic Edition | DPI, DPI stages, polling, lighting, brightness | spellbook |
 | Razer Lancehead Tournament Edition | DPI, polling, lighting (side strips too), brightness | fortinmike and an anonymous report |
@@ -141,7 +141,7 @@ says so.
 | Razer DeathAdder Elite | DPI, polling, lighting, brightness | anonymous reports |
 | Razer DeathAdder V3 | DPI, DPI stages, polling (1000 Hz and 500 Hz tested; it has no battery or lighting) | anonymous reports |
 | Razer Naga V2 Pro (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous report |
-| Razer Pro Click V2 (wired + wireless) | Battery, DPI, DPI stages, polling | anonymous reports |
+| Razer Pro Click V2 (wired + wireless) | Battery, DPI, DPI stages, polling; lighting effects offered but untested (it has no brightness) | anonymous reports |
 | Razer Pro Click (wired + wireless) | Battery, DPI, DPI stages, polling (it has no lighting) | anonymous reports |
 | Razer Viper | DPI, DPI stages, polling, lighting, brightness (wired only) | anonymous report |
 | Razer Viper Mini | DPI, polling, lighting, brightness (wired only) | anonymous report |
@@ -364,6 +364,22 @@ mouse on Bluetooth.
 
 ## Install
 
+The quickest way is one line in Terminal:
+
+```sh
+curl -fsSL https://macrazer.com/install.sh | bash
+```
+
+It downloads the latest release from GitHub, checks it against GitHub's SHA-256 checksum,
+puts MacRazer into Applications and opens it. A file curl downloads isn't marked as coming
+from the internet, so macOS doesn't stop the first launch with "MacRazer Not Opened" and
+there's no trip to Privacy & Security. It's the same build as the DMG, not re-signed or
+changed. Run it again later and it updates the copy you have. On a standard (non-admin)
+account it installs to `~/Applications` instead. [Read the script](https://macrazer.com/install.sh)
+first if you like: it's short, plain bash.
+
+### Or install it by hand
+
 Download [`MacRazer.dmg`](https://reports.macrazer.com/v1/download?via=site&page=readme)
 (release notes on the [latest release](../../releases/latest) page), open it, and drag
 **MacRazer** into Applications.
@@ -384,7 +400,9 @@ You only need to do this once. Getting rid of this step for good needs a paid Ap
 ID ($99 a year). If you'd like to help with that, tips go to
 [ko-fi.com/sorcrr](https://ko-fi.com/sorcrr).
 
-After that it launches like any other app. It will then ask for **Input Monitoring**
+### First launch
+
+Either way, from then on it launches like any other app. It will ask for **Input Monitoring**
 permission (and **Accessibility** for button remapping or scroll reversal); see [Permissions](#permissions)
 below.
 
