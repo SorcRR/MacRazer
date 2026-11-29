@@ -618,12 +618,22 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertFalse(RazerDevices.usesPollingRate2(pid: 0x00BF), "the classic command passed, as on its cable")
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x009E), [.lighting])
         XCTAssertTrue(RazerDevices.hasBattery(pid: 0x009E))
-        // Lighting acknowledged but not seen working everywhere: hidden until a report settles it.
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x008C), [.lighting])
-        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x008C))
+        // Lighting: its third report saw the dim and the red, two passes to one.
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x008C), [])
+        XCTAssertTrue(RazerDevices.hasLighting(pid: 0x008C))
         XCTAssertEqual(RazerDevices.connection(pid: 0x0086), .wired)
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x0064), [.battery])
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x008C), [.battery])
+    }
+
+    /// The Mamba Wireless on its cable, from the 2026-11-28 report: lighting missed on slot 2.
+    func testMambaWirelessCable() {
+        XCTAssertEqual(RazerDevices.connection(pid: 0x0073), .wired)
+        XCTAssertTrue(RazerDevices.hasBattery(pid: 0x0073))
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x0073), [.lighting])
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x0073))
+        XCTAssertEqual(RazerDevices.effectLeds(pid: 0x0073), [0x00, 0x04, 0x01, 0x0A])
+        XCTAssertTrue(RazerDevices.testsInActiveSlot.contains(0x0073))
     }
 
     /// The reports of 2026-11-11 and 11-12.
