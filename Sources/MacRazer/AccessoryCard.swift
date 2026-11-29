@@ -110,16 +110,34 @@ struct BrightnessSlider: View {
     }
 }
 
-/// A small orange tag after a device's name: MacRazer hasn't been tried on it.
+/// A small orange tag after a device's name: MacRazer hasn't been tried on it. With
+/// `onTest`, the tag gets a play icon and opens the lighting test, so the test is one click
+/// away even while the card is closed.
 struct UntestedBadge: View {
+    var onTest: (() -> Void)? = nil
+
     var body: some View {
-        Text("UNTESTED")
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(Color.batteryMid)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(Color.batteryMid.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
-            .help("Shares a tested model's commands, but nobody has tried MacRazer on this one yet.")
+        if let onTest {
+            Button(action: onTest) { tag(icon: true) }
+                .buttonStyle(.plain)
+                .help("Test its lighting. You can send us the result.")
+                .accessibilityLabel("Untested. Test its lighting")
+        } else {
+            tag(icon: false)
+                .help("Shares a tested model's commands, but nobody has tried MacRazer on this one yet.")
+        }
+    }
+
+    private func tag(icon: Bool) -> some View {
+        HStack(spacing: 3) {
+            if icon { Image(systemName: "play.circle.fill").font(.system(size: 9, weight: .semibold)) }
+            Text("UNTESTED").font(.system(size: 9, weight: .semibold))
+        }
+        .foregroundStyle(Color.batteryMid)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 1)
+        .background(Color.batteryMid.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
+        .contentShape(RoundedRectangle(cornerRadius: 4))
     }
 }
 
@@ -200,7 +218,8 @@ struct AccessoryCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(info.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    if !info.verified { UntestedBadge() }
+                    // Opens the test, as the open card's "Test it" does, and on the same terms.
+                    if !info.verified { UntestedBadge(onTest: accessory.canWrite ? onTest : nil) }
                 }
                 HStack(spacing: 5) {
                     if let dot { Circle().fill(dot).frame(width: 9, height: 9) }
