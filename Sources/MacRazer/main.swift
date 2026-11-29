@@ -558,12 +558,13 @@ case "render-device-test":
 
 case "render-accessory-test":
     // The lighting test for a keyboard or mousepad, without one plugged in:
-    // `render-accessory-test [intro|lighting|review] [pad] [sent] [path.png]`.
+    // `render-accessory-test [intro|lighting|review] [pad|dock] [sent] [path.png]`.
     _ = NSApplication.shared
     let accessoryPath = outputPath(args.dropFirst(), default: "accessory-test-preview.png")
     let accessoryStage: AccessoryTestModel.Stage = args.contains("review") ? .review
         : args.contains("lighting") ? .lighting : .intro
-    let accessoryInfo = RazerAccessories.info(pid: args.contains("pad") ? 0x0C08 : 0x028F)!
+    let accessoryInfo = RazerAccessories.info(pid: args.contains("dock") ? 0x0F52
+                                                : args.contains("pad") ? 0x0C08 : 0x028F)!
     let previewAccessory = AccessoryController(id: .init(pid: accessoryInfo.pid, locationID: 0), info: accessoryInfo)
     previewAccessory.loadPreviewState()
     let accessoryModel = AccessoryTestModel(reportEndpoint: URL(string: "https://reports.example/"))
