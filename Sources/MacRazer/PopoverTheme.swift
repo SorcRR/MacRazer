@@ -232,6 +232,9 @@ final class WindowBackdropContainer: NSViewController {
     let tint = PopoverBackdropView()
     private(set) var decor: NSView?
     /// The title bar strip the content sits below, or 0 for content laid out under it.
+    /// Measured once, when the window is first tracked. That holds for the windows tracked
+    /// today, none of which has a toolbar or goes full screen. A window that does would need
+    /// this to follow `window.contentLayoutRect` instead.
     private let titleBarHeight: CGFloat
 
     init(content: NSViewController, titleBarHeight: CGFloat) {
@@ -278,18 +281,31 @@ final class WindowBackdropContainer: NSViewController {
         view.addSubview(decor, positioned: .below, relativeTo: content.view)
     }
 
-    /// A hosting controller asks for the size of its content, and the window only listens to
-    /// its own content view controller, which is now this one. Pass the request on, with the
-    /// title bar strip added when the content sits below it.
-    override func preferredContentSizeDidChange(for viewController: NSViewController) {
-        super.preferredContentSizeDidChange(for: viewController)
-        if viewController === content { forwardSize(of: content) }
+    /// A hosting controller's `preferredContentSize` changes during its view's layout, with
+    /// no key-value notice, and `preferredContentSizeDidChange(for:)` isn't called on a parent
+    /// either. The layout pass is the one moment to notice it.
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        forwardSize(of: content)
     }
 
+    /// A hosting controller asks for the size of its content, and only resizes the window
+    /// itself while it is the window's content view controller, which is now this one. So the
+    /// request is passed on, with the title bar strip added when the content sits below it,
+    /// and the window is resized here, keeping its top edge where it was, as AppKit does.
     private func forwardSize(of content: NSViewController) {
         let size = content.preferredContentSize
         guard size.width > 0, size.height > 0 else { return }
-        preferredContentSize = NSSize(width: size.width, height: size.height + titleBarHeight)
+        let wanted = NSSize(width: size.width, height: size.height + titleBarHeight)
+        preferredContentSize = wanted
+        // Within half a point is the size already: AppKit rounds a frame to the display's
+        // pixels, and an exact compare would resize again on every layout pass.
+        guard let window = view.window, window.contentView === view,
+              abs(view.frame.width - wanted.width) > 0.5 || abs(view.frame.height - wanted.height) > 0.5 else { return }
+        let old = window.frame
+        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: wanted))
+        frame.origin = NSPoint(x: old.minX, y: old.maxY - frame.height)
+        window.setFrame(frame, display: window.isVisible)
     }
 }
 
