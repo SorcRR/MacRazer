@@ -7,10 +7,11 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Changed
-- **Test your mouse again after each update.** If you sent a test report for a mouse that
-  still isn't fully supported, each new release asks you once to test it again, since it may
-  work better now. The popover card stays until you test or hide it, and hiding it lasts until
-  the next release. "Don't ask for this mouse" still stops every ask for good.
+- **Test your mouse again after each update.** If your mouse still isn't fully supported,
+  each new release asks you once to test it, since it may work better now. If you already
+  sent a report, the ask says "test your mouse again". This starts after the first ask and
+  its reminder. Hide and Got It on the popover card now last until the next release.
+  "Don't ask for this mouse" still stops every ask for good.
 - **Pro Click V2 lighting effects.** Its owner says it has lights, but every light refuses
   brightness, so the app left lighting out. Now the popover shows its lighting effects the
   way it does for the Vertical Edition, with no brightness slider. Effects also go to a

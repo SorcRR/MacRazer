@@ -610,7 +610,7 @@ struct PopoverView: View {
                 Spacer(minLength: 0)
                 if card.otherLinksOnly {
                     // Nothing to run on this link: the card only points at another one.
-                    Button("Got It") { supportPrompt.markDeclined(pid: pid) }
+                    Button("Got It") { supportPrompt.hideCard(pid: pid) }
                         .buttonStyle(RazerProminentButtonStyle())
                         .controlSize(.small)
                 } else {
@@ -618,7 +618,7 @@ struct PopoverView: View {
                         .buttonStyle(.plain)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
-                        .help("Hide this card. \"Help test it\" stays under the mouse name.")
+                        .help("Hide this card until the next update. \"Help test it\" stays under the mouse name.")
                     Button("Run the Test", action: onOpenDeviceTest)
                         .buttonStyle(RazerProminentButtonStyle())
                         .controlSize(.small)
