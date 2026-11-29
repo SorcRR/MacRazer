@@ -6,6 +6,41 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Changed
+- **Test your mouse again after each update.** If your mouse still isn't fully supported,
+  each new release asks you once to test it, since it may work better now. If you already
+  sent a report, the ask says "test your mouse again". This starts after the first ask and
+  its reminder. The popover card's Hide is now Not Now, which lasts until the next release,
+  and so does Got It. "Don't ask for this mouse" still stops every ask for good, and a card
+  that points at another connection now has "Don't Ask Again" too. If you hid the card in an
+  earlier version, it stays off.
+- **Pro Click V2 lighting effects.** Its owner says it has lights, but every light refuses
+  brightness, so the app left lighting out. Now the popover shows its lighting effects the
+  way it does for the Vertical Edition, with no brightness slider. Effects also go to a
+  second lighting zone the mouse answers on. These effects are untested until a device test
+  turns the mouse red. Run the test to help. A profile saved before this leaves the
+  lighting as it is.
+- **Naga Trinity lighting is hidden for now.** Two of three test reports saw no change,
+  though the mouse accepted every write. The likely cause is its onboard profiles: the app
+  writes to the first one, and the mouse may be using another. The lighting card comes back
+  once a device test shows the light change.
+- **The device test on a Naga Trinity now tests the profile in use.** The mouse keeps
+  several onboard profiles, and the test always wrote to the first one. Two reports saw no
+  lighting change, and a write to a profile that isn't in use may be why. The test's lighting
+  and DPI steps now go to the active profile. The app's own settings don't change yet, until
+  a report shows this was the cause.
+- **Ornata V3 Tenkeyless tested.** Brightness and a static colour both worked in two reports,
+  so its UNTESTED tag comes off.
+
+### Fixed
+- **No more "unknown subview" warning in the system log** when a window opens. The glass and
+  tint behind each window now sit inside the window's own content, and so does the holiday
+  background, instead of in the part of the window AppKit draws itself.
+- **Windows open centred.** They were centred while still a sliver, before their content had
+  given them a size, and then grew out to one side.
+
+## [0.11.0] — 2026-11-28
+
 ### Added
 - **Holiday decorations, Dec 1 to Jan 6.** The popover gets pine branches with twinkling
   lights, a little snow, a tree in the menu bar and a countdown to Christmas, with a star from
@@ -19,6 +54,12 @@ expect rough edges until 1.0.
   - **Presents under the tree** on Dec 25 and 26: three for each person, opened in place with
     a shake and a little confetti. Socks, a banana, a lump of coal and more, with a rare golden
     mouse and a very rare golden chocolate. They wait, wrapped, on Christmas Eve.
+  - **A Santa leaderboard**, if you join: pick a festive name (or shuffle for one) from the
+    score line's link. The top ten and your own place, with everyone's presents. Opening the
+    board only fetches it. Only players who join send anything about themselves: the name, the
+    score, the catches and the presents, under a key made from this Mac that can't be matched
+    with anything else. Leave any time, from the
+    board or Settings › Privacy, and your row is deleted. A new board starts each December.
   - **An anonymous holiday count** for the reports page: whether the decorations are on, and
     whether they were kept or turned off. No ID for the Mac, like the daily mouse count.
 - **Gesture mode for the extra buttons.** In Configure Buttons, choose Gesture… for a button,
@@ -71,6 +112,13 @@ expect rough edges until 1.0.
   On macOS 26 that's Apps, which replaced Launchpad, and the menus call it Apps there. It's in
   every button's shortcut list, next to Mission Control and the Spaces, and it's the gesture's
   default for a swipe down.
+- **A one-time check-up for a fully supported mouse.** After two days of using MacRazer with
+  your mouse, it asks once whether you'd like to check that everything works on your Mac. The
+  report helps catch anything a firmware update breaks. Anyone who updated from an earlier
+  version isn't asked, and Settings › "Ask me to help test my mouse" turns it off.
+- **A thank-you in Configure Buttons.** The first time a button you remapped does its new
+  job, Configure Buttons shows a short note with a Leave a Tip button, once. Anyone who had
+  mappings before this version doesn't see it.
 - **An App Exposé ⌃↓ shortcut preset.** It's in the shortcut list of every button.
 - **The Cobra HyperSpeed's DPI button over Bluetooth.** It can be remapped as the Basilisk V3
   X HyperSpeed's can: a function the mouse can do itself (a mouse button, a key it can type)
@@ -142,11 +190,20 @@ expect rough edges until 1.0.
   - **Basilisk:** lighting works now, so it's fully supported.
   - **Mouse Dock V2 Pro** and the **Basilisk V4 HyperSpeed on its cable:** polling
     confirmed. The dock goes up to 8000 Hz.
+  - **Orochi V2 on its other dongle:** battery, DPI and polling all passed.
+  - **Mamba 2015 Wireless on its dock:** battery, charging, DPI and polling work. Its
+    lighting needs older commands the app doesn't send yet.
+  - **Mamba HyperFlux:** DPI, polling and lighting all passed. It runs on its mat's power,
+    so the popover shows no battery.
 - **Cynosa Lite tested.** It lost its UNTESTED tag after passing the lighting test.
 - **Joro keyboard.** It gets its own lighting card, with brightness and a static colour
   tested. Before, the app took it for a mouse.
 
 ### Changed
+- **A closed update card comes back after a week.** Closing the "Update available" card used
+  to hide that version until a newer one came out or you checked by hand. Now the same version
+  is offered again a week later. With automatic updates on, a version you closed the card for
+  is never installed on its own: it waits for your click.
 - **Two columns by default on a smaller screen.** On a screen under 1000 points tall, the
   popover now starts in two columns, so it stays on the screen with a few sections open. Your
   own pick in Settings › Appearance still wins.
@@ -158,6 +215,8 @@ expect rough edges until 1.0.
   also a choice in it.
 
 ### Fixed
+- **The device test no longer asks which mouse is on the dock for a Mamba.** The Mamba
+  HyperFlux and the Mamba Wireless on its dock each report as the mouse itself.
 - **A remapped button is never left held down in an app.** A remapped button's release was
   swallowed whenever the button was still remapped, whatever had happened to its press. A
   press let through while the mouse was offline can bring the mapping back before the button
@@ -208,6 +267,10 @@ expect rough edges until 1.0.
   saved with it, and a recorded shortcut keeps it too. A button set before this update works
   too, without setting it again: arrows, F-keys and keys like Home and End now always go out
   with the flags a real press carries.
+- **Profiles and remaps no longer vanish after a restart.** A mouse still asleep when the
+  Mac starts missed MacRazer's first read of its serial number, so the popover and Configure
+  Buttons showed none of its profiles or remaps until MacRazer was reopened. It now uses the
+  serial the mouse last had on that port, and asks again until the mouse answers.
 
 ## [0.10.0] — 2026-11-19
 
