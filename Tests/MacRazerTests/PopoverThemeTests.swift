@@ -211,15 +211,28 @@ final class PopoverThemeTests: XCTestCase {
         XCTAssertEqual(hosting.view.convert(hosting.view.bounds, to: nil).size, windowFrame.size)
     }
 
+    /// The app's windows ask for their size through `preferredContentSize`
+    /// (`sizingOptions = [.preferredContentSize]`); the default options size them through
+    /// constraints instead. The sizing tests run both ways.
+    private static let sizingOptions: [(String, NSHostingSizingOptions?)] = [
+        ("default sizing", nil), ("preferredContentSize", [.preferredContentSize]),
+    ]
+
     /// A window whose content grows after it's tracked still grows to fit it.
     @MainActor
     func testATrackedWindowStillFollowsItsContentsSize() throws {
+        for (name, options) in Self.sizingOptions { try followsItsContentsSize(name, options) }
+    }
+
+    @MainActor
+    private func followsItsContentsSize(_ name: String, _ options: NSHostingSizingOptions?) throws {
         let suite = "PopoverThemeTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppearanceSettings(defaults: defaults)
 
         let hosting = NSHostingController(rootView: Color.clear.frame(width: 300, height: 200))
+        if let options { hosting.sizingOptions = options }
         let window = NSWindow(contentViewController: hosting)
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
@@ -230,34 +243,40 @@ final class PopoverThemeTests: XCTestCase {
         window.contentView?.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
 
-        XCTAssertEqual(window.frame.height, 320 + strip, accuracy: 0.5)
-        XCTAssertEqual(hosting.view.frame.height, 320, accuracy: 0.5)
+        XCTAssertEqual(window.frame.height, 320 + strip, accuracy: 0.5, name)
+        XCTAssertEqual(hosting.view.frame.height, 320, accuracy: 0.5, name)
     }
 
     /// A new window has its size as soon as it's tracked, so the `center()` the controllers
     /// call next centers the real window rather than a 1-point sliver.
     @MainActor
     func testATrackedWindowIsSizedBeforeItIsCentered() throws {
+        for (name, options) in Self.sizingOptions { try sizedBeforeItIsCentered(name, options) }
+    }
+
+    @MainActor
+    private func sizedBeforeItIsCentered(_ name: String, _ options: NSHostingSizingOptions?) throws {
         let suite = "PopoverThemeTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppearanceSettings(defaults: defaults)
 
         let hosting = NSHostingController(rootView: Color.clear.frame(width: 400, height: 300))
+        if let options { hosting.sizingOptions = options }
         let window = NSWindow(contentViewController: hosting)
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         settings.track(window)
         let strip = window.frame.height - window.contentLayoutRect.height
-        XCTAssertEqual(window.frame.size, NSSize(width: 400, height: 300 + strip))
+        XCTAssertEqual(window.frame.size, NSSize(width: 400, height: 300 + strip), name)
 
         window.center()
         let centered = window.frame
         window.orderFront(nil)
         defer { window.close() }
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        XCTAssertEqual(window.frame, centered)
+        XCTAssertEqual(window.frame, centered, name)
         let screen = try XCTUnwrap(window.screen?.visibleFrame)
-        XCTAssertEqual(window.frame.midX, screen.midX, accuracy: 1)
+        XCTAssertEqual(window.frame.midX, screen.midX, accuracy: 1, name)
     }
 }
