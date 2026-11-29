@@ -632,8 +632,13 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.hasBattery(pid: 0x0073))
         XCTAssertEqual(RazerDevices.unverified(pid: 0x0073), [.lighting])
         XCTAssertFalse(RazerDevices.hasLighting(pid: 0x0073))
-        XCTAssertEqual(RazerDevices.effectLeds(pid: 0x0073), [0x00, 0x04, 0x01, 0x0A])
+        XCTAssertEqual(RazerDevices.effectLeds(pid: 0x0073), [0x00, 0x04, 0x01])
         XCTAssertTrue(RazerDevices.testsInActiveSlot.contains(0x0073))
+        // Its receiver: a row from OpenRazer, so the cable's owner is asked about it by name.
+        XCTAssertEqual(RazerDevices.connection(pid: 0x0072), .wirelessDongle)
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x0072), [.battery, .dpi, .polling, .lighting])
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0073).map(\.connection), [.wirelessDongle])
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0073).first?.missing, [.battery, .dpi, .polling, .lighting])
     }
 
     /// The reports of 2026-11-11 and 11-12.

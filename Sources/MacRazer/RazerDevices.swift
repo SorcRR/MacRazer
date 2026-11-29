@@ -761,8 +761,14 @@ enum RazerDevices {
         // answer brightness and every write was acked, but neither the dim nor the red showed.
         // Its onboard slot 2 was active, as on the Naga Trinity whose writes all went to
         // slot 1, so its device test now uses the active slot too. Lighting waits on that.
-        // 16000 is the vendor spec. Its dongle (0x0072) has no row yet.
+        // Not proven, though: its DPI read naming slot 1 returned 3000, the DPI the button
+        // step saw live on slot 2, so for DPI that byte reached the profile in use. If the
+        // lighting misses again on slot 2, the slot isn't the cause. 16000 is the vendor spec.
         .init(pid: 0x0073, name: "Razer Mamba Wireless (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Its receiver, from OpenRazer's ids alone (0x0072): nothing tried on it yet, so the
+        // device test asks for every step. 0x3f is OpenRazer's id for both its links; the
+        // test tries the others too. Lighting hidden, as on its cable.
+        .init(pid: 0x0072, name: "Razer Mamba Wireless (Wireless)", unverified: [.battery, .dpi, .polling, .lighting], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x3f, matrixTransactionId: 0x3f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Mamba HyperFlux (one 0.10.0 report on firmware v1.0, 2026-11-28, no credit given):
         // the mouse has no battery, it runs on power from its Firefly HyperFlux mat, and the
         // mat is the USB device, so it shows up like a wired mouse. Battery reads answer 0%
@@ -1234,8 +1240,11 @@ enum RazerDevices {
         // Pro Click V2: its zone read on 0x00 answers as 0x0A, so the effects go there too.
         0x00D0: [Razer.zeroLed, Razer.underglowLed],
         0x00D1: [Razer.zeroLed, Razer.underglowLed],
-        // Mamba Wireless (cable): logo and scroll wheel, and 0x0A answers its zone read too.
-        0x0073: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.underglowLed],
+        // Mamba Wireless: logo and scroll wheel, as OpenRazer has it. Its cable's zone read
+        // also answered on 0x0A, but in a different shape ([1, 10] against [0, 1] and
+        // [0, 4]), so that isn't taken as a light.
+        0x0072: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed],
+        0x0073: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed],
     ]
 
     /// Models whose device test sends lighting and DPI to the active onboard slot

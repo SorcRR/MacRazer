@@ -9,7 +9,8 @@ expect rough edges until 1.0.
 ### Added
 - **Mamba Wireless on its cable.** Battery, DPI and polling rate work. Lighting stays hidden
   for now: the test saw no change, and the mouse was on its second onboard profile, like the
-  Naga Trinity. Its next test uses the profile in use.
+  Naga Trinity. Its next test uses the profile in use. Its receiver is listed too, untested,
+  so the test asks about it.
 
 ### Changed
 - **DeathAdder V2 Mini lighting.** Its third test report saw the light dim and turn red, so
