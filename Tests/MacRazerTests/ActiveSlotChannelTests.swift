@@ -5,7 +5,7 @@ import XCTest
 @testable import MacRazer
 
 /// The device test's lighting and DPI commands pointed at the active onboard slot, for the
-/// models listed in `RazerDevices.testsInActiveSlot` (the Naga Trinity).
+/// models listed in `RazerDevices.testsInActiveSlot` (the Naga Trinity and Mamba Wireless).
 final class ActiveSlotChannelTests: XCTestCase {
     /// A mouse with onboard slots: brightness is kept per slot, and only the active slot's
     /// value is what its owner sees. Every write is acked, whichever slot it names.
@@ -142,8 +142,8 @@ final class ActiveSlotChannelTests: XCTestCase {
         XCTAssertNil(ActiveSlotChannel.slot(from: reply))
     }
 
-    func testOnlyTheTrinityOptsIn() {
-        XCTAssertEqual(RazerDevices.testsInActiveSlot, [0x0067])
+    func testOnlyTheTrinityAndMambaWirelessOptIn() {
+        XCTAssertEqual(RazerDevices.testsInActiveSlot, [0x0067, 0x0073])
     }
 }
 
