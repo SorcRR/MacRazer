@@ -128,7 +128,7 @@ says so.
 | Razer Naga Pro (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous report |
 | Razer Naga V3 Pro (Wireless) | Battery, DPI, DPI stages, polling, lighting, brightness | [@chris-agnew](https://github.com/chris-agnew) |
 | Razer Naga V3 Pro (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | [@chris-agnew](https://github.com/chris-agnew) |
-| Razer Naga Trinity | DPI, DPI stages, polling, lighting, brightness | anonymous report |
+| Razer Naga Trinity | DPI, DPI stages, polling (lighting is hidden until a device test shows it changing) | anonymous reports |
 | Razer Naga Left Handed Edition | DPI, DPI stages, polling, lighting, brightness | anonymous report |
 | Razer Naga Classic Edition | DPI, DPI stages, polling, lighting, brightness | spellbook |
 | Razer Lancehead Tournament Edition | DPI, polling, lighting (side strips too), brightness | fortinmike and an anonymous report |
@@ -144,7 +144,7 @@ says so.
 | Razer DeathAdder Elite | DPI, polling, lighting, brightness | anonymous reports |
 | Razer DeathAdder V3 | DPI, DPI stages, polling (1000 Hz and 500 Hz tested; it has no battery or lighting) | anonymous reports |
 | Razer Naga V2 Pro (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous report |
-| Razer Pro Click V2 (wired + wireless) | Battery, DPI, DPI stages, polling | anonymous reports |
+| Razer Pro Click V2 (wired + wireless) | Battery, DPI, DPI stages, polling; lighting effects offered but untested (it has no brightness) | anonymous reports |
 | Razer Pro Click (wired + wireless) | Battery, DPI, DPI stages, polling (it has no lighting) | anonymous reports |
 | Razer Viper | DPI, DPI stages, polling, lighting, brightness (wired only) | anonymous report |
 | Razer Viper Mini | DPI, polling, lighting, brightness (wired only) | anonymous report |
@@ -273,7 +273,8 @@ moving and the **Click** action runs.
   moves with your hand, as on a trackpad. A flick finishes it even if it hasn't gone far;
   moving back to where you started cancels it.
   - Nothing happens until the pointer has moved 12 points. Then the stronger axis is locked for
-    the rest of the hold, as on a trackpad.
+    the rest of the hold, as on a trackpad. A hold that starts towards another action can still
+    turn into a swipe until that action fires at 50 points.
   - Which way is forward follows your slots: moving towards the slot that holds Space Left goes
     to the Space on the left, whichever slot that is. You can move back past the start into the
     opposite slot's swipe only when that slot holds the same swipe the other way (Space Right
@@ -365,17 +366,19 @@ stops acting on the DPI button and reports it as "private keys" in HID input rep
   swipes as any other: up Mission Control, down Launchpad, left the next Space, right the
   previous Space.
 - **A short press** runs the gesture's **Click** slot, where **DPI Cycle** and **None** are
-  separate choices. With DPI Cycle, MacRazer cycles the DPI stage itself, because in driver
-  mode the firmware no longer does: it reads the stage table, moves to the next stage (the
-  first after the last) and writes it back. With None, what a new gesture starts with, a short
-  press does nothing. A swipe direction can hold DPI Cycle too.
+  separate choices. With DPI Cycle, what a new gesture starts with, MacRazer cycles the DPI
+  stage itself, because in driver mode the firmware no longer does: it reads the stage table,
+  moves to the next stage (the first after the last) and writes it back. So making the button
+  a gesture doesn't take DPI cycling away from it. With None a short press does nothing, and a
+  gesture you set that way keeps it. A swipe direction can hold DPI Cycle too.
 - **A long press released without a swipe** runs the gesture's **Hold** slot, once, when you
   let go. It offers the same choices as Click and starts as None. If a swipe started, Hold
   doesn't run, and neither does it when something else ends the hold first (a disconnect,
   driver mode lost, a pause, another button). Only this button has Hold: any other button's
   press without a swipe is its Click.
 - **Other actions** on the DPI button (a media key, Double Click, Launchpad, a key the mouse
-  can't type) fire on the short press. A long press does nothing for them.
+  can't type) fire on the short press, and on a long press as soon as the mouse recognises it,
+  about a second in, while you still hold the button: once, and not again when you let go.
 
 How driver mode is handled:
 
@@ -503,6 +506,22 @@ mouse on Bluetooth.
 
 ## Install
 
+The quickest way is one line in Terminal:
+
+```sh
+curl -fsSL https://macrazer.com/install.sh | bash
+```
+
+It downloads the latest release from GitHub, checks it against GitHub's SHA-256 checksum,
+puts MacRazer into Applications and opens it. A file curl downloads isn't marked as coming
+from the internet, so macOS doesn't stop the first launch with "MacRazer Not Opened" and
+there's no trip to Privacy & Security. It's the same build as the DMG, not re-signed or
+changed. Run it again later and it updates the copy you have. On a standard (non-admin)
+account it installs to `~/Applications` instead. [Read the script](https://macrazer.com/install.sh)
+first if you like: it's short, plain bash.
+
+### Or install it by hand
+
 Download [`MacRazer.dmg`](https://reports.macrazer.com/v1/download?via=site&page=readme)
 (release notes on the [latest release](../../releases/latest) page), open it, and drag
 **MacRazer** into Applications.
@@ -523,7 +542,9 @@ You only need to do this once. Getting rid of this step for good needs a paid Ap
 ID ($99 a year). If you'd like to help with that, tips go to
 [ko-fi.com/sorcrr](https://ko-fi.com/sorcrr).
 
-After that it launches like any other app. It will then ask for **Input Monitoring**
+### First launch
+
+Either way, from then on it launches like any other app. It will ask for **Input Monitoring**
 permission (and **Accessibility** for button remapping or scroll reversal); see [Permissions](#permissions)
 below.
 

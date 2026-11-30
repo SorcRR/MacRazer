@@ -319,4 +319,22 @@ final class SystemSwipesFollowPointerTests: XCTestCase {
         XCTAssertEqual(RemapView.followPointerToggleTitle, "Mission Control and Spaces follow the pointer")
         XCTAssertFalse(RemapView.followPointerToggleTitle.contains("\u{2014}"), "no em dash")
     }
+
+    // MARK: Tests never reach the session
+
+    /// A remapper made without an `actionEmitter` gets the session's own output in the app,
+    /// but never under XCTest, so no test can open Mission Control or switch Spaces on the Mac
+    /// running it, whichever way it makes its remapper. A hold started on one has no tracker.
+    /// (It is cancelled, not released: this remapper would post its click for real.)
+    func testUnderXCTestTheSessionsOutputIsNeverMade() {
+        XCTAssertTrue(DockSwipeOutput.underXCTest)
+        XCTAssertNil(DockSwipeOutput.system(userData: 0x52415A45))
+        let r = ButtonRemapper(defaults: defaults())
+        XCTAssertTrue(r.systemSwipesFollowPointer, "the setting is still on")
+        XCTAssertFalse(r.systemSwipesFollowPointerHere, "but there is nowhere for the swipes to go")
+        r.beginGesture(bindings, trigger: back)
+        XCTAssertNotNil(r.gestureHold)
+        XCTAssertNil(r.gestureHold?.swipe, "no tracker: nothing would follow the pointer")
+        r.cancelGesture()
+    }
 }

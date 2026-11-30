@@ -566,11 +566,15 @@ four system presets does not fire once: it drives a swipe that follows the point
   - **Tracker** (`DockSwipeTracker`, a pure struct fed every pointer move with a time).
    `SystemSwipeSlots` (made once at `beginGesture` by `dockSwipeTracker(for:)`, nil when no slot
    is a system swipe) says which swipe each direction holds. Inside `deadZone` (12 points)
-   nothing happens, so a click's drift is still a click. Past it, the larger axis is locked for
-   the rest of the hold (an exact diagonal goes horizontal), and the direction decides: a system
-   swipe there sends `began` at once, with the dead zone's movement counted; any other action
-   leaves the hold to `GestureRecognizer` (state `discrete`). Once swiping, it follows every
-   movement along the locked axis, backwards too. `changed` frames are at most
+   nothing happens, so a click's drift is still a click. Past it, the direction along the larger
+   axis decides (an exact diagonal goes horizontal): a system swipe there sends `began` at once,
+   with the dead zone's movement counted, and locks that axis for the rest of the hold. Towards
+   any other action the tracker stays `undecided` until the net movement reaches
+   `GestureRecognizer.threshold` (50 points), the very move the recognizer fires on, and only
+   then leaves the hold to it (state `discrete`). Until then the hold can still turn towards a
+   system swipe, so the tracker and the recognizer never disagree: with the default slots, 13
+   points down and then up drives Mission Control rather than typing ⌃↑. Once swiping, it
+   follows every movement along the locked axis, backwards too. `changed` frames are at most
    `minimumFrameInterval` (1/240 s) apart; the end always carries the latest progress.
   - **Sign.** It follows the slots, not the screen: moving towards the slot that holds Space
    Left heads for the Space on the left, whichever slot that is (`progressSign`: Mission
@@ -586,9 +590,13 @@ four system presets does not fire once: it drives a swipe that follows the point
   - **End or cancel, velocity.** `end(at:)` sends `ended` with an exit velocity: a time-weighted
    average of the pointer's speed (`velocitySmoothing`, 0.05 s) times the gain, faded by how
    long the pointer has been still, so a flick finishes a short swipe and a stop leaves it to
-   the progress. It sends `cancelled` instead when the progress is zero or the velocity opposes
-   it, which is the pointer coming back towards the start, so the swipe snaps back. `cancel()`
-   cancels with no velocity.
+   the progress. It sends `cancelled` instead when the progress is zero or the pointer is
+   coming back towards the start at `minimumBackSpeed` (100 points per second) or faster, so
+   the swipe snaps back. Slower than that is a drift, as when a hand settles and nudges back a
+   point before letting go: the swipe ends with velocity 0 and the Dock goes by the progress,
+   since a velocity against the progress would make it rebound. The tracker has no cancel of
+   its own: a hold that stops early is cancelled by the remapper (Posting, below), the one
+   place that does it.
   - **Progress and scale** (`DockSwipe.Frame.progress`, `DockSwipe.Scale`). Every event carries
    the total so far, not a step. Horizontally one Space is `perSpace(spaces)`: 2 for one or two
    Spaces, else 1 + 1/(n - 1); 3 is assumed (`assumedSpaces`) when the count is unknown. The
@@ -645,8 +653,12 @@ four system presets does not fire once: it drives a swipe that follows the point
    swipe's `began`, or another end, stops the repeats still waiting. `ButtonRemapper` keeps the
    last frame of an open swipe (`openDockSwipe`) and `gestureHold`'s `didSet` cancels it on
    every reset that ends a hold, so the Dock is never left halfway; the ends that finish a swipe
-   send theirs first. A remapper made for tests (`actionEmitter` set) never posts to the
-   session: it takes a recording `DockSwipeOutput`, or has none.
+   send theirs first. Quitting is one of those resets: `applicationWillTerminate` calls
+   `cancelGesture()`, so a quit or an update's relaunch mid-swipe snaps it back (a crash or a
+   force quit still can't). A remapper made for tests (`actionEmitter` set) never posts to the
+   session: it takes a recording `DockSwipeOutput`, or has none. Nor does any other under
+   XCTest: `DockSwipeOutput.system` is nil there (`underXCTest`), so a test that makes a
+   remapper without an `actionEmitter` can't switch Spaces on the Mac running it.
   - **macOS 27 without the calls.** When one of the private calls is missing,
    `DockSwipe.method` is nil, `DockSwipe.isSupported` is false, `DockSwipeOutput.system` returns
    nil, no tracker is made, and the four presets are the keyboard shortcuts above, firing once
@@ -748,7 +760,10 @@ has been tried on the Cobra's dongle (`0x00DB`).
  button is better left cycling DPI than doing nothing. `refreshDpiDriverModeWant` tells
  `MouseController.setDpiDriverModeWanted(_:)` once per change; it runs on every change of
  device, action or tap and wherever the permissions are looked at (`refreshAccessibility`: the
- Buttons page, the popover opening, Re-check). macOS says nothing when a permission is granted,
+ Buttons page, the popover opening, Re-check), and reads Input Monitoring live each time. The
+ page's status line and its buttons ask for the need on every redraw, so they go by that last
+ read (`inputMonitoringGranted`, published so the page redraws when it changes) rather than a
+ system call per redraw. macOS says nothing when a permission is granted,
  so while only one is missing and the mouse is connected a timer looks every
  `permissionRecheckInterval` (3 s). Accessibility is picked up that way; Input Monitoring
  granted while the app runs was not on macOS 26.3 (`IOHIDCheckAccess` kept saying no until a
@@ -829,26 +844,42 @@ has been tried on the Cobra's dongle (`0x00DB`).
  `ButtonRemapper.dpiButton`, -1, and `releaseSlot` `.hold`), the pointer's `.mouseMoved` events
  are the swipe (`handleDpiGestureMove`, never swallowed; the tap asks for them only while this
  button is a gesture, `eventMask(...privateKeyGesture:)`), and the long key's release ends it:
- a dock swipe ends, or, if no swipe happened, the **Hold** slot fires once. The short key fires
+ a dock swipe ends, or, if no swipe happened, the **Hold** slot fires once. A release that
+ comes from the mouse going away (`deviceGone`) is a reset instead (`endGesture(released:
+ false)`): an open swipe is cancelled, as on any hold that ends early, and nothing fires, since
+ the button may still be down and the hand's last speed says nothing. The short key fires
  the **Click** slot. `.dpiCycle` there (or in Hold, or in a direction) calls
  `MouseController.cycleDpiStage()` through `perform`: it reads the stage table, writes
  `DPIStageTable.nextStage()` (the first after the last) and publishes it, since the firmware no
  longer cycles DPI in driver mode (over USB `cycleUSBStage`, below). Anywhere else `.dpiCycle`
- is inert. Any other action fires on the short key, and a long press does nothing for it.
+ is inert. Any other action fires on the short key, and on the long key's press: once per long
+ press, as the firmware recognises it (the first the button is heard of one), and not at its
+ release, which does nothing for it, a disconnect's (`deviceGone`) included.
 - **Gesture data.** `GestureBindings.hold` is offered only for this button
  (`gestureSlots(of:)`); a missing `hold` key decodes as None, and it is encoded only when it
  isn't None, so gestures and profiles saved before it are written exactly as before. A new DPI
- gesture (`newDpiGesture`) has the usual swipes and Click and Hold on None, so a short press
- leaves DPI alone until DPI Cycle is chosen; the slot menus offer None and DPI Cycle as separate
- choices (`gestureSlotLeadingChoices`).
+ gesture (`newDpiGesture`) has the usual swipes, Click on DPI Cycle and Hold on None: the
+ firmware no longer cycles DPI in driver mode, so with Click on None a gesture would take DPI
+ cycling away from the button. Only a new gesture gets these; one saved with Click on None keeps
+ it (`makeDpiGesture` writes nothing for a button that already is a gesture). The slot menus
+ offer None and DPI Cycle as separate choices (`gestureSlotLeadingChoices`).
 - **Writing the entry** (`BluetoothDevice.writeDpiCycleBinding`, both mice): nothing is read or
  written while the mouse says it's on an onboard profile other than 1
  (`DPIButtonEntryError.otherProfileInUse`), since the write goes to profile 1 and the reads see
  the profile in use. The entry is read first, and nothing is written unless it parses
- (`parseDpiButtonBinding`, which also refuses a factory block other than DPI Cycle,
- `.notTheDpiButton`); the write is sent once (`DPIButtonWriteError.notTaken`) and read back
- (`.notReadBack`), with no second write. `MouseController.dpiButtonErrorText` turns each into a
- plain sentence. Entry `0x60` and `SideButtonReset`'s entries `0x04` and `0x05` never overlap.
+ (`parseDpiButtonBinding`: `.unrecognized` for a reply not laid out as entry 0x60,
+ `.notTheDpiButton` for a factory block other than DPI Cycle), with one exception: DPI Cycle
+ is written over `.unknownFunction`, an entry that is the DPI button's by everything the read
+ can tell but holds a function MacRazer can't name (a macro another app saved, say), so the
+ button is never stuck with something MacRazer can't undo. Any other binding over it is
+ refused. The page offers that write as **Restore DPI Cycle** beside the error
+ (`MouseController.offersDpiCycleRestore`, `dpiCycleButtonRestorable`), since the menu needs a
+ read it understands. On the Basilisk V3 X's short layout (`01 60 00` and the current block,
+ no factory block) the entry id in the reply is the only check, as for every other write
+ there; not tried on that mouse. The write is sent once (`DPIButtonWriteError.notTaken`) and
+ read back (`.notReadBack`), with no second write. `MouseController.dpiButtonErrorText` turns
+ each into a plain sentence. Entry `0x60` and `SideButtonReset`'s entries `0x04` and `0x05`
+ never overlap.
 - **The Cobra on its cable** (`DeviceModeLink`, `PrivateKeyInterface`,
  `ButtonRemapper.DpiButtonSection`). The book and the lifecycle above are the same on both
  links; what differs is how the mode is sent, where the keys come from and what the page offers.

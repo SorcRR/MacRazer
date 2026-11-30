@@ -182,8 +182,10 @@ final class DpiCycleSoftwareBridgeTests: XCTestCase {
             ("no answer", .failure(HIDDevice.HIDError.timeout), HIDDevice.HIDError.timeout),
             ("refused", .failure(HIDDevice.HIDError.notSupported), HIDDevice.HIDError.notSupported),
             ("a macro", .success(entry(current: [0x05, 0x01, 0x07, 0, 0, 0, 0])),
-             BLEProtocol.DPIButtonEntryError.unrecognized),
-            ("nothing", .success(entry(current: [0, 0, 0, 0, 0, 0, 0])), BLEProtocol.DPIButtonEntryError.unrecognized),
+             BLEProtocol.DPIButtonEntryError.unknownFunction),
+            ("nothing", .success(entry(current: [0, 0, 0, 0, 0, 0, 0])), BLEProtocol.DPIButtonEntryError.unknownFunction),
+            ("a macro, short layout", .success(Data([0x01, 0x60, 0x00, 0x05, 0x01, 0x07, 0, 0, 0, 0])),
+             BLEProtocol.DPIButtonEntryError.unknownFunction),
             ("another entry's reply", .success(Data([0x04, 0, 1, 1, 1, 1, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0])),
              BLEProtocol.DPIButtonEntryError.unrecognized),
             ("too short", .success(Data([0x60, 0x00, 0x06])), BLEProtocol.DPIButtonEntryError.unrecognized),
@@ -220,6 +222,61 @@ final class DpiCycleSoftwareBridgeTests: XCTestCase {
     func testAHyperShiftLayerIsNotTakenForTheFactoryFunction() throws {
         let shifted = entry(current: BLEProtocol.dpiCycleBlock, factory: [0x02, 0x02, 0x00, 0x04, 0, 0, 0], flag: 0x01)
         XCTAssertEqual(try BLEProtocol.parseDpiButtonBinding(shifted), .dpiCycle)
+    }
+
+    /// DPI Cycle (default) goes back over a function MacRazer can't name, so the button is
+    /// never stuck with one it can't undo: in the Basilisk's short layout, which has no
+    /// factory block, and in the function-table layout whose factory block says DPI Cycle. Only
+    /// the factory block is written, once, and read back. Any other binding over it is still
+    /// refused, and so is DPI Cycle over a reply that isn't the entry, another factory
+    /// function, a failed read or another profile: nothing is written for those.
+    func testDpiCycleDefaultGoesBackOverAFunctionMacRazerCantName() throws {
+        let macro: [UInt8] = [0x05, 0x01, 0x07, 0, 0, 0, 0]
+        let unknown: [(String, Data)] = [
+            ("short layout", Data([0x01, 0x60, 0x00] + macro)),
+            ("function table", entry(current: macro)),
+            ("nothing at all", Data([0x01, 0x60, 0x00, 0, 0, 0, 0, 0, 0, 0])),
+        ]
+        for (name, read) in unknown {
+            XCTAssertThrowsError(try BLEProtocol.parseDpiButtonBinding(read), name) { error in
+                XCTAssertEqual(error as? BLEProtocol.DPIButtonEntryError, .unknownFunction, name)
+            }
+            let mouse = Entry([.success(read), .success(BLEProtocol.dpiButtonPayload(for: .dpiCycle))])
+            try write(.dpiCycle, to: mouse)
+            XCTAssertEqual(mouse.writes, [Array(BLEProtocol.dpiButtonPayload(for: .dpiCycle))], name)
+            XCTAssertEqual(mouse.readCount, 2, "\(name): the read before and the read back")
+
+            for binding in [BLEProtocol.DPIButtonBinding.softwareBridge, .back, .leftClick] {
+                let other = Entry([.success(read)])
+                XCTAssertThrowsError(try write(binding, to: other), "\(name), \(binding.label)") { error in
+                    XCTAssertEqual(error as? BLEProtocol.DPIButtonEntryError, .unknownFunction)
+                }
+                XCTAssertEqual(other.writes, [], "\(name), \(binding.label): nothing written")
+            }
+
+            let notBack = Entry([.success(read)])
+            XCTAssertThrowsError(try write(.dpiCycle, to: notBack), "\(name): read back as it was") { error in
+                XCTAssertEqual(error as? BLEProtocol.DPIButtonWriteError, .notReadBack)
+            }
+            XCTAssertEqual(notBack.writes.count, 1, "\(name): not written again")
+        }
+
+        let refused: [(String, Result<Data, Error>)] = [
+            ("another entry's reply", .success(Data([0x04, 0, 1, 1, 1, 1, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0]))),
+            ("too short", .success(Data([0x60, 0x00, 0x06]))),
+            ("a factory function that isn't DPI Cycle",
+             .success(entry(current: macro, factory: [0x01, 0x01, 0x04, 0, 0, 0, 0]))),
+            ("no answer", .failure(HIDDevice.HIDError.timeout)),
+        ]
+        for (name, read) in refused {
+            let mouse = Entry([read])
+            XCTAssertThrowsError(try write(.dpiCycle, to: mouse), name)
+            XCTAssertEqual(mouse.writes, [], "\(name): nothing written")
+        }
+        let elsewhere = Entry([.success(Data([0x01, 0x60, 0x00] + macro))])
+        elsewhere.activeSlot = 2
+        XCTAssertThrowsError(try write(.dpiCycle, to: elsewhere))
+        XCTAssertEqual(elsewhere.writes, [], "another profile: nothing written")
     }
 
     /// The write path keeps its read-back: a mismatch throws, and nothing is written again.
@@ -309,7 +366,7 @@ final class DpiCycleSoftwareBridgeTests: XCTestCase {
     func testTheErrorsArePlainSentences() {
         let errors: [Error] = [
             BLEProtocol.DPIButtonEntryError.unrecognized, BLEProtocol.DPIButtonEntryError.notTheDpiButton,
-            BLEProtocol.DPIButtonEntryError.otherProfileInUse(3),
+            BLEProtocol.DPIButtonEntryError.unknownFunction, BLEProtocol.DPIButtonEntryError.otherProfileInUse(3),
             BLEProtocol.DPIButtonWriteError.notTaken, BLEProtocol.DPIButtonWriteError.notReadBack,
             HIDDevice.HIDError.timeout, HIDDevice.HIDError.notSupported, HIDDevice.HIDError.badResponse,
         ]
@@ -325,5 +382,13 @@ final class DpiCycleSoftwareBridgeTests: XCTestCase {
         }
         XCTAssertTrue(MouseController.dpiButtonErrorText(BLEProtocol.DPIButtonEntryError.otherProfileInUse(3))
                         .contains("profile 3"), "names the profile the mouse is on")
+
+        // Restore DPI Cycle is offered for a function MacRazer can't name, and nothing else.
+        XCTAssertTrue(MouseController.offersDpiCycleRestore(after: BLEProtocol.DPIButtonEntryError.unknownFunction))
+        XCTAssertTrue(MouseController.dpiButtonErrorText(BLEProtocol.DPIButtonEntryError.unknownFunction)
+                        .contains("DPI Cycle"))
+        for error in errors where (error as? BLEProtocol.DPIButtonEntryError) != .unknownFunction {
+            XCTAssertFalse(MouseController.offersDpiCycleRestore(after: error), "\(error)")
+        }
     }
 }

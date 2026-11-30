@@ -227,9 +227,9 @@ final class DpiButtonPrivateKeyTests: XCTestCase {
         XCTAssertEqual(tracker.update([], from: 1), [], "a device that went away and came back doesn't")
     }
 
-    /// The release that comes with a disconnect ends the hold through the remapper as the long
-    /// key's own release would: an open dock swipe ends, and no click fires. Nor does Hold,
-    /// though the hold never moved: the button wasn't let go, the mouse went away.
+    /// The release that comes with a disconnect ends the hold through the remapper, as a reset
+    /// does: an open dock swipe is cancelled (`InteractiveSwipeTests`), and no click fires. Nor
+    /// does Hold, though the hold never moved: the button wasn't let go, the mouse went away.
     func testAReleaseFromADisconnectEndsTheHoldWithoutFiringHold() {
         let emitted = Emitted()
         let r = remapper(emitted, action: .gesture(withHold))
@@ -526,18 +526,29 @@ final class DpiButtonPrivateKeyTests: XCTestCase {
 
     // MARK: Another action
 
-    /// An action that isn't a gesture fires on the short key, and a long press does nothing.
-    func testAnotherActionFiresOnTheShortKeyAndALongPressDoesNothing() {
+    /// An action that isn't a gesture fires on the short key, and on a long press too: once, as
+    /// the long key comes down (the firmware's long press, about a second in, the first the
+    /// button is heard of), and not again at its release, whatever the pointer does in between.
+    /// A long key whose release comes from a disconnect fires nothing more either.
+    func testAnotherActionFiresOnTheShortKeyAndOnceOnALongPress() {
         let emitted = Emitted()
         let media = RemapAction.mediaKey(code: 7, name: "Mute")
         let r = remapper(emitted, action: media)
         shortPress(r)
         XCTAssertEqual(emitted.actions, [media])
         key(r, keys.long, down: true)
+        XCTAssertEqual(emitted.actions, [media, media], "as the long press is recognised")
         XCTAssertNil(r.gestureHold, "no hold")
         XCTAssertTrue(move(r, dy: -100))
         key(r, keys.long, down: false)
-        XCTAssertEqual(emitted.actions, [media], "nothing for the long press")
+        XCTAssertEqual(emitted.actions, [media, media], "not again at the release")
+
+        var tracker = PrivateKeyTracker()
+        tracker.update([keys.long], from: 7).forEach(r.handlePrivateKey)
+        XCTAssertEqual(tracker.update([keys.long], from: 7), [], "a held key's next frames are no press")
+        XCTAssertEqual(emitted.actions.count, 3)
+        tracker.sourceGone(7).forEach(r.handlePrivateKey)
+        XCTAssertEqual(emitted.actions.count, 3, "nothing for the disconnect's release")
         XCTAssertEqual(emitted.dpiCycles, 0, "the button is remapped: no DPI cycle")
     }
 
@@ -856,6 +867,57 @@ final class DpiButtonPrivateKeyTests: XCTestCase {
         XCTAssertEqual(wanted, [false], "never wanted without the permissions")
     }
 
+    /// The Buttons page asks what driver mode needs on every redraw (the status line, its
+    /// Input Monitoring and Reopen buttons). Input Monitoring is a system call, so the page
+    /// gets the answer of the last look at the permissions; every look reads it again, the
+    /// permission timer's among them, so a grant made while MacRazer runs is still seen at the
+    /// timer's next look, and one taken back at the next look too. Before any look, the page
+    /// reads it itself rather than guess. Accessibility is still asked first.
+    func testInputMonitoringIsReadAtEachLookNotAtEachRedraw() {
+        var granted = false
+        var reads = 0
+        var wanted: [Bool] = []
+        let r = ButtonRemapper(defaults: defaults(#function), actionEmitter: { _ in }, privateKeys: FakeSource(),
+                               inputMonitoring: { reads += 1; return granted })
+        r.setActiveDevice("COBRA-BT", deviceID: cobra)
+        r.saveDpiSoftwareAction(.doubleClick)
+        XCTAssertEqual(r.currentDpiDriverModeNeed, .accessibility)
+        XCTAssertEqual(reads, 0, "Accessibility is asked first")
+        XCTAssertNil(r.inputMonitoringGranted, "no look has read it")
+
+        r.lookAtPermissionsForTesting(granted: true)
+        XCTAssertEqual(r.currentDpiDriverModeNeed, .inputMonitoring, "before a look, read on the spot")
+        XCTAssertEqual(reads, 1)
+        r.onDpiDriverModeWanted = { wanted.append($0) }
+        r.lookAtPermissionsForTesting(granted: true)
+        XCTAssertEqual(reads, 2, "a look reads it")
+        XCTAssertEqual(r.inputMonitoringGranted, false)
+        for _ in 0..<100 {
+            _ = r.dpiActionStatus
+            _ = r.dpiActionNeedsInputMonitoring
+            _ = r.dpiActionNeedsReopen
+        }
+        XCTAssertEqual(reads, 2, "redraws read what the look found")
+        XCTAssertTrue(r.dpiActionNeedsInputMonitoring)
+        XCTAssertTrue(r.waitsForPermission, "so the timer goes on looking")
+
+        granted = true
+        XCTAssertTrue(r.dpiActionNeedsInputMonitoring, "until the next look")
+        r.lookAtPermissionsForTesting(granted: true) // the timer's next look
+        XCTAssertEqual(reads, 3)
+        XCTAssertEqual(r.inputMonitoringGranted, true)
+        XCTAssertEqual(r.currentDpiDriverModeNeed, .ready)
+        XCTAssertFalse(r.dpiActionNeedsInputMonitoring)
+        XCTAssertEqual(wanted, [false, true], "driver mode wanted at that look")
+
+        granted = false
+        r.lookAtPermissionsForTesting(granted: true) // the page appearing, the app coming to the front
+        XCTAssertEqual(r.currentDpiDriverModeNeed, .inputMonitoring, "taken back")
+        XCTAssertEqual(wanted, [false, true, false])
+        r.saveDpiSoftwareAction(.mediaKey(code: 16, name: "Play / Pause"))
+        XCTAssertEqual(reads, 5, "and a change of action looks again")
+    }
+
     /// The controller hears each change once, not every time the remapper looks.
     func testTheControllerHearsEachChangeOnce() {
         let emitted = Emitted()
@@ -1095,29 +1157,48 @@ final class DpiButtonPrivateKeyTests: XCTestCase {
 
     // MARK: A new gesture, and one saved before
 
-    /// A new DPI gesture clicks None, on this mouse too: the user made the gesture again and a
-    /// short press kept changing DPI, which surprised. Hold starts as None as well, and DPI
-    /// Cycle is still a choice. On the Basilisk the same; any other button keeps its own click.
-    func testANewDpiGestureClicksAndHoldsNone() {
+    /// A new DPI gesture clicks DPI Cycle: in driver mode the firmware no longer cycles DPI, so
+    /// a short press keeps doing what the button did before the gesture, as a mouse button's
+    /// gesture keeps its own click. Hold starts as None, so a long press let go in place leaves
+    /// DPI alone, and None stays a choice for Click. Any other button keeps its own click, and
+    /// the Basilisk's DPI button is never a gesture.
+    func testANewDpiGestureClicksDpiCycleAndHoldsNone() {
         let dpi = ButtonRemapper.dpiButton
-        XCTAssertEqual(GestureBindings.defaults(for: dpi).click, .passthrough)
-        XCTAssertEqual(GestureBindings.defaults(for: dpi).hold, .passthrough)
         XCTAssertEqual(GestureBindings.defaults(for: 3).click, ButtonRemapper.originalClick(for: 3))
         XCTAssertEqual(GestureBindings.defaults(for: 3).hold, .passthrough)
 
         let emitted = Emitted()
         let r = remapper(emitted, action: nil)
-        XCTAssertEqual(r.newDpiGesture, .gesture(.defaults(click: .passthrough)))
+        XCTAssertEqual(r.newDpiGesture, .gesture(.defaults(click: .dpiCycle)))
+        XCTAssertEqual(r.newDpiGesture, .gesture(GestureBindings(
+            click: .dpiCycle, hold: .passthrough, up: GestureBindings.defaults(for: 3).up,
+            down: .launchpad, left: GestureBindings.defaults(for: 3).left, right: GestureBindings.defaults(for: 3).right)),
+            "the usual swipes")
         r.saveDpiSoftwareAction(r.newDpiGesture)
         shortPress(r)
+        XCTAssertEqual(emitted.dpiCycles, 1, "a short press still cycles DPI")
         key(r, keys.long, down: true)
         key(r, keys.long, down: false)
-        XCTAssertEqual(emitted.dpiCycles, 0, "a short or long press of a new gesture leaves DPI alone")
+        XCTAssertEqual(emitted.dpiCycles, 1, "a long press let go in place is Hold, on None")
         XCTAssertEqual(emitted.actions, [])
-        XCTAssertTrue(r.gestureSlotLeadingChoices(of: dpi).contains(.dpiCycle), "DPI Cycle stays a choice")
+        XCTAssertTrue(r.gestureSlotLeadingChoices(of: dpi).contains(.passthrough), "None stays a choice")
 
         XCTAssertNil(ButtonRemapper.dpiButtonAssignment(for: r.newDpiGesture, privateKeys: false),
                      "the Basilisk's DPI button is never a gesture")
+    }
+
+    /// Only a new gesture clicks DPI Cycle. One whose Click is None, chosen or saved before,
+    /// keeps None when Gesture… is chosen again (how the editor is reopened): nothing is
+    /// written, and a short press still does nothing.
+    func testChoosingGestureAgainKeepsAClickOnNone() {
+        let emitted = Emitted()
+        let onNone = RemapAction.gesture(.defaults(click: .passthrough))
+        let r = remapper(emitted, action: onNone)
+        XCTAssertTrue(r.makeDpiGesture(controller: MouseController()))
+        XCTAssertEqual(r.dpiCycleSoftwareAction, onNone)
+        shortPress(r)
+        XCTAssertEqual(emitted.dpiCycles, 0)
+        XCTAssertEqual(emitted.actions, [])
     }
 
     /// What is saved now for a DPI gesture made before Hold existed: Click on DPI Cycle and the

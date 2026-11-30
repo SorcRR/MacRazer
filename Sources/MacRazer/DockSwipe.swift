@@ -499,10 +499,13 @@ struct SystemSwipeSlots: Equatable, Sendable {
 /// the remapper feeds it every movement with the time, and posts what it returns.
 ///
 /// Inside `deadZone` nothing happens, so a click's drift is still a click. Past it the
-/// larger axis is locked for the rest of the hold, as on a trackpad, and the direction the
-/// pointer went decides: a system swipe there begins at once and follows every movement
-/// along that axis, backwards too; anything else leaves the hold to the discrete swipe
-/// (`GestureRecognizer`) and this does nothing more.
+/// direction of the larger axis decides: a system swipe there begins at once, locks that axis
+/// for the rest of the hold, as on a trackpad, and follows every movement along it, backwards
+/// too. Towards anything else the hold waits: it becomes the discrete swipe's
+/// (`GestureRecognizer`) as that fires, at `GestureRecognizer.threshold` of the same net
+/// movement, and this does nothing more. Until then it can still turn towards a system swipe,
+/// so the two never disagree on which way a hold went: a hold that starts 13 points towards
+/// Launchpad and then goes up opens Mission Control under the pointer, not with its shortcut.
 ///
 /// The sign follows the slots, not the screen: moving towards the slot that holds Space Left
 /// heads for the Space on the left, whichever slot that is. Moving back past the start goes
@@ -522,11 +525,21 @@ struct DockSwipeTracker: Equatable, Sendable {
     static let minimumFrameInterval: TimeInterval = 1.0 / 240
     /// How quickly the velocity forgets older movement, in seconds.
     static let velocitySmoothing: TimeInterval = 0.05
+    /// How fast, in points per second, the pointer must be heading back towards the start as
+    /// the button comes up for the swipe to be cancelled (`end(at:)`). Slower is a drift: a
+    /// hand that settles and then nudges back a point or a few reads as up to about 60 points
+    /// per second at the release (five one-point reports 8 ms apart), and a single point after
+    /// a pause as under one. A hand that really goes back reads as several hundred (50 points
+    /// in 40 ms as about 600). The pointer's speed, not the progress's, so it is the same on
+    /// every screen and for every number of Spaces.
+    static let minimumBackSpeed: Double = 100
 
     enum State: Equatable, Sendable {
-        /// Still inside the dead zone.
+        /// Still inside the dead zone, or past it towards a slot that isn't a system swipe
+        /// before the discrete swipe fired.
         case undecided
-        /// Past it, the way of a slot that isn't a system swipe: the discrete swipe's hold.
+        /// The discrete swipe fired, the way of a slot that isn't a system swipe: the hold is
+        /// its for good.
         case discrete
         /// A dock swipe has begun and not ended.
         case swiping
@@ -567,12 +580,10 @@ struct DockSwipeTracker: Equatable, Sendable {
     }
 
     var isSwiping: Bool { state == .swiping }
-    /// The hold went past the dead zone.
-    var leftDeadZone: Bool { state != .undecided }
 
     /// Adds a movement (CGEvent deltas: y grows downward) made at `time` (seconds, any
-    /// monotonic clock). Returns the frame to post: `began` as the hold leaves the dead zone
-    /// towards a system swipe, then `changed` as it moves on, at most every
+    /// monotonic clock). Returns the frame to post: `began` as the hold, past the dead zone,
+    /// heads for a system swipe, then `changed` as it moves on, at most every
     /// `minimumFrameInterval`. Nil otherwise.
     mutating func move(dx: Double, dy: Double, at time: TimeInterval) -> DockSwipe.Frame? {
         trackVelocity(dx: dx, dy: dy, at: time)
@@ -597,12 +608,15 @@ struct DockSwipeTracker: Equatable, Sendable {
         let horizontal = abs(dx), vertical = abs(dy)
         guard max(horizontal, vertical) > Self.deadZone else { return nil }
         // An exact diagonal goes to the horizontal axis, as in `GestureRecognizer`.
-        horizontalAxis = horizontal >= vertical
+        let horizontalAxis = horizontal >= vertical
         let direction: GestureDirection = horizontalAxis ? (dx > 0 ? .right : .left) : (dy > 0 ? .down : .up)
         guard let swipe = slots[direction] else {
-            state = .discrete
+            // The remapper feeds `GestureRecognizer` the same movement until a swipe begins,
+            // so this is the very move it fires on, the same way.
+            if max(horizontal, vertical) >= GestureRecognizer.threshold { state = .discrete }
             return nil
         }
+        self.horizontalAxis = horizontalAxis
         // Pointer deltas grow right and down; the gain turns them into progress that heads
         // for this slot's swipe when the pointer goes this slot's way.
         let pointerSign: Double = direction == .right || direction == .down ? 1 : -1
@@ -639,22 +653,23 @@ struct DockSwipeTracker: Equatable, Sendable {
     /// The hold is over at `time`: the button came up. Returns the frame that ends the swipe,
     /// nil when none began. `ended` carries the velocity, which fades the longer the pointer
     /// has been still before `time`, so a flick finishes and a stop leaves it to the progress.
-    /// `cancelled` when the pointer was on its way back towards the start, or is there: the
-    /// swipe snaps back, as a trackpad's does when the fingers come back before lifting.
+    /// `cancelled` when the pointer was on its way back towards the start at
+    /// `minimumBackSpeed` or faster, or is there: the swipe snaps back, as a trackpad's does
+    /// when the fingers come back before lifting. Slower than that the hand counts as still,
+    /// so settling and nudging back a point doesn't undo a swipe that is nearly done: it ends
+    /// with no velocity, and the Dock goes by the progress. Its slight speed back isn't sent,
+    /// as a velocity against the progress makes the end rebound (see `HIDPayload.orientation`).
     mutating func end(at time: TimeInterval) -> DockSwipe.Frame? {
         guard state == .swiping, let swipe else { return nil }
         state = .finished
         let fade = exp(-max(time - lastMoveAt, 0) / Self.velocitySmoothing)
-        let velocity = gain * (horizontalAxis ? velocityX : velocityY) * fade
-        let phase: DockSwipe.Phase = progress == 0 || velocity * progress < 0 ? .cancelled : .ended
+        let pointerSpeed = (horizontalAxis ? velocityX : velocityY) * fade
+        var velocity = gain * pointerSpeed
+        let headingBack = velocity * progress < 0
+        let goingBack = headingBack && abs(pointerSpeed) >= Self.minimumBackSpeed
+        if headingBack, !goingBack { velocity = 0 }
+        let phase: DockSwipe.Phase = progress == 0 || goingBack ? .cancelled : .ended
         return DockSwipe.Frame(kind: swipe.kind, phase: phase, progress: progress, velocity: velocity)
-    }
-
-    /// Ends the swipe without finishing it, for a hold that stops early. Nil when none began.
-    mutating func cancel() -> DockSwipe.Frame? {
-        guard state == .swiping, let swipe else { return nil }
-        state = .finished
-        return DockSwipe.Frame(kind: swipe.kind, phase: .cancelled, progress: progress)
     }
 }
 
@@ -687,8 +702,12 @@ struct DockSwipeOutput {
     }
 
     /// Posts to the session by this Mac's method (`DockSwipe.method`), or nil where it has
-    /// none (`DockSwipe.isSupported`), whose system swipes stay keyboard shortcuts.
+    /// none (`DockSwipe.isSupported`), whose system swipes stay keyboard shortcuts. Nil under
+    /// XCTest too (`underXCTest`): a test that makes a remapper without an `actionEmitter` and
+    /// drives a hold would otherwise open Mission Control or switch Spaces on the Mac running
+    /// it. Tests that want the swipes pass their own recorder.
     static func system(userData: Int64) -> DockSwipeOutput? {
+        guard !underXCTest else { return nil }
         guard let method = DockSwipe.method else {
             GestureDebugLog.log("SWIPE method: none, \(DockSwipe.AttachedEvent.missingSymbol ?? "a private call")"
                 + " did not resolve, so the four system swipes stay keyboard shortcuts")
@@ -698,6 +717,10 @@ struct DockSwipeOutput {
         return DockSwipeOutput(send: poster.post, scale: DockSwipe.Scale.current,
                                appExposeEnabled: DockGestures.appExposeEnabled)
     }
+
+    /// Whether this process runs tests: XCTest is loaded in it. Never in the app, which
+    /// doesn't link it.
+    static let underXCTest = NSClassFromString("XCTestCase") != nil
 }
 
 /// The Dock's own trackpad gesture settings, as far as the dock swipes need them. App

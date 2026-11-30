@@ -132,6 +132,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     @Published private(set) var dpiCycleButtonBinding: BLEProtocol.DPIButtonBinding?
     /// Why the last read or write of it failed, in plain words (`dpiButtonErrorText`).
     @Published private(set) var dpiCycleButtonError: String?
+    /// That failure found a function on the button MacRazer can't name
+    /// (`offersDpiCycleRestore`), so the section offers to put DPI Cycle back, the one thing
+    /// written over it (`BluetoothDevice.writeDpiCycleBinding`).
+    @Published private(set) var dpiCycleButtonRestorable = false
     @Published private(set) var isUpdatingDpiCycleButton = false
     /// The DPI button's driver mode, on a mouse with `RazerDevices.dpiButtonPrivateKeys`
     /// (`setDpiDriverModeWanted`). `.off` on every other mouse.
@@ -696,6 +700,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             // A plug event is the only way a different unit can turn up on an interface we
             // already know, so the cached serial is no longer evidence of which mouse it is.
             self.knownSerial = nil
+            self.serialAbsent = nil
+            self.serialRefusals = nil
             // A cable plugged in may take a few seconds to answer (`scheduleCableRecheck`).
             self.cableRechecksLeft = Self.cableRechecks
             // Not mid-test: the steps must all talk to the device the test started on. Read
@@ -828,7 +834,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         /// when it's most likely docked, so "read failed" must not read as "on battery".
         var observedCharging: Bool?
         do {
-            let dev = try ensureDevice()
+            let dev = try retrySerialIfDue(ensureDevice())
             if !ioHasBattery {
                 // Battery-less mice (wired-only): a DPI read is the alive-check; no battery UI.
                 do {
@@ -975,6 +981,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 // what it holds when it comes back (firmware can reset it). Forget it, so the F20
                 // bridge stays unconfirmed until it's read again.
                 self.update(\.dpiCycleButtonBinding, nil)
+                self.update(\.dpiCycleButtonRestorable, false)
                 self.update(\.remappedSideButtons, [])
                 self.update(\.sideButtonResetError, nil)
                 self.update(\.sideButtonResetDone, nil)
@@ -1442,6 +1449,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             self.publish {
                 self.isUpdatingDpiCycleButton = true
                 self.dpiCycleButtonError = nil
+                self.dpiCycleButtonRestorable = false
             }
             do {
                 guard let bluetooth = try self.ensureDevice() as? BluetoothDevice,
@@ -1456,8 +1464,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 }
             } catch {
                 let text = Self.dpiButtonErrorText(error)
+                let restorable = Self.offersDpiCycleRestore(after: error)
                 self.publish {
                     self.dpiCycleButtonError = text
+                    self.dpiCycleButtonRestorable = restorable
                     self.isUpdatingDpiCycleButton = false
                 }
             }
@@ -1474,6 +1484,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             self.publish {
                 self.isUpdatingDpiCycleButton = true
                 self.dpiCycleButtonError = nil
+                self.dpiCycleButtonRestorable = false
             }
             do {
                 guard let bluetooth = try self.ensureDevice() as? BluetoothDevice,
@@ -1490,14 +1501,25 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 }
             } catch {
                 let text = Self.dpiButtonErrorText(error)
+                let restorable = Self.offersDpiCycleRestore(after: error)
                 self.publish {
                     self.dpiCycleButtonError = text
+                    self.dpiCycleButtonRestorable = restorable
                     self.isUpdatingDpiCycleButton = false
                     self.lastWriteFailure = Date()
                     completion(false)
                 }
             }
         }
+    }
+
+    /// Whether the DPI button section offers Restore DPI Cycle after `error`: only when the
+    /// entry read as the DPI button's, holding a function MacRazer can't name
+    /// (`DPIButtonEntryError.unknownFunction`), the one case the write puts DPI Cycle back over
+    /// what it can't read. Never for a reply that isn't the entry, another factory function, a
+    /// profile other than 1 or a failed exchange, where nothing is written at all.
+    static func offersDpiCycleRestore(after error: Error) -> Bool {
+        (error as? BLEProtocol.DPIButtonEntryError) == .unknownFunction
     }
 
     /// The DPI button section's line for a failed read or write, in plain words. The write
@@ -1512,6 +1534,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             return "MacRazer couldn't confirm this is the mouse's DPI button, so it won't change it."
         case BLEProtocol.DPIButtonEntryError.unrecognized:
             return "MacRazer doesn't recognize what the mouse has saved for this button, so it won't change it."
+        case BLEProtocol.DPIButtonEntryError.unknownFunction:
+            return "MacRazer doesn't recognize what the mouse has saved for this button. It can only put DPI "
+                + "Cycle, the button's own function, back over it."
         case BLEProtocol.DPIButtonEntryError.otherProfileInUse(let slot):
             return "The mouse is on its onboard profile \(slot), and MacRazer can only change this button "
                 + "on profile 1, so it won't change it. Switch the mouse to profile 1 and try again."
@@ -2209,6 +2234,14 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         ProfileStore.setActiveProfileID(profile.id, forDevice: key)
     }
 
+    /// Whether applying `profile` writes the lights: only on a mouse with lighting, and only
+    /// when the profile holds an effect. One saved while the mouse showed no lighting holds
+    /// none (""), and read as `.off` it would turn the lights off on a mouse whose lighting
+    /// the app offers only since (the Pro Click V2). Applying it leaves them alone.
+    nonisolated static func appliesLighting(_ profile: MouseProfile, deviceHasLighting: Bool) -> Bool {
+        deviceHasLighting && !profile.effect.isEmpty
+    }
+
     /// Applies a saved profile's DPI/poll/brightness/lighting and button remaps to the live
     /// mouse. Sends directly on `io` rather than through the public setters: those un-mark
     /// the active profile on every manual change, and publish per-value — whereas an apply
@@ -2239,7 +2272,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let stagesReport = stages.isEmpty ? nil
             : RazerCommands.setDPIStages(stages, activeStage: stages.firstIndex(of: profile.dpi) ?? 0)
         // A colour picked while the profile is still applying builds on the profile's effect.
-        let token = deviceHasLighting ? pendingEffect.begin(effect) : nil
+        let token = Self.appliesLighting(profile, deviceHasLighting: deviceHasLighting) ? pendingEffect.begin(effect) : nil
 
         userCommand { [weak self] in
             guard let self else { return }
@@ -2262,7 +2295,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             let pollOK = RazerDevices.ignoresPollingWrites(pid: dev.productID) || Self.sendPollingRate(hz, to: dev)
             // Lighting commands only count on models that have lighting — the Atheris
             // (correctly) refuses them, and that must not block its profiles from applying.
-            let hasLighting = RazerDevices.hasLighting(pid: dev.productID)
+            let hasLighting = Self.appliesLighting(profile, deviceHasLighting: RazerDevices.hasLighting(pid: dev.productID))
             let brightOK = !hasLighting || !RazerDevices.hasBrightness(pid: dev.productID)
                 || (try? Self.writeBrightness(RazerCommands.brightnessRaw(fromPercent: brightnessPct), to: dev)) != nil
             // Built for the mouse it reaches: if that changed since the profile was read, an
@@ -2483,6 +2516,59 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// a different unit now sits on the same interface.
     private var knownSerial: (locationID: Int, pid: Int, serial: String)?
 
+    /// The serial each link last reported, across launches (`RememberedSerialStore`).
+    private let rememberedSerials = RememberedSerialStore()
+
+    /// io-queue only. When the open link was last asked for its serial, so a failed read is
+    /// asked again every `DeviceIdentity.serialRetryInterval`, not on every poll.
+    private var lastSerialAttempt: Date?
+
+    /// io-queue only. A link whose mouse answered the serial read without a usable serial
+    /// (sent blanks or zeros, or kept refusing it). Asked again only rarely
+    /// (`DeviceIdentity.absentSerialRetryInterval`), since most such mice never have one.
+    private var serialAbsent: (locationID: Int, pid: Int)?
+
+    /// io-queue only. How many times in a row a link refused the serial read.
+    private var serialRefusals: (locationID: Int, pid: Int, count: Int)?
+
+    /// io-queue only. Reads the serial from the open link; remembers it when it answers.
+    private func probeSerial(_ d: any RazerTransport) -> String? {
+        lastSerialAttempt = Date()
+        switch DeviceIdentity.classify(Result { try d.sendWithRetry(RazerCommands.getSerial()) }) {
+        case .serial(let serial):
+            serialAbsent = nil
+            serialRefusals = nil
+            knownSerial = (d.locationID, d.productID, serial)
+            rememberedSerials.remember(serial, pid: d.productID, locationID: d.locationID)
+            return serial
+        case .absent:
+            serialAbsent = (d.locationID, d.productID)
+            return nil
+        case .refused:
+            let sameLink = serialRefusals.map { $0.locationID == d.locationID && $0.pid == d.productID } ?? false
+            let count = (sameLink ? serialRefusals?.count ?? 0 : 0) + 1
+            serialRefusals = (d.locationID, d.productID, count)
+            if DeviceIdentity.refusalsBackOff(count) { serialAbsent = (d.locationID, d.productID) }
+            return nil
+        case .noAnswer:
+            return nil
+        }
+    }
+
+    /// io-queue only. The link `historyKey` was chosen on, so a failed serial read on another
+    /// link prefers that link's remembered serial over the previous mouse's key.
+    private var historyLink: (pid: Int, locationID: Int)?
+
+    /// io-queue only. Whether the open link's serial is known.
+    private func serialKnown(for d: any RazerTransport) -> Bool {
+        knownSerial.map { $0.locationID == d.locationID && $0.pid == d.productID } ?? false
+    }
+
+    /// io-queue only. Whether the open link answered the serial read without a usable serial.
+    private func serialAbsent(for d: any RazerTransport) -> Bool {
+        serialAbsent.map { $0.locationID == d.locationID && $0.pid == d.productID } ?? false
+    }
+
     /// io-queue only. Decides what a failed battery read does to the open handle.
     ///
     /// A timeout is the dongle answering for a mouse that didn't: asleep, switched off, out of
@@ -2495,9 +2581,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// the USB level (the device gone, a failed transfer, a failed open) also forgets the
     /// serial, because the thing on that interface may no longer be the same mouse.
     private func releaseDeviceIfNeeded(after error: Error) {
-        let serialKnown = device.map { d in
-            knownSerial.map { $0.locationID == d.locationID && $0.pid == d.productID } ?? false
-        } ?? false
+        let serialKnown = device.map { self.serialKnown(for: $0) } ?? false
         let onDongle = device.map {
             !$0.isBluetooth && RazerDevices.connection(pid: $0.productID) == .wirelessDongle
         } ?? false
@@ -2625,6 +2709,32 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         if let d = device { return d }
         let d = try openTransport()
         device = d
+        return try identify(d)
+    }
+
+    /// Must be called on `io`, from the poll only, so a user's command never waits behind it.
+    /// A link whose serial read failed stays open while the mouse answers its battery reads,
+    /// so the open never asks again. Ask here instead. Not mid-test: the steps must all talk
+    /// to the handle identify chose.
+    private func retrySerialIfDue(_ d: any RazerTransport) throws -> any RazerTransport {
+        guard !deviceTestActiveForIO,
+              DeviceIdentity.serialRetryDue(serialKnown: serialKnown(for: d), serialAbsent: serialAbsent(for: d),
+                                            lastAttempt: lastSerialAttempt, now: Date()),
+              let serial = probeSerial(d),
+              // The usual answer is the key already in use (the remembered serial was
+              // right, or a plug event only cleared `knownSerial`): keep the handle.
+              DeviceIdentity.reopensAfterRetry(probed: serial, sessionKey: historyKey)
+        else { return d }
+        // Another serial: reopen so the key and the settings follow it. Bluetooth tears down
+        // on its own queue, so wait for it, or the cancel could land on the new connection.
+        if let bluetooth = d as? BluetoothDevice { bluetooth.closeAndWait() } else { d.close() }
+        device = nil
+        return try ensureDevice()
+    }
+
+    /// Must be called on `io`, right after `d` is opened: picks the key its settings and
+    /// history live under, and publishes who it is.
+    private func identify(_ d: any RazerTransport) throws -> any RazerTransport {
         let pid = d.productID
         // Model-scoped (not per-serial) discharge curve, shared across every unit of a covered
         // model so data accumulates faster. Independent of the per-unit `historyKey` swap below
@@ -2639,15 +2749,21 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         // reconnect (the wireless link is already known to be flaky) but we already have a
         // serial-keyed history for this session, keep using it instead of falling back to the
         // PID key — that fallback would fragment one mouse's history across two files on every
-        // transient serial-read failure rather than just on a genuine device change.
+        // transient serial-read failure rather than just on a genuine device change. On a
+        // fresh launch there is no session key yet: the serial last seen on this link is used
+        // (a mouse still asleep after the Mac starts misses the read), retried until it answers.
         let serial: String?
         if let known = knownSerial, known.locationID == d.locationID, known.pid == pid {
             serial = known.serial
         } else {
-            serial = (try? d.sendWithRetry(RazerCommands.getSerial())).flatMap { RazerCommands.parseSerial($0) }
-            if let serial { knownSerial = (d.locationID, pid, serial) }
+            serial = probeSerial(d)
         }
-        let key = serial ?? historyKey ?? String(format: "%04x", pid)
+        let key = DeviceIdentity.key(
+            probed: serial, sessionKey: historyKey,
+            sessionIsThisLink: historyLink.map { $0.pid == pid && $0.locationID == d.locationID } ?? false,
+            remembered: rememberedSerials.serial(pid: pid, locationID: d.locationID),
+            pidKey: String(format: "%04x", pid))
+        historyLink = (pid, d.locationID)
         // Switch to this mouse's own battery history (per-device file + learned rate).
         if key != historyKey {
             // Same-session key upgrade: the serial probe failed on this session's first

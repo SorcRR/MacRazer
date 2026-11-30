@@ -226,9 +226,14 @@ final class BluetoothDevice: NSObject, RazerTransport, DeviceModeLink, @unchecke
     /// The entry is read first, and nothing is written unless that read succeeds and parses
     /// (`BLEProtocol.parseDpiButtonBinding`): the binding is enabled on a model where 0x60 is
     /// not yet confirmed on hardware (the Cobra HyperSpeed), and a write must never land on an
-    /// entry that isn't the DPI button or holds something this app can't put back. That read's
-    /// errors are thrown unchanged, so they always mean nothing was written. The write itself
-    /// is sent once. Then the entry is read again, and anything but `binding` throws
+    /// entry that isn't the DPI button or holds something this app can't put back. The one
+    /// exception is "DPI Cycle (default)" over a function the read can't name
+    /// (`DPIButtonEntryError.unknownFunction`, a macro another app saved, say): the entry is
+    /// still the DPI button's by everything the read can tell, and its factory function is
+    /// what is being asked for, so the button is never stuck with something MacRazer can't
+    /// undo. Any other binding over it is refused as before. That read's errors are thrown
+    /// unchanged, so they always mean nothing was written. The write itself is sent once. Then
+    /// the entry is read again, and anything but `binding` throws
     /// `DPIButtonWriteError.notReadBack`; no second write follows a mismatch.
     static func writeDpiCycleBinding(_ binding: BLEProtocol.DPIButtonBinding, activeSlot: () -> UInt8,
                                      read: () throws -> Data, write: ([UInt8]) throws -> Void) throws {
@@ -236,7 +241,11 @@ final class BluetoothDevice: NSObject, RazerTransport, DeviceModeLink, @unchecke
         guard slot == BLEProtocol.Key.dpiButtonSet.bytes[2] else {
             throw BLEProtocol.DPIButtonEntryError.otherProfileInUse(slot)
         }
-        _ = try BLEProtocol.parseDpiButtonBinding(read())
+        do {
+            _ = try BLEProtocol.parseDpiButtonBinding(read())
+        } catch BLEProtocol.DPIButtonEntryError.unknownFunction where binding == .dpiCycle {
+            // The factory function back over one this app can't name: allowed, see above.
+        }
         do {
             try write(Array(BLEProtocol.dpiButtonPayload(for: binding)))
         } catch {
