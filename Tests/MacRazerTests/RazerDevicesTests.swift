@@ -1036,9 +1036,11 @@ extension RazerDevicesTests {
         for (pid, _) in RazerDevices.effectZones {
             let leds = RazerDevices.brightnessLeds(pid: pid)
             let label = String(format: "0x%04X", pid)
-            // The Pro Click V2 Vertical has no brightness: its row keeps ZERO_LED, so there's
-            // no slider for the zones to reach.
-            if RazerDevices.brightnessLed(pid: pid) == Razer.zeroLed { continue }
+            // A model without brightness (the Pro Click V2 and its Vertical Edition) gets none.
+            if !RazerDevices.hasBrightness(pid: pid) {
+                XCTAssertEqual(leds, [], label)
+                continue
+            }
             XCTAssertEqual(leds.first, RazerDevices.brightnessLed(pid: pid), label)
             XCTAssertFalse(leds.contains(Razer.zeroLed), label)
             XCTAssertEqual(Set(leds).count, leds.count, label)

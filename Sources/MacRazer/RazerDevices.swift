@@ -1197,7 +1197,10 @@ enum RazerDevices {
     /// every zone an effect lights. ZERO_LED is left out: it is the all-zones id for
     /// effects, not a zone of its own. Unlisted mice keep their confirmed zones alone. On a
     /// dock, every other group the mouse on it answered on comes before the effect zones.
+    /// None on a model without brightness (`hasBrightness`): its row's zone is only a
+    /// placeholder, and its effect zones take colour, not brightness.
     static func brightnessLeds(pid: Int?) -> [UInt8] {
+        if let pid, !hasBrightness(pid: pid) { return [] }
         var leds = confirmedBrightnessLeds(pid: pid)
         for led in (dockedLightingLeds(pid: pid) ?? []) + effectLeds(pid: pid) where led != Razer.zeroLed && !leds.contains(led) {
             leds.append(led)
