@@ -195,7 +195,7 @@ struct AccessoryCard: View {
             } label: { header }
             .buttonStyle(.plain)
             .accessibilityLabel("\(info.name), \(info.kind.label)")
-            .accessibilityValue(subtitle)
+            .accessibilityValue(info.verified ? subtitle : "Untested, \(subtitle)")
             .accessibilityHint(expanded ? "Hides its lighting" : "Shows its lighting")
             // The test tag sits over the header, not inside it: a button inside the header's
             // button would lose clicks to it, and VoiceOver would never reach it.
@@ -203,7 +203,9 @@ struct AccessoryCard: View {
                 GeometryReader { proxy in
                     if let anchor {
                         let rect = proxy[anchor]
-                        UntestedBadge(onTest: onTest).position(x: rect.midX, y: rect.midY)
+                        UntestedBadge(onTest: onTest)
+                            .frame(width: rect.width, height: rect.height)
+                            .position(x: rect.midX, y: rect.midY)
                     }
                 }
             }
@@ -240,6 +242,7 @@ struct AccessoryCard: View {
                     // This copy only holds its place: the button is laid over it from `body`.
                     if !info.verified && accessory.canWrite {
                         UntestedBadge(onTest: {})
+                            .fixedSize()
                             .hidden()
                             .anchorPreference(key: TestTagAnchor.self, value: .bounds) { $0 }
                     } else if !info.verified {
