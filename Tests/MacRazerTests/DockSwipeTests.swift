@@ -403,22 +403,6 @@ final class DockSwipeTests: XCTestCase {
         }
     }
 
-    /// A hold that stops early cancels its swipe, with no velocity, once.
-    func testCancelEndsTheSwipeOnce() {
-        var t = tracker()
-        XCTAssertNil(t.cancel(), "nothing began")
-        _ = t.move(dx: 0, dy: 30, at: 0.01)
-        let cancel = t.cancel()
-        XCTAssertEqual(cancel?.kind, .vertical)
-        XCTAssertEqual(cancel?.phase, .cancelled)
-        XCTAssertEqual(cancel?.progress ?? 0, 0.06, accuracy: 1e-12)
-        XCTAssertEqual(cancel?.velocity, 0)
-        XCTAssertEqual(t.state, .finished)
-        XCTAssertNil(t.cancel())
-        XCTAssertNil(t.end(at: 1))
-        XCTAssertNil(t.move(dx: 0, dy: 30, at: 0.02))
-    }
-
     // MARK: The scale
 
     /// A Space is the screen's width and the gap after it, so the desktop slides with the

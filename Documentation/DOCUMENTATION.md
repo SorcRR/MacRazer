@@ -579,8 +579,9 @@ four system presets does not fire once: it drives a swipe that follows the point
    coming back towards the start at `minimumBackSpeed` (100 points per second) or faster, so
    the swipe snaps back. Slower than that is a drift, as when a hand settles and nudges back a
    point before letting go: the swipe ends with velocity 0 and the Dock goes by the progress,
-   since a velocity against the progress would make it rebound. `cancel()` cancels with no
-   velocity.
+   since a velocity against the progress would make it rebound. The tracker has no cancel of
+   its own: a hold that stops early is cancelled by the remapper (Posting, below), the one
+   place that does it.
   - **Progress and scale** (`DockSwipe.Frame.progress`, `DockSwipe.Scale`). Every event carries
    the total so far, not a step. Horizontally one Space is `perSpace(spaces)`: 2 for one or two
    Spaces, else 1 + 1/(n - 1); 3 is assumed (`assumedSpaces`) when the count is unknown. The

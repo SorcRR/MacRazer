@@ -663,13 +663,6 @@ struct DockSwipeTracker: Equatable, Sendable {
         let phase: DockSwipe.Phase = progress == 0 || goingBack ? .cancelled : .ended
         return DockSwipe.Frame(kind: swipe.kind, phase: phase, progress: progress, velocity: velocity)
     }
-
-    /// Ends the swipe without finishing it, for a hold that stops early. Nil when none began.
-    mutating func cancel() -> DockSwipe.Frame? {
-        guard state == .swiping, let swipe else { return nil }
-        state = .finished
-        return DockSwipe.Frame(kind: swipe.kind, phase: .cancelled, progress: progress)
-    }
 }
 
 private extension GestureDirection {

@@ -265,6 +265,28 @@ final class InteractiveSwipeTests: XCTestCase {
         XCTAssertEqual(recorded.frames, [])
     }
 
+    /// The cancel a reset sends is the open swipe's own: its kind, and the progress of the last
+    /// frame the Dock was sent, even when the pointer moved on since, too soon for a frame.
+    /// The remapper is the only one that cancels (`openDockSwipe`); the tracker has no cancel
+    /// of its own to drift apart from it.
+    func testAResetCancelsWithTheLastFrameSent() {
+        let recorded = Recorded()
+        let clock = Clock()
+        let r = remapper(recorded, clock: clock)
+        send(r, .otherMouseDown)
+        drag(r, clock, dy: 30)
+        clock.now += 0.001
+        send(r, .otherMouseDragged, dy: 10)
+        XCTAssertEqual(recorded.phases, [.began], "too soon for a changed frame")
+        r.cancelGesture()
+        XCTAssertEqual(recorded.phases, [.began, .cancelled])
+        XCTAssertEqual(recorded.frames.last?.kind, .vertical)
+        XCTAssertEqual(recorded.frames.last?.progress ?? 0, 0.06, accuracy: 1e-9, "what the Dock last saw")
+        XCTAssertEqual(recorded.frames.last?.velocity, 0)
+        r.cancelGesture()
+        XCTAssertEqual(recorded.frames.count, 2, "once")
+    }
+
     // MARK: App Exposé, and the default gesture
 
     /// App Exposé follows the pointer only while the Dock's trackpad gesture for it is on. Off,
