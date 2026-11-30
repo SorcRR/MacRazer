@@ -176,7 +176,9 @@ expect rough edges until 1.0.
   is used.
 - **The Cobra HyperSpeed's DPI button on its USB cable.** Plugged in by cable (0x00DA), the
   DPI button takes the same actions and gestures as over Bluetooth, through the same driver
-  mode, set up, checked and given back the same way. Over USB the mode is command `00 84` to
+  mode, set up, checked and given back the same way. As over Bluetooth, a new gesture clicks
+  DPI Cycle, an action that isn't a gesture fires on a long press too, and a swipe under way
+  when the cable is unplugged snaps back. Over USB the mode is command `00 84` to
   read and `00 04` to set (`03 00` driver, `00 00` normal), in the 90-byte feature report on
   the mouse's control interface. Nothing is written to the button's entry over USB, so DPI
   Cycle (default) is the firmware's, and every other choice, a mouse button or a shortcut

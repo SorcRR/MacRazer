@@ -417,18 +417,19 @@ How driver mode is handled:
   the mouse sleeps, reconnects or is switched off and on, or until MacRazer runs again, reads
   the mode once and writes normal mode back.
 - **On the USB cable.** Plugged in by cable, the Cobra's DPI button works through the same
-  driver mode, with the same actions, gestures and Hold slot as over Bluetooth. The mode is set
-  with a different command (read `00 84`, set `00 04` with `03 00` or `00 00`, in the cable's
-  90-byte report), and the keys it reports are the same (`0x52` short press, `0xD2` long
-  press). The difference is that nothing is written to the button's entry over USB: **DPI
-  Cycle (default)** is the firmware's own, and every other choice, a mouse button or a keyboard
-  shortcut included, is carried out by MacRazer and needs it running with Accessibility and
-  Input Monitoring. Tried on a real Cobra on its cable (macOS 27.2.1): a short press, a long
-  press and hold and swipe work, and driver mode stayed on across the app's 30-second checks.
-  **Not verified:** sleep and wake on the cable, what happens to driver mode when you unplug
-  the cable and the mouse moves to the dongle, and whether the "DPI Cycle (default)" label is
-  right on the cable if you had written another function to the button over Bluetooth (the
-  entry can't be read over USB).
+  driver mode, with the same actions, gestures and Hold slot as over Bluetooth: a new gesture's
+  Click is DPI Cycle, another action also fires on a long press, and unplugging the cable
+  during a swipe snaps it back. The mode is set with a different command (read `00 84`, set
+  `00 04` with `03 00` or `00 00`, in the cable's 90-byte report), and the keys it reports are
+  the same (`0x52` short press, `0xD2` long press). The difference is that nothing is written
+  to the button's entry over USB: **DPI Cycle (default)** is the firmware's own, and every
+  other choice, a mouse button or a keyboard shortcut included, is carried out by MacRazer and
+  needs it running with Accessibility and Input Monitoring. Tried on a real Cobra on its cable
+  (macOS 27.2.1): a short press, a long press and hold and swipe work, and driver mode stayed
+  on across the app's 30-second checks. **Not verified:** sleep and wake on the cable, what
+  happens to driver mode when you unplug the cable and the mouse moves to the dongle, and
+  whether the "DPI Cycle (default)" label is right on the cable if you had written another
+  function to the button over Bluetooth (the entry can't be read over USB).
 
 Both mice:
 

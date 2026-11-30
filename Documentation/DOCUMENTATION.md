@@ -919,7 +919,11 @@ has been tried on the Cobra's dongle (`0x00DB`).
    write (any binding but DPI Cycle changes nothing), and `RemapView` neither reads the entry
    nor shows its errors, labels the menu as if the entry held DPI Cycle, offers no firmware
    mouse functions, and `dpiButtonHelpText(privateKeys:onboardEntry:)` says every choice but
-   DPI Cycle needs MacRazer.
+   DPI Cycle needs MacRazer. Gesture… saves `newDpiGesture` (Click on DPI Cycle) the same way,
+   and the keys go through the same `handlePrivateKey` and `endGesture` as over Bluetooth: an
+   action that isn't a gesture fires once on the long key's press, and the long key's release
+   for a watched interface that went away (`deviceGone`, the cable unplugged) cancels an open
+   swipe (`DpiButtonUSBTests`).
   - **The software DPI cycle over USB** (`MouseController.cycleUSBStage`). There the current
    DPI is apart from the stage table, and the button in normal mode moves both, so it reads
    the table, sets the next stage's DPI first (what the hand feels), writes the table with that
