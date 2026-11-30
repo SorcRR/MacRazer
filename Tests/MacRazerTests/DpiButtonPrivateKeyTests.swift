@@ -863,6 +863,57 @@ final class DpiButtonPrivateKeyTests: XCTestCase {
         XCTAssertEqual(wanted, [false], "never wanted without the permissions")
     }
 
+    /// The Buttons page asks what driver mode needs on every redraw (the status line, its
+    /// Input Monitoring and Reopen buttons). Input Monitoring is a system call, so the page
+    /// gets the answer of the last look at the permissions; every look reads it again, the
+    /// permission timer's among them, so a grant made while MacRazer runs is still seen at the
+    /// timer's next look, and one taken back at the next look too. Before any look, the page
+    /// reads it itself rather than guess. Accessibility is still asked first.
+    func testInputMonitoringIsReadAtEachLookNotAtEachRedraw() {
+        var granted = false
+        var reads = 0
+        var wanted: [Bool] = []
+        let r = ButtonRemapper(defaults: defaults(#function), actionEmitter: { _ in }, privateKeys: FakeSource(),
+                               inputMonitoring: { reads += 1; return granted })
+        r.setActiveDevice("COBRA-BT", deviceID: cobra)
+        r.saveDpiSoftwareAction(.doubleClick)
+        XCTAssertEqual(r.currentDpiDriverModeNeed, .accessibility)
+        XCTAssertEqual(reads, 0, "Accessibility is asked first")
+        XCTAssertNil(r.inputMonitoringGranted, "no look has read it")
+
+        r.lookAtPermissionsForTesting(granted: true)
+        XCTAssertEqual(r.currentDpiDriverModeNeed, .inputMonitoring, "before a look, read on the spot")
+        XCTAssertEqual(reads, 1)
+        r.onDpiDriverModeWanted = { wanted.append($0) }
+        r.lookAtPermissionsForTesting(granted: true)
+        XCTAssertEqual(reads, 2, "a look reads it")
+        XCTAssertEqual(r.inputMonitoringGranted, false)
+        for _ in 0..<100 {
+            _ = r.dpiActionStatus
+            _ = r.dpiActionNeedsInputMonitoring
+            _ = r.dpiActionNeedsReopen
+        }
+        XCTAssertEqual(reads, 2, "redraws read what the look found")
+        XCTAssertTrue(r.dpiActionNeedsInputMonitoring)
+        XCTAssertTrue(r.waitsForPermission, "so the timer goes on looking")
+
+        granted = true
+        XCTAssertTrue(r.dpiActionNeedsInputMonitoring, "until the next look")
+        r.lookAtPermissionsForTesting(granted: true) // the timer's next look
+        XCTAssertEqual(reads, 3)
+        XCTAssertEqual(r.inputMonitoringGranted, true)
+        XCTAssertEqual(r.currentDpiDriverModeNeed, .ready)
+        XCTAssertFalse(r.dpiActionNeedsInputMonitoring)
+        XCTAssertEqual(wanted, [false, true], "driver mode wanted at that look")
+
+        granted = false
+        r.lookAtPermissionsForTesting(granted: true) // the page appearing, the app coming to the front
+        XCTAssertEqual(r.currentDpiDriverModeNeed, .inputMonitoring, "taken back")
+        XCTAssertEqual(wanted, [false, true, false])
+        r.saveDpiSoftwareAction(.mediaKey(code: 16, name: "Play / Pause"))
+        XCTAssertEqual(reads, 5, "and a change of action looks again")
+    }
+
     /// The controller hears each change once, not every time the remapper looks.
     func testTheControllerHearsEachChangeOnce() {
         let emitted = Emitted()

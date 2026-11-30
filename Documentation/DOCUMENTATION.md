@@ -753,7 +753,10 @@ USB and the 2.4 GHz dongle are not supported: the firmware handles the button on
  button is better left cycling DPI than doing nothing. `refreshDpiDriverModeWant` tells
  `MouseController.setDpiDriverModeWanted(_:)` once per change; it runs on every change of
  device, action or tap and wherever the permissions are looked at (`refreshAccessibility`: the
- Buttons page, the popover opening, Re-check). macOS says nothing when a permission is granted,
+ Buttons page, the popover opening, Re-check), and reads Input Monitoring live each time. The
+ page's status line and its buttons ask for the need on every redraw, so they go by that last
+ read (`inputMonitoringGranted`, published so the page redraws when it changes) rather than a
+ system call per redraw. macOS says nothing when a permission is granted,
  so while only one is missing and the mouse is connected a timer looks every
  `permissionRecheckInterval` (3 s). Accessibility is picked up that way; Input Monitoring
  granted while the app runs was not on macOS 26.3 (`IOHIDCheckAccess` kept saying no until a

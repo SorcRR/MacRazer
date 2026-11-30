@@ -322,16 +322,22 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// for real: a test's would look at the real Accessibility grant, and could install a real
     /// event tap, from a timer. A test reads `waitsForPermission` instead.
     private let schedulesPermissionRechecks: Bool
+    /// Reads Input Monitoring now (`IOHIDCheckAccess`), a system call. Tests pass their own.
+    private let inputMonitoringCheck: () -> Bool
 
     /// `dockSwipes`: by default the session's own (`DockSwipeOutput.system`), but only when
     /// actions are posted for real too. A test that catches the actions (`actionEmitter`)
     /// never reaches the session: it passes its own recorder, or has no swipes follow the
     /// pointer. Nor does one that doesn't: `system` is nil under XCTest. `privateKeys`: the
-    /// mouse's own by default, none for a test that catches the actions.
+    /// mouse's own by default, none for a test that catches the actions. `inputMonitoring`:
+    /// macOS's answer by default.
     init(defaults: UserDefaults = .standard, actionEmitter: ((RemapAction) -> Void)? = nil,
          dockSwipes: DockSwipeOutput? = nil,
          clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-         privateKeys: PrivateKeySource? = nil) {
+         privateKeys: PrivateKeySource? = nil,
+         inputMonitoring: @escaping () -> Bool = {
+             IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
+         }) {
         self.defaults = defaults
         self.actionEmitter = actionEmitter
         self.dockSwipes = dockSwipes ?? (actionEmitter == nil ? .system(userData: Self.magic) : nil)
@@ -340,6 +346,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         self.clock = clock
         self.privateKeySource = privateKeys ?? (actionEmitter == nil ? DpiPrivateKeyWatcher() : nil)
         self.schedulesPermissionRechecks = actionEmitter == nil
+        self.inputMonitoringCheck = inputMonitoring
         // Before any table is saved under this version, so it sees only the older ones.
         RemapTip.start(defaults)
         tipNoteDue = RemapTip.state(defaults) == .due
@@ -348,6 +355,20 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     #if DEBUG
     /// What a mapped button's press runs, for the tip note's tests.
     func fireForTesting(_ action: RemapAction) { apply(action) }
+
+    /// What `remappingPermissionsGranted` says in a test that set it
+    /// (`lookAtPermissionsForTesting`). `accessibilityGranted` itself stays as macOS said, so
+    /// nothing in a test can go on to make a real event tap from it.
+    private var permissionsForTesting: Bool?
+
+    /// A look at the permissions as `refreshAccessibility` makes one, with Accessibility and
+    /// the event tap said to be `granted` instead of asked of macOS: what driver mode needs is
+    /// worked out again (`refreshDpiDriverModeWant`). For the tests of what the Buttons page
+    /// reads between looks.
+    func lookAtPermissionsForTesting(granted: Bool) {
+        permissionsForTesting = granted
+        refreshDpiDriverModeWant()
+    }
     #endif
 
     /// Configure Buttons showed the tip note: it won't come again.
@@ -420,7 +441,12 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     var hasMultiFunctionTrigger: Bool {
         activeKey != "none" && (activeDeviceID.map(RazerDevices.hasMultiFunctionTrigger(pid:)) ?? false)
     }
-    var remappingPermissionsGranted: Bool { accessibilityGranted && eventTapAvailable }
+    var remappingPermissionsGranted: Bool {
+        #if DEBUG
+        if let permissionsForTesting { return permissionsForTesting }
+        #endif
+        return accessibilityGranted && eventTapAvailable
+    }
     private var defaultsKey: String { "buttonMappings-\(activeKey)" }
     /// Mirrors `MouseController.connected` (wired in AppDelegate; main-thread, same as the
     /// tap callback). While the mouse is offline — powered off, asleep, dongle unplugged —
@@ -1581,13 +1607,34 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// the firmware dropped it. Set by `observeDpiCycle`; tests catch it.
     var onMouseNotice: ((MouseNotice) -> Void)?
 
-    /// What driver mode needs now (`DpiDriverModeNeed`), with Input Monitoring read live. Also
-    /// what the status line shows.
+    /// What driver mode needs now (`DpiDriverModeNeed`), for what the Buttons page shows (the
+    /// status line, its Input Monitoring and Reopen buttons), which asks on every redraw. So
+    /// Input Monitoring is the answer of the last look (`inputMonitoringGranted`), not a system
+    /// call each time; read once here only before any look needed it.
     var currentDpiDriverModeNeed: DpiDriverModeNeed {
+        dpiDriverModeNeed(inputMonitoring: { inputMonitoringGranted ?? inputMonitoringCheck() })
+    }
+
+    private func dpiDriverModeNeed(inputMonitoring: () -> Bool) -> DpiDriverModeNeed {
         DpiDriverModeNeed(privateKeys: supportsDpiPrivateKeys, action: dpiCycleSoftwareAction,
-                          permissions: remappingPermissionsGranted,
-                          inputMonitoring: { IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted },
+                          permissions: remappingPermissionsGranted, inputMonitoring: inputMonitoring,
                           keysBlocked: privateKeyInputBlocked)
+    }
+
+    /// Input Monitoring as the last look found it (`readInputMonitoring`), nil before any. Every
+    /// look reads it again: `refreshDpiDriverModeWant`, which runs wherever the permissions are
+    /// looked at (`refreshAccessibility`: the Buttons page appearing, the popover, the app
+    /// coming to the front, Re-check, and the permission timer every few seconds while driver
+    /// mode waits for one) and on every change of mouse, action or tap. So a grant or a
+    /// revocation is seen at the same moments as before, and decided on at once; only the
+    /// page's redraws in between go by this. Published, so the page redraws when it changes.
+    @Published private(set) var inputMonitoringGranted: Bool?
+
+    /// Reads Input Monitoring now, and keeps the answer for the page.
+    private func readInputMonitoring() -> Bool {
+        let granted = inputMonitoringCheck()
+        if inputMonitoringGranted != granted { inputMonitoringGranted = granted }
+        return granted
     }
 
     /// What `refreshDpiDriverModeWant` last worked out, for `updatePermissionRecheck`.
@@ -1610,7 +1657,9 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// or tap (`installTapIfNeeded`).
     private func refreshDpiDriverModeWant() {
         guard let send = onDpiDriverModeWanted else { return }
-        let need = currentDpiDriverModeNeed
+        // Read live, asked last as before (`DpiDriverModeNeed`): what is decided here, and kept
+        // for the page.
+        let need = dpiDriverModeNeed(inputMonitoring: readInputMonitoring)
         // The keys were refused while Input Monitoring wasn't granted, or it has been taken
         // back since: a grant after this is new, and gets a fresh try.
         if need == .inputMonitoring, privateKeyInputBlocked { privateKeyInputBlocked = false }
