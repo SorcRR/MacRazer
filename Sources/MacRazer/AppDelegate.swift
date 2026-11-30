@@ -987,9 +987,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         case .returnFocus:
             appBeforePopover = nil
             guard let previous else { return }
-            // Cooperative activation, the way macOS 14 expects it: the active app yields, and
-            // the target takes activation from it.
             if #available(macOS 14, *) {
+                // Cooperative activation, the way macOS 14 expects it: the active app yields,
+                // and the target takes activation from it.
                 NSApp.yieldActivation(to: previous)
                 _ = previous.activate(from: .current, options: [])
             } else {

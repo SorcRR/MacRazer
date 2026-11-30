@@ -7,9 +7,12 @@
 #
 #   ./Tests/Scripts/min-macos-test.sh path/to/MacRazer
 set -euo pipefail
-cd "$(dirname "$0")/../.."
 
 bin="${1:?usage: $0 path/to/built/MacRazer}"
+# Make it absolute before moving to the repo root, so a relative path still works.
+[[ -f "$bin" ]] || { echo "FAIL: no binary at $bin"; exit 1; }
+bin="$(cd "$(dirname "$bin")" && pwd)/$(basename "$bin")"
+cd "$(dirname "$0")/../.."
 
 package=$(sed -nE 's/.*\.macOS\(\.v([0-9]+)\).*/\1.0/p' Package.swift)
 plist=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Packaging/Info.plist)

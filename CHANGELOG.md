@@ -8,8 +8,8 @@ expect rough edges until 1.0.
 
 ### Added
 - **Runs on macOS 13 Ventura.** The same download works on Ventura now, as well as on macOS 14
-  and later. Nothing changes on newer macOS. Three icons are new in later macOS, so Ventura
-  shows a similar older icon in their place.
+  and later. Nothing else changes on newer macOS. Three icons are new in later macOS, so
+  Ventura shows a similar older icon in their place.
 - **Mamba Wireless on its cable.** Battery, DPI and polling rate work. Lighting stays hidden
   for now: the test saw no change, and the mouse was on its second onboard profile, like the
   Naga Trinity. Its next test uses the profile in use. Its receiver is listed too, untested,
@@ -50,6 +50,8 @@ expect rough edges until 1.0.
   so its UNTESTED tag comes off.
 
 ### Fixed
+- **Profiles icon on macOS 14.** The Profiles row in the popover had a blank icon on macOS 14,
+  because its symbol is new in macOS 15. It now shows a similar older icon there.
 - **No more "unknown subview" warning in the system log** when a window opens. The glass and
   tint behind each window now sit inside the window's own content, and so does the holiday
   background, instead of in the part of the window AppKit draws itself.
