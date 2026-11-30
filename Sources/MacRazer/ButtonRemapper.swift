@@ -139,9 +139,9 @@ struct GestureBindings: Codable, Equatable, Sendable {
     }
 
     /// The defaults for a mouse button, whose click keeps doing what the button did before
-    /// (`ButtonRemapper.originalClick`). The DPI button has no click of its own, so its click
-    /// starts as None on every mouse: DPI Cycle is a choice on a mouse with private keys, but
-    /// a new gesture doesn't pick it.
+    /// (`ButtonRemapper.originalClick`). The DPI button has no click to post, so its click is
+    /// None here; its new gesture clicks DPI Cycle instead (`ButtonRemapper.newDpiGesture`),
+    /// which only a mouse with private keys can make.
     static func defaults(for button: Int) -> GestureBindings {
         defaults(click: ButtonRemapper.originalClick(for: button))
     }
@@ -645,9 +645,9 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// A click of `button` itself. A gesture's click re-posts it, so a press without a swipe
     /// still does what the button did before: the wheel click still opens a link in a new
     /// tab, Back still goes back. `.passthrough` (nothing) for the DPI button (`dpiButton`)
-    /// and the primary buttons, which have no click of their own to post: a new DPI gesture's
-    /// click does nothing until one is chosen, DPI Cycle among the choices on a mouse with
-    /// private keys (`gestureSlotLeadingChoices`).
+    /// and the primary buttons, which have no click of their own to post. What the DPI button
+    /// did before its gesture is cycle DPI, so a new DPI gesture clicks DPI Cycle, which
+    /// MacRazer carries out (`newDpiGesture`, `perform`).
     static func originalClick(for button: Int) -> RemapAction {
         let name: String
         switch button {
@@ -1396,13 +1396,16 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         return configureDpiButton(newDpiGesture, controller: controller)
     }
 
-    /// A new gesture for the DPI button: the defaults, whose Click and Hold are None on every
-    /// mouse (`GestureBindings.defaults(for:)`), so a short press does nothing until a choice
-    /// is made. A new gesture used to click DPI Cycle on a mouse with private keys, which
-    /// surprised as a short press kept changing DPI; DPI Cycle is still a choice there, and a
-    /// gesture saved with it keeps it.
+    /// A new gesture for the DPI button: the usual swipes, Click on DPI Cycle and Hold on None.
+    /// In driver mode the firmware no longer cycles DPI, so with Click on None making the
+    /// button a gesture took DPI cycling away from it altogether; on DPI Cycle a short press
+    /// keeps doing what it did, as a mouse button's gesture keeps its own click
+    /// (`GestureBindings.defaults(for:)`). For a while a new gesture clicked None instead,
+    /// after a short press that kept changing DPI surprised; the review of the pull request
+    /// brought DPI Cycle back. None is still a choice, and only a new gesture gets this: one
+    /// saved with Click on None keeps it (`makeDpiGesture` writes nothing for a gesture).
     var newDpiGesture: RemapAction {
-        .gesture(.defaults(for: Self.dpiButton))
+        .gesture(.defaults(click: .dpiCycle))
     }
 
     func dpiCycleLabel(for binding: BLEProtocol.DPIButtonBinding) -> String {

@@ -365,10 +365,11 @@ stops acting on the DPI button and reports it as "private keys" in HID input rep
   swipes as any other: up Mission Control, down Launchpad, left the next Space, right the
   previous Space.
 - **A short press** runs the gesture's **Click** slot, where **DPI Cycle** and **None** are
-  separate choices. With DPI Cycle, MacRazer cycles the DPI stage itself, because in driver
-  mode the firmware no longer does: it reads the stage table, moves to the next stage (the
-  first after the last) and writes it back. With None, what a new gesture starts with, a short
-  press does nothing. A swipe direction can hold DPI Cycle too.
+  separate choices. With DPI Cycle, what a new gesture starts with, MacRazer cycles the DPI
+  stage itself, because in driver mode the firmware no longer does: it reads the stage table,
+  moves to the next stage (the first after the last) and writes it back. So making the button
+  a gesture doesn't take DPI cycling away from it. With None a short press does nothing, and a
+  gesture you set that way keeps it. A swipe direction can hold DPI Cycle too.
 - **A long press released without a swipe** runs the gesture's **Hold** slot, once, when you
   let go. It offers the same choices as Click and starts as None. If a swipe started, Hold
   doesn't run, and neither does it when something else ends the hold first (a disconnect,

@@ -844,9 +844,11 @@ USB and the 2.4 GHz dongle are not supported: the firmware handles the button on
 - **Gesture data.** `GestureBindings.hold` is offered only for this button
  (`gestureSlots(of:)`); a missing `hold` key decodes as None, and it is encoded only when it
  isn't None, so gestures and profiles saved before it are written exactly as before. A new DPI
- gesture (`newDpiGesture`) has the usual swipes and Click and Hold on None, so a short press
- leaves DPI alone until DPI Cycle is chosen; the slot menus offer None and DPI Cycle as separate
- choices (`gestureSlotLeadingChoices`).
+ gesture (`newDpiGesture`) has the usual swipes, Click on DPI Cycle and Hold on None: the
+ firmware no longer cycles DPI in driver mode, so with Click on None a gesture would take DPI
+ cycling away from the button. Only a new gesture gets these; one saved with Click on None keeps
+ it (`makeDpiGesture` writes nothing for a button that already is a gesture). The slot menus
+ offer None and DPI Cycle as separate choices (`gestureSlotLeadingChoices`).
 - **Writing the entry** (`BluetoothDevice.writeDpiCycleBinding`, both mice): nothing is read or
  written while the mouse says it's on an onboard profile other than 1
  (`DPIButtonEntryError.otherProfileInUse`), since the write goes to profile 1 and the reads see

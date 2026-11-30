@@ -1101,29 +1101,48 @@ final class DpiButtonPrivateKeyTests: XCTestCase {
 
     // MARK: A new gesture, and one saved before
 
-    /// A new DPI gesture clicks None, on this mouse too: the user made the gesture again and a
-    /// short press kept changing DPI, which surprised. Hold starts as None as well, and DPI
-    /// Cycle is still a choice. On the Basilisk the same; any other button keeps its own click.
-    func testANewDpiGestureClicksAndHoldsNone() {
+    /// A new DPI gesture clicks DPI Cycle: in driver mode the firmware no longer cycles DPI, so
+    /// a short press keeps doing what the button did before the gesture, as a mouse button's
+    /// gesture keeps its own click. Hold starts as None, so a long press let go in place leaves
+    /// DPI alone, and None stays a choice for Click. Any other button keeps its own click, and
+    /// the Basilisk's DPI button is never a gesture.
+    func testANewDpiGestureClicksDpiCycleAndHoldsNone() {
         let dpi = ButtonRemapper.dpiButton
-        XCTAssertEqual(GestureBindings.defaults(for: dpi).click, .passthrough)
-        XCTAssertEqual(GestureBindings.defaults(for: dpi).hold, .passthrough)
         XCTAssertEqual(GestureBindings.defaults(for: 3).click, ButtonRemapper.originalClick(for: 3))
         XCTAssertEqual(GestureBindings.defaults(for: 3).hold, .passthrough)
 
         let emitted = Emitted()
         let r = remapper(emitted, action: nil)
-        XCTAssertEqual(r.newDpiGesture, .gesture(.defaults(click: .passthrough)))
+        XCTAssertEqual(r.newDpiGesture, .gesture(.defaults(click: .dpiCycle)))
+        XCTAssertEqual(r.newDpiGesture, .gesture(GestureBindings(
+            click: .dpiCycle, hold: .passthrough, up: GestureBindings.defaults(for: 3).up,
+            down: .launchpad, left: GestureBindings.defaults(for: 3).left, right: GestureBindings.defaults(for: 3).right)),
+            "the usual swipes")
         r.saveDpiSoftwareAction(r.newDpiGesture)
         shortPress(r)
+        XCTAssertEqual(emitted.dpiCycles, 1, "a short press still cycles DPI")
         key(r, keys.long, down: true)
         key(r, keys.long, down: false)
-        XCTAssertEqual(emitted.dpiCycles, 0, "a short or long press of a new gesture leaves DPI alone")
+        XCTAssertEqual(emitted.dpiCycles, 1, "a long press let go in place is Hold, on None")
         XCTAssertEqual(emitted.actions, [])
-        XCTAssertTrue(r.gestureSlotLeadingChoices(of: dpi).contains(.dpiCycle), "DPI Cycle stays a choice")
+        XCTAssertTrue(r.gestureSlotLeadingChoices(of: dpi).contains(.passthrough), "None stays a choice")
 
         XCTAssertNil(ButtonRemapper.dpiButtonAssignment(for: r.newDpiGesture, privateKeys: false),
                      "the Basilisk's DPI button is never a gesture")
+    }
+
+    /// Only a new gesture clicks DPI Cycle. One whose Click is None, chosen or saved before,
+    /// keeps None when Gesture… is chosen again (how the editor is reopened): nothing is
+    /// written, and a short press still does nothing.
+    func testChoosingGestureAgainKeepsAClickOnNone() {
+        let emitted = Emitted()
+        let onNone = RemapAction.gesture(.defaults(click: .passthrough))
+        let r = remapper(emitted, action: onNone)
+        XCTAssertTrue(r.makeDpiGesture(controller: MouseController()))
+        XCTAssertEqual(r.dpiCycleSoftwareAction, onNone)
+        shortPress(r)
+        XCTAssertEqual(emitted.dpiCycles, 0)
+        XCTAssertEqual(emitted.actions, [])
     }
 
     /// What is saved now for a DPI gesture made before Hold existed: Click on DPI Cycle and the
