@@ -91,7 +91,6 @@ final class DockSwipeTests: XCTestCase {
         XCTAssertNil(t.move(dx: -12, dy: 6, at: 0.03), "back at (0, 0)")
         XCTAssertNil(t.move(dx: 0, dy: -DockSwipeTracker.deadZone, at: 0.04), "exactly the dead zone is still inside")
         XCTAssertEqual(t.state, .undecided)
-        XCTAssertFalse(t.leftDeadZone)
         XCTAssertNil(t.end(at: 0.05), "nothing to end")
     }
 
@@ -169,12 +168,48 @@ final class DockSwipeTests: XCTestCase {
     /// swipe, however far it goes.
     func testAnotherActionLeavesTheHoldDiscrete() {
         var t = tracker(SystemSwipeSlots(up: .missionControl, right: .spaceRight))
-        XCTAssertNil(t.move(dx: -20, dy: 0, at: 0.01), "left is Copy or None")
+        XCTAssertNil(t.move(dx: -50, dy: 0, at: 0.01), "left is Copy or None, fired at 50 points")
         XCTAssertEqual(t.state, .discrete)
-        XCTAssertTrue(t.leftDeadZone)
         XCTAssertNil(t.move(dx: 200, dy: 0, at: 0.02), "not even back into Space Right")
         XCTAssertNil(t.move(dx: 0, dy: -200, at: 0.03))
         XCTAssertNil(t.end(at: 0.04))
+    }
+
+    /// Past the dead zone towards a slot that isn't a system swipe, the hold becomes the
+    /// discrete swipe's only as that fires, at `GestureRecognizer.threshold` of the same net
+    /// movement. Until then it can still turn towards a system swipe, which follows the pointer
+    /// from there, so the two never disagree on which way the hold went: with the default slots,
+    /// 13 points down and then up opens Mission Control under the pointer, not with ⌃↑.
+    func testTurningTowardsASwipeBeforeTheOtherActionFiresFollowsThePointer() {
+        let defaults = SystemSwipeSlots(up: .missionControl, left: .spaceRight, right: .spaceLeft)
+        var t = tracker(defaults)
+        XCTAssertNil(t.move(dx: 0, dy: 13, at: 0.01), "down is Launchpad")
+        XCTAssertEqual(t.state, .undecided, "which hasn't fired at 13 points")
+        XCTAssertNil(t.move(dx: 0, dy: -25, at: 0.02), "12 up: inside the dead zone")
+        let began = t.move(dx: 0, dy: -1, at: 0.03)
+        XCTAssertEqual(began?.phase, .began)
+        XCTAssertEqual(began?.progress ?? 0, -0.026, accuracy: 1e-12, "13 up, the net movement")
+        XCTAssertEqual(t.swipe, .missionControl)
+        XCTAssertEqual(t.move(dx: 0, dy: -87, at: 0.04)?.progress ?? 0, -0.2, accuracy: 1e-12)
+
+        var sideways = tracker(defaults)
+        XCTAssertNil(sideways.move(dx: 0, dy: 30, at: 0.01))
+        let side = sideways.move(dx: -31, dy: 0, at: 0.02)
+        XCTAssertEqual(side?.kind, .horizontal, "the other axis grew past it")
+        XCTAssertEqual(side?.progress ?? 0, 0.031, accuracy: 1e-12, "left holds Space Right")
+
+        var fired = tracker(defaults)
+        XCTAssertNil(fired.move(dx: 0, dy: 49, at: 0.01))
+        XCTAssertEqual(fired.state, .undecided)
+        XCTAssertNil(fired.move(dx: 0, dy: 1, at: 0.02), "Launchpad fires at 50")
+        XCTAssertEqual(fired.state, .discrete)
+        XCTAssertNil(fired.move(dx: 0, dy: -200, at: 0.03), "and the hold is its for good")
+        XCTAssertNil(fired.end(at: 0.04))
+
+        var diagonal = tracker(defaults)
+        XCTAssertNil(diagonal.move(dx: 0, dy: 30, at: 0.01))
+        XCTAssertEqual(diagonal.move(dx: -30, dy: 0, at: 0.02)?.kind, .horizontal,
+                       "an exact diagonal is horizontal, as for the discrete swipe")
     }
 
     // MARK: Following the pointer

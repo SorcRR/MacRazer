@@ -354,6 +354,26 @@ final class InteractiveSwipeTests: XCTestCase {
         XCTAssertEqual(recorded.actions, [.launchpad], "no Launchpad from a swipe taken back")
     }
 
+    /// A hold that starts towards Launchpad and turns up before Launchpad fires is Mission
+    /// Control following the pointer, as a hold that went up from the start is: the 12 point
+    /// dead zone and the 50 points the other actions fire at never disagree on which way it
+    /// went. It used to type ⌃↑ at 50 points net up, so Mission Control jumped open.
+    func testTurningUpBeforeLaunchpadFiresFollowsThePointer() {
+        let recorded = Recorded()
+        let clock = Clock()
+        let r = remapper(recorded, bindings: .defaults(click: playPause), clock: clock)
+        send(r, .otherMouseDown)
+        drag(r, clock, dy: 13)
+        XCTAssertEqual(recorded.frames, [])
+        drag(r, clock, dy: -100)
+        XCTAssertEqual(recorded.phases, [.began])
+        XCTAssertEqual(recorded.frames.first?.progress ?? 0, -0.174, accuracy: 1e-9, "87 up")
+        drag(r, clock, dy: -20)
+        send(r, .otherMouseUp)
+        XCTAssertEqual(recorded.phases, [.began, .changed, .ended])
+        XCTAssertEqual(recorded.actions, [], "no ⌃↑, no Launchpad and no click")
+    }
+
     /// The default Spaces move the way a trackpad drags the desktop: the pointer moving right
     /// drives the swipe towards the previous Space (Space Left, negative progress), so the
     /// desktop follows the hand, and moving left brings the next Space.

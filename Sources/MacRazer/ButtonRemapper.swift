@@ -851,8 +851,9 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
 
     /// Feeds a movement to the hold's dock swipe and posts what it makes. Returns whether
     /// the swipe has the movement, so the discrete swipe mustn't see it: the hold has begun
-    /// one. Before that (the dead zone) and when the hold went another way, it's still
-    /// `recognizer`'s, which has to count it from the press.
+    /// one. Before that (the dead zone, or on the way towards another action) it's still
+    /// `recognizer`'s too, which has to count it from the press; the tracker only takes over
+    /// before the recognizer fires, so a hold never gets both.
     private func moveDockSwipe(dx: Double, dy: Double) -> Bool {
         let frame = gestureHold?.swipe?.move(dx: dx, dy: dy, at: clock())
         guard gestureHold?.swipe?.isSwiping == true else { return false }

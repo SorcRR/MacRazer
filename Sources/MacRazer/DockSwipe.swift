@@ -491,10 +491,13 @@ struct SystemSwipeSlots: Equatable, Sendable {
 /// the remapper feeds it every movement with the time, and posts what it returns.
 ///
 /// Inside `deadZone` nothing happens, so a click's drift is still a click. Past it the
-/// larger axis is locked for the rest of the hold, as on a trackpad, and the direction the
-/// pointer went decides: a system swipe there begins at once and follows every movement
-/// along that axis, backwards too; anything else leaves the hold to the discrete swipe
-/// (`GestureRecognizer`) and this does nothing more.
+/// direction of the larger axis decides: a system swipe there begins at once, locks that axis
+/// for the rest of the hold, as on a trackpad, and follows every movement along it, backwards
+/// too. Towards anything else the hold waits: it becomes the discrete swipe's
+/// (`GestureRecognizer`) as that fires, at `GestureRecognizer.threshold` of the same net
+/// movement, and this does nothing more. Until then it can still turn towards a system swipe,
+/// so the two never disagree on which way a hold went: a hold that starts 13 points towards
+/// Launchpad and then goes up opens Mission Control under the pointer, not with its shortcut.
 ///
 /// The sign follows the slots, not the screen: moving towards the slot that holds Space Left
 /// heads for the Space on the left, whichever slot that is. Moving back past the start goes
@@ -524,9 +527,11 @@ struct DockSwipeTracker: Equatable, Sendable {
     static let minimumBackSpeed: Double = 100
 
     enum State: Equatable, Sendable {
-        /// Still inside the dead zone.
+        /// Still inside the dead zone, or past it towards a slot that isn't a system swipe
+        /// before the discrete swipe fired.
         case undecided
-        /// Past it, the way of a slot that isn't a system swipe: the discrete swipe's hold.
+        /// The discrete swipe fired, the way of a slot that isn't a system swipe: the hold is
+        /// its for good.
         case discrete
         /// A dock swipe has begun and not ended.
         case swiping
@@ -567,12 +572,10 @@ struct DockSwipeTracker: Equatable, Sendable {
     }
 
     var isSwiping: Bool { state == .swiping }
-    /// The hold went past the dead zone.
-    var leftDeadZone: Bool { state != .undecided }
 
     /// Adds a movement (CGEvent deltas: y grows downward) made at `time` (seconds, any
-    /// monotonic clock). Returns the frame to post: `began` as the hold leaves the dead zone
-    /// towards a system swipe, then `changed` as it moves on, at most every
+    /// monotonic clock). Returns the frame to post: `began` as the hold, past the dead zone,
+    /// heads for a system swipe, then `changed` as it moves on, at most every
     /// `minimumFrameInterval`. Nil otherwise.
     mutating func move(dx: Double, dy: Double, at time: TimeInterval) -> DockSwipe.Frame? {
         trackVelocity(dx: dx, dy: dy, at: time)
@@ -597,12 +600,15 @@ struct DockSwipeTracker: Equatable, Sendable {
         let horizontal = abs(dx), vertical = abs(dy)
         guard max(horizontal, vertical) > Self.deadZone else { return nil }
         // An exact diagonal goes to the horizontal axis, as in `GestureRecognizer`.
-        horizontalAxis = horizontal >= vertical
+        let horizontalAxis = horizontal >= vertical
         let direction: GestureDirection = horizontalAxis ? (dx > 0 ? .right : .left) : (dy > 0 ? .down : .up)
         guard let swipe = slots[direction] else {
-            state = .discrete
+            // The remapper feeds `GestureRecognizer` the same movement until a swipe begins,
+            // so this is the very move it fires on, the same way.
+            if max(horizontal, vertical) >= GestureRecognizer.threshold { state = .discrete }
             return nil
         }
+        self.horizontalAxis = horizontalAxis
         // Pointer deltas grow right and down; the gain turns them into progress that heads
         // for this slot's swipe when the pointer goes this slot's way.
         let pointerSign: Double = direction == .right || direction == .down ? 1 : -1

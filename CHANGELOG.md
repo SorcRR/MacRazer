@@ -86,7 +86,8 @@ expect rough edges until 1.0.
   events, so the Spaces transition or Mission Control follows the pointer while the button is
   held, and the Dock finishes it or snaps it back when you let go. With the default slots the
   desktop moves with the hand, as on a trackpad. After a 12 point dead zone the stronger axis
-  is locked. The direction follows your slots: moving towards the slot that holds Space Left
+  is locked. A hold heading for another action can still turn into a swipe until that fires at
+  50 points. The direction follows your slots: moving towards the slot that holds Space Left
   goes to the Space on the left. Moving back past the start goes into the opposite slot's
   swipe only when that is the same swipe the other way, and otherwise stops at the start, so
   a swipe up taken back down never turns into the Launchpad below it. Letting go sends the end

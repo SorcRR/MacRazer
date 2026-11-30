@@ -551,11 +551,15 @@ four system presets does not fire once: it drives a swipe that follows the point
   - **Tracker** (`DockSwipeTracker`, a pure struct fed every pointer move with a time).
    `SystemSwipeSlots` (made once at `beginGesture` by `dockSwipeTracker(for:)`, nil when no slot
    is a system swipe) says which swipe each direction holds. Inside `deadZone` (12 points)
-   nothing happens, so a click's drift is still a click. Past it, the larger axis is locked for
-   the rest of the hold (an exact diagonal goes horizontal), and the direction decides: a system
-   swipe there sends `began` at once, with the dead zone's movement counted; any other action
-   leaves the hold to `GestureRecognizer` (state `discrete`). Once swiping, it follows every
-   movement along the locked axis, backwards too. `changed` frames are at most
+   nothing happens, so a click's drift is still a click. Past it, the direction along the larger
+   axis decides (an exact diagonal goes horizontal): a system swipe there sends `began` at once,
+   with the dead zone's movement counted, and locks that axis for the rest of the hold. Towards
+   any other action the tracker stays `undecided` until the net movement reaches
+   `GestureRecognizer.threshold` (50 points), the very move the recognizer fires on, and only
+   then leaves the hold to it (state `discrete`). Until then the hold can still turn towards a
+   system swipe, so the tracker and the recognizer never disagree: with the default slots, 13
+   points down and then up drives Mission Control rather than typing ⌃↑. Once swiping, it
+   follows every movement along the locked axis, backwards too. `changed` frames are at most
    `minimumFrameInterval` (1/240 s) apart; the end always carries the latest progress.
   - **Sign.** It follows the slots, not the screen: moving towards the slot that holds Space
    Left heads for the Space on the left, whichever slot that is (`progressSign`: Mission
