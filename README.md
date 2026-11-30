@@ -375,7 +375,8 @@ stops acting on the DPI button and reports it as "private keys" in HID input rep
   driver mode lost, a pause, another button). Only this button has Hold: any other button's
   press without a swipe is its Click.
 - **Other actions** on the DPI button (a media key, Double Click, Launchpad, a key the mouse
-  can't type) fire on the short press. A long press does nothing for them.
+  can't type) fire on the short press, and on a long press as soon as the mouse recognises it,
+  about a second in, while you still hold the button: once, and not again when you let go.
 
 How driver mode is handled:
 

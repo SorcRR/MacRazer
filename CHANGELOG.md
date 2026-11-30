@@ -142,7 +142,9 @@ expect rough edges until 1.0.
   runs the gesture's Click, a long press let go without a swipe its Hold, a sixth slot only
   this button has. Both start as None, and DPI Cycle is a choice of its own there, which
   MacRazer carries out by stepping the DPI stage, as the firmware no longer does in driver
-  mode. The entry keeps DPI Cycle, so with MacRazer closed the button cycles DPI as it came.
+  mode. Any other action runs on a short press, and on a long press as soon as the firmware
+  recognises it, about a second in: once, and not again when the button is let go. The entry
+  keeps DPI Cycle, so with MacRazer closed the button cycles DPI as it came.
   The Basilisk V3 X keeps its F20 bridge, unchanged, and driver mode isn't used there.
 - **Driver mode is set up, kept up and given back.** It needs Accessibility and Input
   Monitoring, and without them the button keeps cycling DPI. Accessibility granted while

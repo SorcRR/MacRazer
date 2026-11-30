@@ -522,18 +522,29 @@ final class DpiButtonPrivateKeyTests: XCTestCase {
 
     // MARK: Another action
 
-    /// An action that isn't a gesture fires on the short key, and a long press does nothing.
-    func testAnotherActionFiresOnTheShortKeyAndALongPressDoesNothing() {
+    /// An action that isn't a gesture fires on the short key, and on a long press too: once, as
+    /// the long key comes down (the firmware's long press, about a second in, the first the
+    /// button is heard of), and not again at its release, whatever the pointer does in between.
+    /// A long key whose release comes from a disconnect fires nothing more either.
+    func testAnotherActionFiresOnTheShortKeyAndOnceOnALongPress() {
         let emitted = Emitted()
         let media = RemapAction.mediaKey(code: 7, name: "Mute")
         let r = remapper(emitted, action: media)
         shortPress(r)
         XCTAssertEqual(emitted.actions, [media])
         key(r, keys.long, down: true)
+        XCTAssertEqual(emitted.actions, [media, media], "as the long press is recognised")
         XCTAssertNil(r.gestureHold, "no hold")
         XCTAssertTrue(move(r, dy: -100))
         key(r, keys.long, down: false)
-        XCTAssertEqual(emitted.actions, [media], "nothing for the long press")
+        XCTAssertEqual(emitted.actions, [media, media], "not again at the release")
+
+        var tracker = PrivateKeyTracker()
+        tracker.update([keys.long], from: 7).forEach(r.handlePrivateKey)
+        XCTAssertEqual(tracker.update([keys.long], from: 7), [], "a held key's next frames are no press")
+        XCTAssertEqual(emitted.actions.count, 3)
+        tracker.sourceGone(7).forEach(r.handlePrivateKey)
+        XCTAssertEqual(emitted.actions.count, 3, "nothing for the disconnect's release")
         XCTAssertEqual(emitted.dpiCycles, 0, "the button is remapped: no DPI cycle")
     }
 

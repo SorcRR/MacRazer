@@ -838,7 +838,9 @@ USB and the 2.4 GHz dongle are not supported: the firmware handles the button on
  `MouseController.cycleDpiStage()` through `perform`: it reads the stage table, writes
  `DPIStageTable.nextStage()` (the first after the last) and publishes it, since the firmware no
  longer cycles DPI in driver mode. Anywhere else `.dpiCycle` is inert. Any other action fires on
- the short key, and a long press does nothing for it.
+ the short key, and on the long key's press: once per long press, as the firmware recognises it
+ (the first the button is heard of one), and not at its release, which does nothing for it, a
+ disconnect's (`deviceGone`) included.
 - **Gesture data.** `GestureBindings.hold` is offered only for this button
  (`gestureSlots(of:)`); a missing `hold` key decodes as None, and it is encoded only when it
  isn't None, so gestures and profiles saved before it are written exactly as before. A new DPI

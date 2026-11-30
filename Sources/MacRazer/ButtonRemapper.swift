@@ -1715,9 +1715,12 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// at all (the firmware doesn't cycle DPI in driver mode). A long hold released without a
     /// swipe fires the Hold slot, once, at the release, and only for the long key's own
     /// release: not when its device went away (`PrivateKeyEvent.deviceGone`), nor after any
-    /// reset ended the hold first. Any other action fires on the short key, and a long press
-    /// does nothing. Keys count only while driver mode is engaged and the mouse is connected;
-    /// the short key's release, and any other code, do nothing.
+    /// reset ended the hold first. Any other action fires on the short key, and on a long
+    /// press as the long key comes down: once per press, never again at its release. That is
+    /// the first the button is heard of a long press (nothing comes as it is pressed), so the
+    /// action comes about a second in, while the button is still held, rather than whenever it
+    /// is let go. Keys count only while driver mode is engaged and the mouse is connected; the
+    /// short key's release, and any other code, do nothing.
     func handlePrivateKey(_ event: PrivateKeyEvent) {
         guard let keys = dpiPrivateKeys, privateKeysActive, !remappingPaused,
               let action = dpiCycleSoftwareAction else {
@@ -1728,9 +1731,15 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         switch (event.code, event.isDown) {
         case (keys.long, true):
             lastDetectedButton = Self.dpiButton
-            guard case .gesture(let bindings) = action else { return }
+            // Not a gesture: a long press is a press too, and the action fires as it is.
+            guard case .gesture(let bindings) = action else {
+                GestureDebugLog.log("long press: \(action.label)")
+                return apply(action)
+            }
             beginGesture(bindings, trigger: Self.dpiButton, releaseSlot: .hold)
         case (keys.long, false):
+            // Another action fired as the long key came down: nothing for its release.
+            guard action.isGesture else { return }
             // Nothing when the hold was already ended (paused, a mouse button pressed, …).
             endGesture(trigger: Self.dpiButton, released: !event.deviceGone)
         case (keys.short, true):
