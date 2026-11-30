@@ -213,8 +213,8 @@ enum PrivateKeyInterface {
     }
 
     /// Whether a HID device a match handed over is one `matching(productID: wanted)` asks for,
-    /// checked again before it is opened, so a match that IOKit widened still opens nothing
-    /// else: a mouse the registry lists with private keys (no keyboard ever is), the product id
+    /// checked again before its reports are listened to, so a match that IOKit widened is
+    /// still never read: a mouse the registry lists with private keys (no keyboard ever is), the product id
     /// itself, and the vendor and collection of its link.
     static func accepts(vendorID: Int, productID: Int, usagePairs: [[String: Int]], watching wanted: Int) -> Bool {
         guard productID == wanted, RazerDevices.dpiButtonPrivateKeys(pid: wanted) != nil,

@@ -708,8 +708,8 @@ HyperSpeed `0x00BA` and the Cobra HyperSpeed `0x00DC`) the DPI button's assignme
 (`DpiCycleBindingSection`, the shared `RemapActionMenu` with the mouse's own functions added).
 The Cobra HyperSpeed on its USB cable (`0x00DA`) has the section too, but only driver mode
 reaches its button there and no entry is written (*The Cobra on its cable*, below). The 2.4 GHz
-dongle and the Basilisk's cable are not supported: the firmware handles the button onboard
-there, and nothing has been tried on the Cobra's dongle (`0x00DB`).
+dongle is not supported: the firmware handles the Basilisk's button onboard there, and nothing
+has been tried on the Cobra's dongle (`0x00DB`).
 
 - **Choosing** (`ButtonRemapper.dpiButtonAssignment(for:privateKeys:onboardEntry:)`, pure):
  None and `.dpiCycle` are the firmware's DPI Cycle (`dpiCycleBlock`); a keystroke whose key
@@ -873,7 +873,7 @@ there, and nothing has been tried on the Cobra's dongle (`0x00DB`).
    as 15-byte arrays in Generic Desktop collections of usage 0.
    `PrivateKeyInterface.matching(productID:)` asks IOKit for Razer's USB vendor, the exact
    product id and that collection, and `accepts` checks each device again before
-   `DpiPrivateKeyWatcher` opens it. The product id has to be one the registry lists with
+   `DpiPrivateKeyWatcher` listens to its reports. The product id has to be one the registry lists with
    private keys, as a Huntsman V2 Tenkeyless keyboard (`0x026B`) declares the same collection.
    The pointer interface is never opened, and the interface's other reports (its keyboard
    keys) are neither copied nor looked at.

@@ -944,16 +944,17 @@ final class DpiButtonPrivateKeyTests: XCTestCase {
         XCTAssertEqual(assignment(.mouseButton(button: 3, name: "Back Button")).0, .back)
     }
 
-    /// The menu names the action MacRazer carries out over the DPI Cycle the entry holds, and
-    /// DPI Cycle itself without one.
+    /// The menu names the action MacRazer carries out, whatever the entry holds under it (in
+    /// driver mode the entry isn't run), and the entry's own function without one.
     func testTheMenuNamesTheActionOverDpiCycle() {
         let emitted = Emitted()
         let r = remapper(emitted)
         XCTAssertEqual(r.dpiCycleLabel(for: .dpiCycle), "Gesture (MacRazer)")
         XCTAssertEqual(r.dpiCycleLabel(for: .softwareBridge), "Gesture (MacRazer)")
-        XCTAssertEqual(r.dpiCycleLabel(for: .back), "Back")
+        XCTAssertEqual(r.dpiCycleLabel(for: .back), "Gesture (MacRazer)")
         r.saveDpiSoftwareAction(nil)
         XCTAssertEqual(r.dpiCycleLabel(for: .dpiCycle), "DPI Cycle (default)")
+        XCTAssertEqual(r.dpiCycleLabel(for: .back), "Back")
     }
 
     /// The gesture editor's menus start with None and, for the DPI button on this mouse, DPI

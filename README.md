@@ -436,7 +436,7 @@ Both mice:
   you to switch to it otherwise. The device mode is the only other thing written, and only to
   the Cobra.
 - **Not supported:** the 2.4 GHz dongle, where nothing has been tried on the Cobra, and the
-  Basilisk V3 X on its cable or dongle. There the firmware handles the DPI button onboard.
+  Basilisk V3 X on its dongle, where the firmware handles the DPI button onboard.
 - **What has been tried on a real Cobra:** the entry write, with the read before and the read
   back. A trace on a Cobra over Bluetooth captured the device mode write accepted and read back,
   the link staying stable, the two keys behaving as described and normal mode restored on quit.
