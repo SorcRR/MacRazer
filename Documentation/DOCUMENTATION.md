@@ -640,7 +640,9 @@ four system presets does not fire once: it drives a swipe that follows the point
    send theirs first. Quitting is one of those resets: `applicationWillTerminate` calls
    `cancelGesture()`, so a quit or an update's relaunch mid-swipe snaps it back (a crash or a
    force quit still can't). A remapper made for tests (`actionEmitter` set) never posts to the
-   session: it takes a recording `DockSwipeOutput`, or has none.
+   session: it takes a recording `DockSwipeOutput`, or has none. Nor does any other under
+   XCTest: `DockSwipeOutput.system` is nil there (`underXCTest`), so a test that makes a
+   remapper without an `actionEmitter` can't switch Spaces on the Mac running it.
   - **macOS 27 without the calls.** When one of the private calls is missing,
    `DockSwipe.method` is nil, `DockSwipe.isSupported` is false, `DockSwipeOutput.system` returns
    nil, no tracker is made, and the four presets are the keyboard shortcuts above, firing once

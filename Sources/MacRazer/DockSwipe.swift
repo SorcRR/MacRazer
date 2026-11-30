@@ -701,13 +701,20 @@ struct DockSwipeOutput {
     }
 
     /// Posts to the session by this Mac's method (`DockSwipe.method`), or nil where it has
-    /// none (`DockSwipe.isSupported`), whose system swipes stay keyboard shortcuts.
+    /// none (`DockSwipe.isSupported`), whose system swipes stay keyboard shortcuts. Nil under
+    /// XCTest too (`underXCTest`): a test that makes a remapper without an `actionEmitter` and
+    /// drives a hold would otherwise open Mission Control or switch Spaces on the Mac running
+    /// it. Tests that want the swipes pass their own recorder.
     static func system(userData: Int64) -> DockSwipeOutput? {
-        guard let method = DockSwipe.method else { return nil }
+        guard !underXCTest, let method = DockSwipe.method else { return nil }
         let poster = DockSwipePoster(userData: userData, method: method)
         return DockSwipeOutput(send: poster.post, scale: DockSwipe.Scale.current,
                                appExposeEnabled: DockGestures.appExposeEnabled)
     }
+
+    /// Whether this process runs tests: XCTest is loaded in it. Never in the app, which
+    /// doesn't link it.
+    static let underXCTest = NSClassFromString("XCTestCase") != nil
 }
 
 /// The Dock's own trackpad gesture settings, as far as the dock swipes need them. App
