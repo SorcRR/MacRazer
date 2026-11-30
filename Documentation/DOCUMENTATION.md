@@ -870,7 +870,8 @@ USB and the 2.4 GHz dongle are not supported: the firmware handles the button on
  no factory block) the entry id in the reply is the only check, as for every other write
  there; not tried on that mouse. The write is sent once (`DPIButtonWriteError.notTaken`) and
  read back (`.notReadBack`), with no second write. `MouseController.dpiButtonErrorText` turns
- each into a plain sentence. Entry `0x60` and `SideButtonReset`'s entries `0x04` and `0x05` never overlap.
+ each into a plain sentence. Entry `0x60` and `SideButtonReset`'s entries `0x04` and `0x05`
+ never overlap.
 - **Hardware.** On a Cobra over Bluetooth: the entry write with its read before and after; and,
  through the trace, the device-mode write accepted and read back, the link staying up, the two
  keys as described and normal mode restored on quit. The product code path was then used on
