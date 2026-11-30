@@ -564,11 +564,15 @@ four system presets does not fire once: it drives a swipe that follows the point
   - **Tracker** (`DockSwipeTracker`, a pure struct fed every pointer move with a time).
    `SystemSwipeSlots` (made once at `beginGesture` by `dockSwipeTracker(for:)`, nil when no slot
    is a system swipe) says which swipe each direction holds. Inside `deadZone` (12 points)
-   nothing happens, so a click's drift is still a click. Past it, the larger axis is locked for
-   the rest of the hold (an exact diagonal goes horizontal), and the direction decides: a system
-   swipe there sends `began` at once, with the dead zone's movement counted; any other action
-   leaves the hold to `GestureRecognizer` (state `discrete`). Once swiping, it follows every
-   movement along the locked axis, backwards too. `changed` frames are at most
+   nothing happens, so a click's drift is still a click. Past it, the direction along the larger
+   axis decides (an exact diagonal goes horizontal): a system swipe there sends `began` at once,
+   with the dead zone's movement counted, and locks that axis for the rest of the hold. Towards
+   any other action the tracker stays `undecided` until the net movement reaches
+   `GestureRecognizer.threshold` (50 points), the very move the recognizer fires on, and only
+   then leaves the hold to it (state `discrete`). Until then the hold can still turn towards a
+   system swipe, so the tracker and the recognizer never disagree: with the default slots, 13
+   points down and then up drives Mission Control rather than typing ⌃↑. Once swiping, it
+   follows every movement along the locked axis, backwards too. `changed` frames are at most
    `minimumFrameInterval` (1/240 s) apart; the end always carries the latest progress.
   - **Sign.** It follows the slots, not the screen: moving towards the slot that holds Space
    Left heads for the Space on the left, whichever slot that is (`progressSign`: Mission
@@ -584,9 +588,13 @@ four system presets does not fire once: it drives a swipe that follows the point
   - **End or cancel, velocity.** `end(at:)` sends `ended` with an exit velocity: a time-weighted
    average of the pointer's speed (`velocitySmoothing`, 0.05 s) times the gain, faded by how
    long the pointer has been still, so a flick finishes a short swipe and a stop leaves it to
-   the progress. It sends `cancelled` instead when the progress is zero or the velocity opposes
-   it, which is the pointer coming back towards the start, so the swipe snaps back. `cancel()`
-   cancels with no velocity.
+   the progress. It sends `cancelled` instead when the progress is zero or the pointer is
+   coming back towards the start at `minimumBackSpeed` (100 points per second) or faster, so
+   the swipe snaps back. Slower than that is a drift, as when a hand settles and nudges back a
+   point before letting go: the swipe ends with velocity 0 and the Dock goes by the progress,
+   since a velocity against the progress would make it rebound. The tracker has no cancel of
+   its own: a hold that stops early is cancelled by the remapper (Posting, below), the one
+   place that does it.
   - **Progress and scale** (`DockSwipe.Frame.progress`, `DockSwipe.Scale`). Every event carries
    the total so far, not a step. Horizontally one Space is `perSpace(spaces)`: 2 for one or two
    Spaces, else 1 + 1/(n - 1); 3 is assumed (`assumedSpaces`) when the count is unknown. The
@@ -643,8 +651,12 @@ four system presets does not fire once: it drives a swipe that follows the point
    swipe's `began`, or another end, stops the repeats still waiting. `ButtonRemapper` keeps the
    last frame of an open swipe (`openDockSwipe`) and `gestureHold`'s `didSet` cancels it on
    every reset that ends a hold, so the Dock is never left halfway; the ends that finish a swipe
-   send theirs first. A remapper made for tests (`actionEmitter` set) never posts to the
-   session: it takes a recording `DockSwipeOutput`, or has none.
+   send theirs first. Quitting is one of those resets: `applicationWillTerminate` calls
+   `cancelGesture()`, so a quit or an update's relaunch mid-swipe snaps it back (a crash or a
+   force quit still can't). A remapper made for tests (`actionEmitter` set) never posts to the
+   session: it takes a recording `DockSwipeOutput`, or has none. Nor does any other under
+   XCTest: `DockSwipeOutput.system` is nil there (`underXCTest`), so a test that makes a
+   remapper without an `actionEmitter` can't switch Spaces on the Mac running it.
   - **macOS 27 without the calls.** When one of the private calls is missing,
    `DockSwipe.method` is nil, `DockSwipe.isSupported` is false, `DockSwipeOutput.system` returns
    nil, no tracker is made, and the four presets are the keyboard shortcuts above, firing once

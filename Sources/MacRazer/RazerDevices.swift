@@ -623,7 +623,9 @@ enum RazerDevices {
         // read answers 0x05. Only LOGO answers brightness, and it dimmed both times, but the red
         // showed on v1.2 only. One each way, so lighting stays hidden until a third report
         // settles it. 8500 is the vendor spec.
-        .init(pid: 0x008C, name: "Razer DeathAdder V2 Mini", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 8500, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Third report (0.11.0, firmware v1.2, 2026-11-29, no credit given): with per-zone
+        // effects the logo dimmed and turned red. Two passes to one, so lighting is on.
+        .init(pid: 0x008C, name: "Razer DeathAdder V2 Mini", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 8500, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // DeathAdder V3 Pro over its first dongle (in-app report on firmware v2.1, no credit
         // given): battery, DPI and stages, and polling passed with 0x1f. 0xFF and 0x80 time
         // out. No lighting: every group returns 0x03. It also answers the polling_rate2 read,
@@ -793,6 +795,19 @@ enum RazerDevices {
         // dimming and turning red. Three dim misses to one pass, all on 0.10.0, which dims
         // neither side strip: lighting stays hidden until a report from the release that does.
         .init(pid: 0x006C, name: "Razer Mamba Elite", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Mamba Wireless on its cable (one 0.11.0 report on firmware v1.12, 2026-11-28, no
+        // credit given): battery, DPI and stages, and polling passed with 0x1f. LOGO and SCROLL
+        // answer brightness and every write was acked, but neither the dim nor the red showed.
+        // Its onboard slot 2 was active, as on the Naga Trinity whose writes all went to
+        // slot 1, so its device test now uses the active slot too. Lighting waits on that.
+        // Not proven, though: its DPI read naming slot 1 returned 3000, the DPI the button
+        // step saw live on slot 2, so for DPI that byte reached the profile in use. If the
+        // lighting misses again on slot 2, the slot isn't the cause. 16000 is the vendor spec.
+        .init(pid: 0x0073, name: "Razer Mamba Wireless (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Its receiver, from OpenRazer's ids alone (0x0072): nothing tried on it yet, so the
+        // device test asks for every step. 0x3f is OpenRazer's id for both its links; the
+        // test tries the others too. Lighting hidden, as on its cable.
+        .init(pid: 0x0072, name: "Razer Mamba Wireless (Wireless)", unverified: [.battery, .dpi, .polling, .lighting], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x3f, matrixTransactionId: 0x3f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Mamba HyperFlux (one 0.10.0 report on firmware v1.0, 2026-11-28, no credit given):
         // the mouse has no battery, it runs on power from its Firefly HyperFlux mat, and the
         // mat is the USB device, so it shows up like a wired mouse. Battery reads answer 0%
@@ -1267,13 +1282,19 @@ enum RazerDevices {
         // Pro Click V2: its zone read on 0x00 answers as 0x0A, so the effects go there too.
         0x00D0: [Razer.zeroLed, Razer.underglowLed],
         0x00D1: [Razer.zeroLed, Razer.underglowLed],
+        // Mamba Wireless: logo and scroll wheel, as OpenRazer has it. Its cable's zone read
+        // also answered on 0x0A, but in a different shape ([1, 10] against [0, 1] and
+        // [0, 4]), so that isn't taken as a light.
+        0x0072: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed],
+        0x0073: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed],
     ]
 
     /// Models whose device test sends lighting and DPI to the active onboard slot
     /// (`ActiveSlotChannel`), not slot 1. Naga Trinity: its third report had slot 2 of 3
     /// active and saw neither the dim nor the red, though every write was acked and read back.
-    /// The app's own traffic still uses slot 1 until a report shows this is the cause.
-    static let testsInActiveSlot: Set<Int> = [0x0067]
+    /// Mamba Wireless (cable): the same miss, on slot 2. The app's own traffic still uses
+    /// slot 1 until a report shows this is the cause.
+    static let testsInActiveSlot: Set<Int> = [0x0067, 0x0073]
 
     /// Every LED group an effect write goes to. ZERO_LED alone unless `effectZones` lists
     /// the model, which is how every mouse here was driven before.

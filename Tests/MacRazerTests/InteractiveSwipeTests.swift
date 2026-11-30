@@ -255,7 +255,7 @@ final class InteractiveSwipeTests: XCTestCase {
                                     mouseButton: .center)!
                 _ = r.handle(type: .otherMouseDown, event: event)
             }),
-            ("wake", { $0.cancelGesture() }),
+            ("wake or quit", { $0.cancelGesture() }),
         ]
     }
 
@@ -290,6 +290,28 @@ final class InteractiveSwipeTests: XCTestCase {
         drag(r, clock, dx: 5)
         r.cancelGesture()
         XCTAssertEqual(recorded.frames, [])
+    }
+
+    /// The cancel a reset sends is the open swipe's own: its kind, and the progress of the last
+    /// frame the Dock was sent, even when the pointer moved on since, too soon for a frame.
+    /// The remapper is the only one that cancels (`openDockSwipe`); the tracker has no cancel
+    /// of its own to drift apart from it.
+    func testAResetCancelsWithTheLastFrameSent() {
+        let recorded = Recorded()
+        let clock = Clock()
+        let r = remapper(recorded, clock: clock)
+        send(r, .otherMouseDown)
+        drag(r, clock, dy: 30)
+        clock.now += 0.001
+        send(r, .otherMouseDragged, dy: 10)
+        XCTAssertEqual(recorded.phases, [.began], "too soon for a changed frame")
+        r.cancelGesture()
+        XCTAssertEqual(recorded.phases, [.began, .cancelled])
+        XCTAssertEqual(recorded.frames.last?.kind, .vertical)
+        XCTAssertEqual(recorded.frames.last?.progress ?? 0, 0.06, accuracy: 1e-9, "what the Dock last saw")
+        XCTAssertEqual(recorded.frames.last?.velocity, 0)
+        r.cancelGesture()
+        XCTAssertEqual(recorded.frames.count, 2, "once")
     }
 
     // MARK: App Exposé, and the default gesture
@@ -379,6 +401,26 @@ final class InteractiveSwipeTests: XCTestCase {
         send(r, .otherMouseUp)
         XCTAssertEqual(recorded.phases.last, .cancelled)
         XCTAssertEqual(recorded.actions, [.launchpad], "no Launchpad from a swipe taken back")
+    }
+
+    /// A hold that starts towards Launchpad and turns up before Launchpad fires is Mission
+    /// Control following the pointer, as a hold that went up from the start is: the 12 point
+    /// dead zone and the 50 points the other actions fire at never disagree on which way it
+    /// went. It used to type ⌃↑ at 50 points net up, so Mission Control jumped open.
+    func testTurningUpBeforeLaunchpadFiresFollowsThePointer() {
+        let recorded = Recorded()
+        let clock = Clock()
+        let r = remapper(recorded, bindings: .defaults(click: playPause), clock: clock)
+        send(r, .otherMouseDown)
+        drag(r, clock, dy: 13)
+        XCTAssertEqual(recorded.frames, [])
+        drag(r, clock, dy: -100)
+        XCTAssertEqual(recorded.phases, [.began])
+        XCTAssertEqual(recorded.frames.first?.progress ?? 0, -0.174, accuracy: 1e-9, "87 up")
+        drag(r, clock, dy: -20)
+        send(r, .otherMouseUp)
+        XCTAssertEqual(recorded.phases, [.began, .changed, .ended])
+        XCTAssertEqual(recorded.actions, [], "no ⌃↑, no Launchpad and no click")
     }
 
     /// The default Spaces move the way a trackpad drags the desktop: the pointer moving right

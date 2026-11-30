@@ -273,7 +273,8 @@ moving and the **Click** action runs.
   moves with your hand, as on a trackpad. A flick finishes it even if it hasn't gone far;
   moving back to where you started cancels it.
   - Nothing happens until the pointer has moved 12 points. Then the stronger axis is locked for
-    the rest of the hold, as on a trackpad.
+    the rest of the hold, as on a trackpad. A hold that starts towards another action can still
+    turn into a swipe until that action fires at 50 points.
   - Which way is forward follows your slots: moving towards the slot that holds Space Left goes
     to the Space on the left, whichever slot that is. You can move back past the start into the
     opposite slot's swipe only when that slot holds the same swipe the other way (Space Right

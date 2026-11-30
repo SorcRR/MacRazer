@@ -6,7 +6,15 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Added
+- **Mamba Wireless on its cable.** Battery, DPI and polling rate work. Lighting stays hidden
+  for now: the test saw no change, and the mouse was on its second onboard profile, like the
+  Naga Trinity. Its next test uses the profile in use. Its receiver is listed too, untested,
+  so the test asks about it.
+
 ### Changed
+- **DeathAdder V2 Mini lighting.** Its third test report saw the light dim and turn red, so
+  the popover now shows its lighting controls.
 - **Test your mouse again after each update.** If your mouse still isn't fully supported,
   each new release asks you once to test it, since it may work better now. If you already
   sent a report, the ask says "test your mouse again". This starts after the first ask and
@@ -78,13 +86,17 @@ expect rough edges until 1.0.
   events, so the Spaces transition or Mission Control follows the pointer while the button is
   held, and the Dock finishes it or snaps it back when you let go. With the default slots the
   desktop moves with the hand, as on a trackpad. After a 12 point dead zone the stronger axis
-  is locked. The direction follows your slots: moving towards the slot that holds Space Left
+  is locked. A hold heading for another action can still turn into a swipe until that fires at
+  50 points. The direction follows your slots: moving towards the slot that holds Space Left
   goes to the Space on the left. Moving back past the start goes into the opposite slot's
   swipe only when that is the same swipe the other way, and otherwise stops at the start, so
   a swipe up taken back down never turns into the Launchpad below it. Letting go sends the end
   with the hand's velocity, so a flick finishes a short swipe, and cancels when the pointer
-  was coming back. The end is sent again after 0.2 s and 0.5 s in case the Dock misses it,
-  and a hold that ends early cancels an open swipe. App Exposé follows the pointer only while
+  was coming back at 100 points per second or more. Slower counts as a stop, so settling and
+  then nudging back a point or two before letting go still finishes a swipe that is nearly
+  done. The end is sent again after 0.2 s and 0.5 s in case the Dock misses it, and a hold that
+  ends early, or quitting MacRazer during one, cancels an open swipe. App Exposé follows the
+  pointer only while
   its trackpad gesture is on (System Settings › Trackpad › More Gestures, off out of the box),
   as the Dock ignores the swipe otherwise; then it is the ⌃↓ shortcut, fired once at 50
   points. Launchpad, a custom shortcut, a media key or a mouse click in a slot fire once at

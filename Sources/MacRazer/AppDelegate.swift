@@ -1078,6 +1078,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // A quit or an update's relaunch during a gesture hold: cancel its open swipe, or the
+        // Dock stays halfway between two Spaces until the next swipe. Posted at once; the
+        // repeats of an end (`DockSwipePoster.endRepeats`) won't come after the app is gone.
+        remapper.cancelGesture()
         scrolling.stop()
         monitor?.invalidate()
         updateTimer?.invalidate()
