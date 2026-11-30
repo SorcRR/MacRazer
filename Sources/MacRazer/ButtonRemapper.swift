@@ -1077,7 +1077,9 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// (the click, or Hold for the long private key). Only the button's own release comes
     /// here: every reset of a hold sets `gestureHold` to nil instead, and fires nothing.
     /// `released` false: the end came from the hold's device going away, not from the button
-    /// (`PrivateKeyEvent.deviceGone`), so a swipe ends as it would, but nothing fires.
+    /// (`PrivateKeyEvent.deviceGone`). That is a reset too: the button may still be down and
+    /// the hand's last speed says nothing about how it meant to end, so an open swipe is
+    /// cancelled, as on any hold that ends early, and nothing fires.
     /// Returns whether a hold of `trigger` was in progress.
     @discardableResult
     func endGesture(trigger: Int, released: Bool = true) -> Bool {
@@ -1085,7 +1087,12 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
             GestureDebugLog.log("end trigger=\(trigger) but no such hold (held=\(gestureHold.map { String($0.trigger) } ?? "none"))")
             return false
         }
-        GestureDebugLog.log("end trigger=\(trigger) moves=\(debugMoveCount) net=(\(hold.recognizer.dx), \(hold.recognizer.dy)) fired=\(hold.recognizer.fired.map { "\($0)" } ?? "none")")
+        GestureDebugLog.log("end trigger=\(trigger) moves=\(debugMoveCount) net=(\(hold.recognizer.dx), \(hold.recognizer.dy)) fired=\(hold.recognizer.fired.map { "\($0)" } ?? "none")"
+            + (released ? "" : ", device gone"))
+        guard released else {
+            gestureHold = nil
+            return true
+        }
         // Sent before the hold goes, which would otherwise cancel it.
         if let end = hold.swipe?.end(at: clock()) {
             sendDockSwipe(end)
@@ -1093,7 +1100,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
             return true
         }
         gestureHold = nil
-        guard hold.recognizer.end(), released else { return true }
+        guard hold.recognizer.end() else { return true }
         if hold.releaseSlot == .hold { GestureDebugLog.log("long press released in place: Hold is \(hold.bindings.hold.label)") }
         perform(hold.bindings[hold.releaseSlot], trigger: trigger)
         return true

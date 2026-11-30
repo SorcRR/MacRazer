@@ -138,15 +138,16 @@ expect rough edges until 1.0.
   MacRazer switches the mouse to it, and the firmware stops acting on the button and reports
   it as two private keys, one when a short press is let go and one held from about a second
   into a long press until the release. A gesture is hold and swipe: hold the button until it
-  starts, then swipe, and Mission Control and the Spaces follow the pointer. A short press
-  runs the gesture's Click, a long press let go without a swipe its Hold, a sixth slot only
-  this button has. Click starts as DPI Cycle, which MacRazer carries out by stepping the DPI
-  stage, as the firmware no longer does in driver mode, so a short press still cycles DPI. Hold
-  starts as None, and None and DPI Cycle are choices of their own in every slot. Any other
-  action runs on a short press, and on a long press as soon as the firmware recognises it,
-  about a second in: once, and not again when the button is let go. The entry keeps DPI Cycle,
-  so with MacRazer closed the button cycles DPI as it came.
-  The Basilisk V3 X keeps its F20 bridge, unchanged, and driver mode isn't used there.
+  starts, then swipe, and Mission Control and the Spaces follow the pointer; if the mouse
+  disconnects during a swipe, the swipe snaps back. A short press runs the gesture's Click, a
+  long press let go without a swipe its Hold, a sixth slot only this button has. Click starts
+  as DPI Cycle, which MacRazer carries out by stepping the DPI stage, as the firmware no longer
+  does in driver mode, so a short press still cycles DPI. Hold starts as None, and None and DPI
+  Cycle are choices of their own in every slot. Any other action runs on a short press, and on
+  a long press as soon as the firmware recognises it, about a second in: once, and not again
+  when the button is let go. The entry keeps DPI Cycle, so with MacRazer closed the button
+  cycles DPI as it came. The Basilisk V3 X keeps its F20 bridge, unchanged, and driver mode
+  isn't used there.
 - **Driver mode is set up, kept up and given back.** It needs Accessibility and Input
   Monitoring, and without them the button keeps cycling DPI. Accessibility granted while
   MacRazer runs is picked up without a relaunch; Input Monitoring took effect only after a

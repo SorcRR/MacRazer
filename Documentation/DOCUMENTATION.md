@@ -833,7 +833,10 @@ USB and the 2.4 GHz dongle are not supported: the firmware handles the button on
  `ButtonRemapper.dpiButton`, -1, and `releaseSlot` `.hold`), the pointer's `.mouseMoved` events
  are the swipe (`handleDpiGestureMove`, never swallowed; the tap asks for them only while this
  button is a gesture, `eventMask(...privateKeyGesture:)`), and the long key's release ends it:
- a dock swipe ends, or, if no swipe happened, the **Hold** slot fires once. The short key fires
+ a dock swipe ends, or, if no swipe happened, the **Hold** slot fires once. A release that
+ comes from the mouse going away (`deviceGone`) is a reset instead (`endGesture(released:
+ false)`): an open swipe is cancelled, as on any hold that ends early, and nothing fires, since
+ the button may still be down and the hand's last speed says nothing. The short key fires
  the **Click** slot. `.dpiCycle` there (or in Hold, or in a direction) calls
  `MouseController.cycleDpiStage()` through `perform`: it reads the stage table, writes
  `DPIStageTable.nextStage()` (the first after the last) and publishes it, since the firmware no

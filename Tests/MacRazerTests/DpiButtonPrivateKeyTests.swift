@@ -227,9 +227,9 @@ final class DpiButtonPrivateKeyTests: XCTestCase {
         XCTAssertEqual(tracker.update([], from: 1), [], "a device that went away and came back doesn't")
     }
 
-    /// The release that comes with a disconnect ends the hold through the remapper as the long
-    /// key's own release would: an open dock swipe ends, and no click fires. Nor does Hold,
-    /// though the hold never moved: the button wasn't let go, the mouse went away.
+    /// The release that comes with a disconnect ends the hold through the remapper, as a reset
+    /// does: an open dock swipe is cancelled (`InteractiveSwipeTests`), and no click fires. Nor
+    /// does Hold, though the hold never moved: the button wasn't let go, the mouse went away.
     func testAReleaseFromADisconnectEndsTheHoldWithoutFiringHold() {
         let emitted = Emitted()
         let r = remapper(emitted, action: .gesture(withHold))

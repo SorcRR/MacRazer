@@ -569,9 +569,15 @@ final class InteractiveSwipeTests: XCTestCase {
     }
 
     /// Whatever ends a hold early cancels its swipe, the driver mode going away among them,
-    /// and the long key's release after it sends nothing more and fires nothing.
+    /// and the long key's release after it sends nothing more and fires nothing. A disconnect
+    /// too: its release of the long key (`deviceGone`) is no release of the button, so the
+    /// swipe snaps back rather than ending by the hand's last speed.
     func testOnTheCobraEarlyEndingsCancelTheSwipe() {
         let endings: [(String, (ButtonRemapper) -> Void)] = [
+            ("disconnect", {
+                $0.handlePrivateKey(PrivateKeyEvent(code: DpiButtonPrivateKeys.cobraHyperSpeed.long, isDown: false,
+                                                    deviceGone: true))
+            }),
             ("paused", { $0.remappingPaused = true }),
             ("driver mode lost", { $0.dpiDriverModeChanged(.off) }),
             ("driver mode failed", { $0.dpiDriverModeChanged(.unavailable("The mouse didn't confirm.")) }),
