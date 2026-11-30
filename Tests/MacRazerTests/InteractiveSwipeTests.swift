@@ -228,7 +228,7 @@ final class InteractiveSwipeTests: XCTestCase {
                                     mouseButton: .center)!
                 _ = r.handle(type: .otherMouseDown, event: event)
             }),
-            ("wake", { $0.cancelGesture() }),
+            ("wake or quit", { $0.cancelGesture() }),
         ]
     }
 

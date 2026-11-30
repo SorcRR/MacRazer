@@ -95,7 +95,8 @@ expect rough edges until 1.0.
   was coming back at 100 points per second or more. Slower counts as a stop, so settling and
   then nudging back a point or two before letting go still finishes a swipe that is nearly
   done. The end is sent again after 0.2 s and 0.5 s in case the Dock misses it, and a hold that
-  ends early cancels an open swipe. App Exposé follows the pointer only while
+  ends early, or quitting MacRazer during one, cancels an open swipe. App Exposé follows the
+  pointer only while
   its trackpad gesture is on (System Settings › Trackpad › More Gestures, off out of the box),
   as the Dock ignores the swipe otherwise; then it is the ⌃↓ shortcut, fired once at 50
   points. Launchpad, a custom shortcut, a media key or a mouse click in a slot fire once at

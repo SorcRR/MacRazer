@@ -892,7 +892,8 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         return true
     }
 
-    /// Ends any hold without firing anything.
+    /// Ends any hold without firing anything, cancelling its open swipe (`gestureHold`). For
+    /// waking and for quitting (`AppDelegate.applicationWillTerminate`).
     func cancelGesture() {
         gestureHold = nil
     }
