@@ -856,10 +856,18 @@ USB and the 2.4 GHz dongle are not supported: the firmware handles the button on
  written while the mouse says it's on an onboard profile other than 1
  (`DPIButtonEntryError.otherProfileInUse`), since the write goes to profile 1 and the reads see
  the profile in use. The entry is read first, and nothing is written unless it parses
- (`parseDpiButtonBinding`, which also refuses a factory block other than DPI Cycle,
- `.notTheDpiButton`); the write is sent once (`DPIButtonWriteError.notTaken`) and read back
- (`.notReadBack`), with no second write. `MouseController.dpiButtonErrorText` turns each into a
- plain sentence. Entry `0x60` and `SideButtonReset`'s entries `0x04` and `0x05` never overlap.
+ (`parseDpiButtonBinding`: `.unrecognized` for a reply not laid out as entry 0x60,
+ `.notTheDpiButton` for a factory block other than DPI Cycle), with one exception: DPI Cycle
+ is written over `.unknownFunction`, an entry that is the DPI button's by everything the read
+ can tell but holds a function MacRazer can't name (a macro another app saved, say), so the
+ button is never stuck with something MacRazer can't undo. Any other binding over it is
+ refused. The page offers that write as **Restore DPI Cycle** beside the error
+ (`MouseController.offersDpiCycleRestore`, `dpiCycleButtonRestorable`), since the menu needs a
+ read it understands. On the Basilisk V3 X's short layout (`01 60 00` and the current block,
+ no factory block) the entry id in the reply is the only check, as for every other write
+ there; not tried on that mouse. The write is sent once (`DPIButtonWriteError.notTaken`) and
+ read back (`.notReadBack`), with no second write. `MouseController.dpiButtonErrorText` turns
+ each into a plain sentence. Entry `0x60` and `SideButtonReset`'s entries `0x04` and `0x05` never overlap.
 - **Hardware.** On a Cobra over Bluetooth: the entry write with its read before and after; and,
  through the trace, the device-mode write accepted and read back, the link staying up, the two
  keys as described and normal mode restored on quit. The product code path was then used on

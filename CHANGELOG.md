@@ -223,11 +223,13 @@ expect rough edges until 1.0.
   popover now starts in two columns, so it stays on the screen with a few sections open. Your
   own pick in Settings › Appearance still wins.
 - **The DPI button's write checks first.** On both mice, MacRazer reads the DPI button's entry
-  before every write and writes nothing if it can't confirm the entry is the DPI button or
-  doesn't recognise what is saved there, or while the mouse is on an onboard profile other
-  than 1, which the write doesn't reach. It reads the entry back after, and says plainly if
-  the mouse didn't take the change. The section is called DPI Button now, since DPI Cycle is
-  also a choice in it.
+  before every write and writes nothing if it can't confirm the entry is the DPI button, or
+  while the mouse is on an onboard profile other than 1, which the write doesn't reach. Over
+  something saved there that it doesn't recognise, such as a macro from another app, it writes
+  only DPI Cycle, the button's own function: the section offers that as Restore DPI Cycle, so
+  the button is never stuck with it. It reads the entry back after, and says plainly if the
+  mouse didn't take the change. The section is called DPI Button now, since DPI Cycle is also a
+  choice in it.
 
 ### Fixed
 - **The device test no longer asks which mouse is on the dock for a Mamba.** The Mamba

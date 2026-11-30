@@ -318,11 +318,17 @@ enum BLEProtocol {
     static let dpiCycleBlock: [UInt8] = [0x06, 0x01, 0x06, 0, 0, 0, 0]
 
     /// Why a read of the DPI button's entry, or of the profile in use, can't be used. The write
-    /// path reads both first and stops on these, so they always mean nothing was written.
+    /// path reads both first and stops on these, so they always mean nothing was written, with
+    /// one exception: DPI Cycle, the factory function, is written over `unknownFunction`.
     enum DPIButtonEntryError: Error, Equatable {
-        /// The reply isn't laid out as a read of entry 0x60, or what the button does now isn't
-        /// a `DPIButtonBinding` (a macro, a profile switch, nothing at all).
+        /// The reply isn't laid out as a read of entry 0x60.
         case unrecognized
+        /// The reply is a read of entry 0x60, and of the DPI button's as far as it can tell (a
+        /// factory block, where there is one, is DPI Cycle), but what the button does now isn't
+        /// a `DPIButtonBinding`: a macro, a profile switch, nothing at all, something saved by
+        /// another app. MacRazer can't put that back once it is overwritten, so only "DPI Cycle
+        /// (default)" is written over it (`BluetoothDevice.writeDpiCycleBinding`).
+        case unknownFunction
         /// The mouse names a factory function other than DPI Cycle for the entry, so on this
         /// mouse it isn't the DPI button.
         case notTheDpiButton
@@ -358,7 +364,10 @@ enum BLEProtocol {
     }
 
     /// What the DPI button does now, from a read of entry 0x60. Fails closed, so that a write
-    /// only ever replaces something this app understands (`DPIButtonEntryError`).
+    /// only ever replaces something this app understands (`DPIButtonEntryError`): `unrecognized`
+    /// when the reply isn't laid out as entry 0x60, `notTheDpiButton` for another factory
+    /// function, and `unknownFunction`, checked last, when only the function it holds now is
+    /// one this app can't name.
     ///
     /// Two layouts answer. The short one (`01 60 00` and the current block) has no factory
     /// block. The function-table one (`ButtonFunction`: `60, flag`, then the current and
@@ -389,7 +398,7 @@ enum BLEProtocol {
         guard functionBlock[0] == 0x01, functionBlock[1] == 0x01,
               functionBlock[3...6].allSatisfy({ $0 == 0 }),
               let binding = DPIButtonBinding.allCases.first(where: { $0.buttonID == functionBlock[2] }) else {
-            throw DPIButtonEntryError.unrecognized
+            throw DPIButtonEntryError.unknownFunction
         }
         return binding
     }

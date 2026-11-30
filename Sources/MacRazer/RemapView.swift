@@ -751,6 +751,13 @@ private struct DpiCycleBindingSection: View {
                 if let error = controller.dpiCycleButtonError {
                     HStack(spacing: 8) {
                         Text(error).font(.system(size: 10)).foregroundStyle(Color.batteryMid)
+                        // The menu needs a read it understands; this is the one write that
+                        // doesn't (`MouseController.offersDpiCycleRestore`).
+                        if controller.dpiCycleButtonRestorable {
+                            Button("Restore DPI Cycle") { remapper.configureDpiButton(.dpiCycle, controller: controller) }
+                                .font(.system(size: 10))
+                                .disabled(controller.isUpdatingDpiCycleButton)
+                        }
                         Button("Retry") { controller.refreshDpiCycleButtonBinding() }.font(.system(size: 10))
                     }
                 } else if controller.dpiCycleButtonBinding == nil {
