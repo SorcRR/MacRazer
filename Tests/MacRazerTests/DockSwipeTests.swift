@@ -287,6 +287,87 @@ final class DockSwipeTests: XCTestCase {
         XCTAssertEqual(atStart.end(at: 0.5)?.phase, .cancelled)
     }
 
+    /// 800 points towards Space Left at Bluetooth's rate, a report every 8 ms, then a `pause`
+    /// with the pointer still, `back` one-point reports 8 ms apart towards the start, and the
+    /// release `releaseAfter` the last of them.
+    private func settled(pause: TimeInterval, back: Int, releaseAfter: TimeInterval) -> DockSwipe.Frame? {
+        var t = tracker()
+        var time = 0.0
+        for _ in 0..<80 {
+            time += 0.008
+            _ = t.move(dx: -10, dy: 0, at: time)
+        }
+        time += pause - 0.008
+        for _ in 0..<back {
+            time += 0.008
+            _ = t.move(dx: 1, dy: 0, at: time)
+        }
+        return t.end(at: time + releaseAfter)
+    }
+
+    /// Settling at the end and then nudging back a point or a few before letting go is a stop,
+    /// not a change of mind: the swipe finishes. Before `minimumBackSpeed`, any pause of 0.3 s
+    /// or more left a speed back of a fraction of a point per second, and the desktop snapped
+    /// back from 80 % of the way. The end then carries no velocity, so the Dock goes by the
+    /// progress, as for any stop, and no sign against it can make it rebound.
+    func testSettlingThenNudgingBackStillFinishes() throws {
+        for pause in [0.3, 0.5, 1.0] {
+            for back in [1, 3, 5] {
+                for releaseAfter in [0.0, 0.008, 0.2] {
+                    let name = "pause \(pause) s, \(back) points back, released \(releaseAfter) s later"
+                    let end = try XCTUnwrap(settled(pause: pause, back: back, releaseAfter: releaseAfter), name)
+                    XCTAssertEqual(end.phase, .ended, name)
+                    XCTAssertEqual(end.progress, -0.8 + Double(back) * 0.001, accuracy: 1e-9, name)
+                    XCTAssertEqual(end.velocity, 0, name)
+                }
+            }
+        }
+        // A shorter pause ends as it always did: the speed towards Space Left hasn't faded yet.
+        let short = try XCTUnwrap(settled(pause: 0.1, back: 1, releaseAfter: 0.008))
+        XCTAssertEqual(short.phase, .ended)
+        XCTAssertLessThan(short.velocity, 0, "still towards Space Left")
+    }
+
+    /// A hand that really goes back still cancels: a flick after the same pause, a steady pull
+    /// back, and anything back faster than `minimumBackSpeed`. Slower than that it is a drift,
+    /// whatever the scale: the floor is the pointer's speed, not the progress's.
+    func testMovingBackFasterThanTheFloorStillCancels() throws {
+        var flick = tracker()
+        var time = 0.0
+        for _ in 0..<80 {
+            time += 0.008
+            _ = flick.move(dx: -10, dy: 0, at: time)
+        }
+        time += 0.3
+        for _ in 0..<5 { // 50 points in 40 ms
+            time += 0.008
+            _ = flick.move(dx: 10, dy: 0, at: time)
+        }
+        let flicked = try XCTUnwrap(flick.end(at: time + 0.008))
+        XCTAssertEqual(flicked.phase, .cancelled)
+        XCTAssertGreaterThan(flicked.velocity, 0, "back towards the start")
+
+        // Steady movement back reads as its own speed, so just either side of the floor.
+        for (speed, phase) in [(0.9, DockSwipe.Phase.ended), (1.1, .cancelled)] {
+            for scale in [scale, DockSwipe.Scale(horizontal: 0.0005, vertical: 0.0011)] {
+                var t = DockSwipeTracker(slots: allFour, scale: scale, at: 0)
+                var time = 0.0
+                for _ in 0..<80 {
+                    time += 0.008
+                    _ = t.move(dx: 0, dy: -10, at: time)
+                }
+                let step = DockSwipeTracker.minimumBackSpeed * speed * 0.008
+                for _ in 0..<100 { // 0.8 s back
+                    time += 0.008
+                    _ = t.move(dx: 0, dy: step, at: time)
+                }
+                let end = try XCTUnwrap(t.end(at: time))
+                XCTAssertEqual(end.phase, phase, "\(speed) times the floor at \(scale.vertical) a point")
+                XCTAssertLessThan(end.progress, 0, "still short of the start")
+            }
+        }
+    }
+
     /// A hold that stops early cancels its swipe, with no velocity, once.
     func testCancelEndsTheSwipeOnce() {
         var t = tracker()

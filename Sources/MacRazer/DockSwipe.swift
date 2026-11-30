@@ -514,6 +514,14 @@ struct DockSwipeTracker: Equatable, Sendable {
     static let minimumFrameInterval: TimeInterval = 1.0 / 240
     /// How quickly the velocity forgets older movement, in seconds.
     static let velocitySmoothing: TimeInterval = 0.05
+    /// How fast, in points per second, the pointer must be heading back towards the start as
+    /// the button comes up for the swipe to be cancelled (`end(at:)`). Slower is a drift: a
+    /// hand that settles and then nudges back a point or a few reads as up to about 60 points
+    /// per second at the release (five one-point reports 8 ms apart), and a single point after
+    /// a pause as under one. A hand that really goes back reads as several hundred (50 points
+    /// in 40 ms as about 600). The pointer's speed, not the progress's, so it is the same on
+    /// every screen and for every number of Spaces.
+    static let minimumBackSpeed: Double = 100
 
     enum State: Equatable, Sendable {
         /// Still inside the dead zone.
@@ -631,14 +639,22 @@ struct DockSwipeTracker: Equatable, Sendable {
     /// The hold is over at `time`: the button came up. Returns the frame that ends the swipe,
     /// nil when none began. `ended` carries the velocity, which fades the longer the pointer
     /// has been still before `time`, so a flick finishes and a stop leaves it to the progress.
-    /// `cancelled` when the pointer was on its way back towards the start, or is there: the
-    /// swipe snaps back, as a trackpad's does when the fingers come back before lifting.
+    /// `cancelled` when the pointer was on its way back towards the start at
+    /// `minimumBackSpeed` or faster, or is there: the swipe snaps back, as a trackpad's does
+    /// when the fingers come back before lifting. Slower than that the hand counts as still,
+    /// so settling and nudging back a point doesn't undo a swipe that is nearly done: it ends
+    /// with no velocity, and the Dock goes by the progress. Its slight speed back isn't sent,
+    /// as a velocity against the progress makes the end rebound (see `HIDPayload.orientation`).
     mutating func end(at time: TimeInterval) -> DockSwipe.Frame? {
         guard state == .swiping, let swipe else { return nil }
         state = .finished
         let fade = exp(-max(time - lastMoveAt, 0) / Self.velocitySmoothing)
-        let velocity = gain * (horizontalAxis ? velocityX : velocityY) * fade
-        let phase: DockSwipe.Phase = progress == 0 || velocity * progress < 0 ? .cancelled : .ended
+        let pointerSpeed = (horizontalAxis ? velocityX : velocityY) * fade
+        var velocity = gain * pointerSpeed
+        let headingBack = velocity * progress < 0
+        let goingBack = headingBack && abs(pointerSpeed) >= Self.minimumBackSpeed
+        if headingBack, !goingBack { velocity = 0 }
+        let phase: DockSwipe.Phase = progress == 0 || goingBack ? .cancelled : .ended
         return DockSwipe.Frame(kind: swipe.kind, phase: phase, progress: progress, velocity: velocity)
     }
 

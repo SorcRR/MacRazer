@@ -571,9 +571,12 @@ four system presets does not fire once: it drives a swipe that follows the point
   - **End or cancel, velocity.** `end(at:)` sends `ended` with an exit velocity: a time-weighted
    average of the pointer's speed (`velocitySmoothing`, 0.05 s) times the gain, faded by how
    long the pointer has been still, so a flick finishes a short swipe and a stop leaves it to
-   the progress. It sends `cancelled` instead when the progress is zero or the velocity opposes
-   it, which is the pointer coming back towards the start, so the swipe snaps back. `cancel()`
-   cancels with no velocity.
+   the progress. It sends `cancelled` instead when the progress is zero or the pointer is
+   coming back towards the start at `minimumBackSpeed` (100 points per second) or faster, so
+   the swipe snaps back. Slower than that is a drift, as when a hand settles and nudges back a
+   point before letting go: the swipe ends with velocity 0 and the Dock goes by the progress,
+   since a velocity against the progress would make it rebound. `cancel()` cancels with no
+   velocity.
   - **Progress and scale** (`DockSwipe.Frame.progress`, `DockSwipe.Scale`). Every event carries
    the total so far, not a step. Horizontally one Space is `perSpace(spaces)`: 2 for one or two
    Spaces, else 1 + 1/(n - 1); 3 is assumed (`assumedSpaces`) when the count is unknown. The
