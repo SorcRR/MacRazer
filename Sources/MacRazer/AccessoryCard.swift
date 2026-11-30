@@ -143,6 +143,14 @@ struct UntestedBadge: View {
 
 // MARK: Accessory card
 
+/// Where the header keeps room for the test tag, so the card can lay the button over it.
+private struct TestTagAnchor: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+
 /// One Razer accessory under "Other Razer devices". Closed, it is one line: name, a colour
 /// dot and what it's running. Open, its own lighting controls follow, or the question of who
 /// sets its colours while Synapse runs. Whether it's open is remembered per model.
@@ -189,6 +197,16 @@ struct AccessoryCard: View {
             .accessibilityLabel("\(info.name), \(info.kind.label)")
             .accessibilityValue(subtitle)
             .accessibilityHint(expanded ? "Hides its lighting" : "Shows its lighting")
+            // The test tag sits over the header, not inside it: a button inside the header's
+            // button would lose clicks to it, and VoiceOver would never reach it.
+            .overlayPreferenceValue(TestTagAnchor.self) { anchor in
+                GeometryReader { proxy in
+                    if let anchor {
+                        let rect = proxy[anchor]
+                        UntestedBadge(onTest: onTest).position(x: rect.midX, y: rect.midY)
+                    }
+                }
+            }
             if expanded {
                 VStack(alignment: .leading, spacing: 8) {
                     if accessory.synapseRunning { synapseToggleRow }
@@ -219,7 +237,14 @@ struct AccessoryCard: View {
                 HStack(spacing: 6) {
                     Text(info.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     // Opens the test, as the open card's "Test it" does, and on the same terms.
-                    if !info.verified { UntestedBadge(onTest: accessory.canWrite ? onTest : nil) }
+                    // This copy only holds its place: the button is laid over it from `body`.
+                    if !info.verified && accessory.canWrite {
+                        UntestedBadge(onTest: {})
+                            .hidden()
+                            .anchorPreference(key: TestTagAnchor.self, value: .bounds) { $0 }
+                    } else if !info.verified {
+                        UntestedBadge()
+                    }
                 }
                 HStack(spacing: 5) {
                     if let dot { Circle().fill(dot).frame(width: 9, height: 9) }
