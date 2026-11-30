@@ -115,7 +115,7 @@ struct UsageGraphView: View {
                     // which timestamps survive — re-snap an active hover to the new array so
                     // the marker (matched by exact timestamp above) doesn't vanish and leave
                     // a stale hover pill in the header.
-                    .onChange(of: controller.batterySamples) { _, _ in
+                    .onChangeCompat(of: controller.batterySamples) { _, _ in
                         guard let hovered = hoveredSample else { return }
                         hoveredSample = displaySamples.min {
                             abs($0.t.timeIntervalSince(hovered.t)) < abs($1.t.timeIntervalSince(hovered.t))
@@ -284,8 +284,14 @@ struct UsageGraphView: View {
             .onContinuousHover { phase in
                 switch phase {
                 case .active(let location):
-                    guard let plotFrame = proxy.plotFrame else { return }
-                    let origin = geo[plotFrame].origin
+                    let origin: CGPoint
+                    if #available(macOS 14, *) {
+                        guard let plotFrame = proxy.plotFrame else { return }
+                        origin = geo[plotFrame].origin
+                    } else {
+                        // macOS 13 has only the older, non-optional plotAreaFrame.
+                        origin = geo[proxy.plotAreaFrame].origin
+                    }
                     guard let date: Date = proxy.value(atX: location.x - origin.x) else { return }
                     onMove(date)
                 case .ended:

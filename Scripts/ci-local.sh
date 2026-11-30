@@ -34,6 +34,11 @@ swift build -c release --arch arm64 --arch x86_64
 bin="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/MacRazer"
 for arch in arm64 x86_64; do lipo "$bin" -verify_arch "$arch"; done
 
+step "Check minimum macOS"
+# The deployment target makes the compiler reject newer APIs outside #available checks. This
+# keeps it, Info.plist and the binary in step.
+./Tests/Scripts/min-macos-test.sh "$bin"
+
 step "Test"
 swift test
 

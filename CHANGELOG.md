@@ -7,6 +7,9 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Runs on macOS 13 Ventura.** The same download works on Ventura now, as well as on macOS 14
+  and later. Nothing changes on newer macOS. Three icons are new in later macOS, so Ventura
+  shows a similar older icon in their place.
 - **Mamba Wireless on its cable.** Battery, DPI and polling rate work. Lighting stays hidden
   for now: the test saw no change, and the mouse was on its second onboard profile, like the
   Naga Trinity. Its next test uses the profile in use. Its receiver is listed too, untested,

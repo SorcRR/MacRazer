@@ -144,7 +144,7 @@ private struct SliderScrollModifier: ViewModifier {
                 }
             }
             // Greyed out under the pointer (the mouse went offline): stop taking scrolls.
-            .onChange(of: isEnabled) { _, enabled in if !enabled { finish() } }
+            .onChangeCompat(of: isEnabled) { _, enabled in if !enabled { finish() } }
             .onDisappear { finish() }
     }
 

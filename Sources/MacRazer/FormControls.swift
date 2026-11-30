@@ -84,8 +84,7 @@ struct ChoiceButtons<Value: Hashable>: View {
             }
         }
         .focusable()
-        .onKeyPress(.leftArrow) { move(by: -1) }
-        .onKeyPress(.rightArrow) { move(by: 1) }
+        .modifier(ArrowStepping(step: step(by:)))
         .accessibilityRepresentation {
             Picker("", selection: $selection) {
                 ForEach(options.indices, id: \.self) { Text(options[$0].title).tag(options[$0].value) }
@@ -94,14 +93,39 @@ struct ChoiceButtons<Value: Hashable>: View {
         }
     }
 
-    private func move(by step: Int) -> KeyPress.Result {
+    /// Moves the selection one option left or right. False at either end, so the key goes on
+    /// to whatever else wants it.
+    private func step(by step: Int) -> Bool {
         guard let current = options.firstIndex(where: { $0.value == selection }) else {
             selection = options[0].value
-            return .handled
+            return true
         }
         let next = current + step
-        guard options.indices.contains(next) else { return .ignored }
+        guard options.indices.contains(next) else { return false }
         selection = options[next].value
-        return .handled
+        return true
+    }
+}
+
+/// Left and right arrow keys step a focused segmented control. macOS 14 and later use
+/// `onKeyPress`, which can pass the key on at either end. macOS 13 has no `onKeyPress`, so it
+/// falls back to `onMoveCommand`, which steps the same way but can't pass the key on.
+private struct ArrowStepping: ViewModifier {
+    let step: (Int) -> Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 14, *) {
+            content
+                .onKeyPress(.leftArrow) { step(-1) ? .handled : .ignored }
+                .onKeyPress(.rightArrow) { step(1) ? .handled : .ignored }
+        } else {
+            content.onMoveCommand { direction in
+                switch direction {
+                case .left: _ = step(-1)
+                case .right: _ = step(1)
+                default: break
+                }
+            }
+        }
     }
 }

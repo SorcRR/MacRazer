@@ -59,5 +59,6 @@ jobs:
           # One arch per call: newer lipo rejects "-verify_arch arm64 x86_64" as two input files.
           bin="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/MacRazer"
           for arch in arm64 x86_64; do lipo "$bin" -verify_arch "$arch"; done
+          ./Tests/Scripts/min-macos-test.sh "$bin"
       - name: Test
         run: swift test

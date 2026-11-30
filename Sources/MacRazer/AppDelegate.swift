@@ -989,8 +989,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             guard let previous else { return }
             // Cooperative activation, the way macOS 14 expects it: the active app yields, and
             // the target takes activation from it.
-            NSApp.yieldActivation(to: previous)
-            _ = previous.activate(from: .current, options: [])
+            if #available(macOS 14, *) {
+                NSApp.yieldActivation(to: previous)
+                _ = previous.activate(from: .current, options: [])
+            } else {
+                // macOS 13 has no cooperative activation: the target is simply activated.
+                _ = previous.activate(options: [])
+            }
         }
     }
 

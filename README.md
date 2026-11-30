@@ -304,7 +304,7 @@ a serial).
 
 ## Requirements
 
-macOS 14 or later, on Apple Silicon or Intel.
+macOS 13 Ventura or later, on Apple Silicon or Intel.
 
 **Connect over the 2.4 GHz dongle or a USB-C cable.** That's where Razer exposes its full
 control protocol. The **Cobra HyperSpeed and Basilisk V3 X HyperSpeed also work over

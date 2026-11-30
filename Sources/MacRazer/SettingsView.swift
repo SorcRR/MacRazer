@@ -460,7 +460,7 @@ struct SettingsView: View {
 
     private var batteryPercentRow: some View {
         settingRow(
-            symbol: "battery.75percent", tint: Color(nsColor: .systemGreen),
+            symbol: CompatSymbol.battery75, tint: Color(nsColor: .systemGreen),
             title: "Show battery % in menu bar",
             detail: "Off leaves just the mouse icon, which takes less room in a crowded menu bar.",
             isOn: Binding(get: { controller.showPercentInMenuBar },
@@ -511,7 +511,7 @@ struct SettingsView: View {
 
     private var glassRow: some View {
         settingRow(
-            symbol: "drop.halffull", tint: Color(nsColor: .systemTeal),
+            symbol: CompatSymbol.dropHalfFull, tint: Color(nsColor: .systemTeal),
             title: "Glass effect",
             detail: "The popover and windows let the desktop show through. Off gives a solid "
                 + "background, which is easier to read over busy windows.",
