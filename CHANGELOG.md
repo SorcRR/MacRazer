@@ -19,6 +19,14 @@ expect rough edges until 1.0.
   the card is closed.
 
 ### Changed
+- **Basilisk V3 Pro 35K lighting on the cable.** Its earlier test reports split, and each
+  fail was the dim step. The test now dims the underglow too, and a report from 0.11.0 saw
+  the light dim and turn red. The popover now shows its lighting controls on the cable, as
+  it already did on the dongle.
+- **Pro Click V2 Vertical Edition effects reach a second zone.** A test report showed a new
+  colour didn't take while Spectrum was running. The mouse answers on a second lighting
+  zone, so effects now go there too, as they do on the Pro Click V2. Its lighting is still
+  untested until a device test turns it red.
 - **DeathAdder V2 Mini lighting.** Its third test report saw the light dim and turn red, so
   the popover now shows its lighting controls.
 - **Test your mouse again after each update.** If your mouse still isn't fully supported,
