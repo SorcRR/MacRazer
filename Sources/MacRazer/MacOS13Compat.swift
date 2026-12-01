@@ -20,7 +20,7 @@ extension View {
 }
 
 /// SF Symbols the app uses that are newer than macOS 13's set, which would draw nothing there.
-/// macOS 14 and later get the symbol as before; macOS 13 gets the closest older one.
+/// Each is used from the macOS version that has it; older versions get the closest older one.
 enum CompatSymbol {
     /// SF Symbols 5 (macOS 14).
     static var battery75: String {
