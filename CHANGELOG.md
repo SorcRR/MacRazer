@@ -10,6 +10,9 @@ expect rough edges until 1.0.
 - **Runs on macOS 13 Ventura.** The same download works on Ventura now, as well as on macOS 14
   and later. Nothing else changes on newer macOS. Three icons are new in later macOS, so
   Ventura shows a similar older icon in their place.
+- **Huntsman Mini keyboard lighting.** It gets its own card in the popover, for its colour,
+  effect and brightness, like the Cynosa Chroma. It's untested, so the card offers the
+  lighting test. The Japanese layout is listed too.
 - **Mamba Wireless on its cable.** Battery, DPI and polling rate work. Lighting stays hidden
   for now: the test saw no change, and the mouse was on its second onboard profile, like the
   Naga Trinity. Its next test uses the profile in use. Its receiver is listed too, untested,
@@ -22,6 +25,21 @@ expect rough edges until 1.0.
   the card is closed.
 
 ### Changed
+- **The Razer Cobra and Cobra Pro ask for a test.** They were marked fully supported from
+  the start, with OpenRazer's values, but nobody had tested them with MacRazer. Their controls
+  stay as they were. Now the app asks owners to run the device test, and asks again on each
+  release until a report confirms them.
+- **"Untested" instead of "limited support".** A mouse the app knows, with controls that
+  haven't all been confirmed by a test yet, now says "Connected · untested" in the popover.
+  "Limited support" is kept for a mouse the app doesn't know.
+- **Basilisk V3 Pro 35K lighting on the cable.** Its earlier test reports split, and each
+  fail was the dim step. The test now dims the underglow too, and a report from 0.11.0 saw
+  the light dim and turn red. The popover now shows its lighting controls on the cable, as
+  it already did on the dongle.
+- **Pro Click V2 Vertical Edition effects reach a second zone.** A test report showed a new
+  colour didn't take while Spectrum was running. The mouse answers on a second lighting
+  zone, so effects now go there too, as they do on the Pro Click V2. Its lighting is still
+  untested until a device test turns it red.
 - **DeathAdder V2 Mini lighting.** Its third test report saw the light dim and turn red, so
   the popover now shows its lighting controls.
 - **Test your mouse again after each update.** If your mouse still isn't fully supported,
@@ -52,6 +70,10 @@ expect rough edges until 1.0.
 ### Fixed
 - **Profiles icon on macOS 14.** The Profiles row in the popover had a blank icon on macOS 14,
   because its symbol is new in macOS 15. It now shows a similar older icon there.
+- **The lighting effect shows as set after a relaunch.** A mouse set to Spectrum, say, showed
+  Static in the app after a restart. MacRazer can't read the effect from the mouse, so it now
+  remembers the effect and colour it last set on each mouse. It shows them again, and sends
+  nothing.
 - **No more "unknown subview" warning in the system log** when a window opens. The glass and
   tint behind each window now sit inside the window's own content, and so does the holiday
   background, instead of in the part of the window AppKit draws itself.

@@ -69,8 +69,8 @@ struct PopoverView: View {
     /// handler and ship a gear button that depresses and does nothing, with no compiler error.
     /// The preview passes an explicit `{}`.
     var onOpenSettings: () -> Void
-    /// Opens the device test, from the support card or the "Help test it" link on a mouse with
-    /// limited support.
+    /// Opens the device test, from the support card or the "Help test it" link on an untested
+    /// mouse or one with limited support.
     /// Not defaulted, for the same reason as `onOpenSettings`.
     var onOpenDeviceTest: () -> Void
     /// Opens the lighting test for an untested keyboard or mousepad, from its card.
@@ -644,6 +644,7 @@ struct PopoverView: View {
             return false
         }()
         return PopoverStatus.headerSubtitle(connected: controller.connected, supported: controller.deviceSupported,
+                                            listed: controller.deviceID.flatMap(RazerDevices.info(pid:)) != nil,
                                             reconnecting: reconnecting, onBluetooth: controller.bluetoothMouse != nil,
                                             deviceKnown: controller.deviceName != nil,
                                             held: controller.heldByAnotherApp)
