@@ -26,6 +26,11 @@ expect rough edges until 1.0.
   the card is closed.
 
 ### Changed
+- **The Naga Trinity's test reads its side keypad on the profile in use.** The test already
+  read the button table, but only on the first onboard profile. It now also reads the side
+  plate's buttons on the profile the mouse says it's using, or the first one if it doesn't
+  say. It only reads, and changes nothing on the mouse. The answers show where a remap on
+  the mouse itself would have to go.
 - **Viper V4 Pro polling rate over its dongle.** The picker is back. It was hidden after two
   tests where the rate didn't change, and a newer test changed it fine. It's still marked
   untested, so the test keeps asking until more owners confirm it.
