@@ -22,6 +22,13 @@ expect rough edges until 1.0.
   the card is closed.
 
 ### Changed
+- **The Razer Cobra and Cobra Pro ask for a test.** They were marked fully supported from
+  the start, with OpenRazer's values, but nobody had tested them with MacRazer. Their controls
+  stay as they were. Now the app asks owners to run the device test, and asks again on each
+  release until a report confirms them.
+- **"Untested" instead of "limited support".** A mouse the app knows, with controls that
+  haven't all been confirmed by a test yet, now says "Connected · untested" in the popover.
+  "Limited support" is kept for a mouse the app doesn't know.
 - **Basilisk V3 Pro 35K lighting on the cable.** Its earlier test reports split, and each
   fail was the dim step. The test now dims the underglow too, and a report from 0.11.0 saw
   the light dim and turn red. The popover now shows its lighting controls on the cable, as
