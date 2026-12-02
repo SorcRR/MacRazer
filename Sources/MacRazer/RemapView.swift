@@ -185,8 +185,8 @@ struct RemapView: View {
     nonisolated static func gestureEditorExplanation(followsPointer: Bool = DockSwipe.isSupported) -> String {
         "Hold the button and move the mouse up, down, left or right. "
             + (followsPointer
-                ? "Mission Control and the Spaces follow the pointer while you hold it, and so does App Exposé "
-                    + "with its trackpad gesture on. "
+                ? "Mission Control and the Spaces follow the pointer while you hold it, and so does App Exposé, "
+                    + "each while its trackpad gesture is on. "
                 : "")
             + "Press and release it without moving to click."
     }
