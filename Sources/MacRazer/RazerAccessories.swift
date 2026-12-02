@@ -72,6 +72,11 @@ enum RazerAccessories {
         // Tested from an in-app report on 0.10.0 (firmware v2.1): BACKLIGHT dimmed and came
         // back, and a static colour landed.
         keyboard(0x023F, "Razer Cynosa Lite", verified: true, transactionId: 0x3F),
+        // Asked for by a tester with one (email, 2026-12-01). OpenRazer drives both layouts
+        // exactly like the Cynosa Chroma: every effect and the brightness on BACKLIGHT_LED
+        // with 0x3F. Untested, so the card offers the test.
+        keyboard(0x0257, "Razer Huntsman Mini", transactionId: 0x3F),
+        keyboard(0x0269, "Razer Huntsman Mini (JP)", transactionId: 0x3F),
         // #75 (MaxL34): an Ornata V3 next to a Naga V3 Pro.
         // Hardware-verified from in-app reports, 2026-11-10: brightness on BACKLIGHT dimmed and
         // came back, and a static colour landed. The other effects follow OpenRazer.

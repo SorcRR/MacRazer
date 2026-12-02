@@ -466,6 +466,10 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     var hasMultiFunctionTrigger: Bool {
         activeKey != "none" && (activeDeviceID.map(RazerDevices.hasMultiFunctionTrigger(pid:)) ?? false)
     }
+    /// The connected mouse's side keypad types number keys (`RazerDevices.sideKeysTypeNumbers`).
+    var sideKeysTypeNumbers: Bool {
+        activeKey != "none" && (activeDeviceID.map(RazerDevices.sideKeysTypeNumbers(pid:)) ?? false)
+    }
     var remappingPermissionsGranted: Bool {
         #if DEBUG
         if let permissionsForTesting { return permissionsForTesting }
@@ -500,8 +504,11 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         let k = key ?? "none"
         let idChanged = deviceID != nil && deviceID != activeDeviceID
         guard k != activeKey || idChanged else { return }
+        let keyChanged = k != activeKey
         activeKey = k
-        if deviceID != nil || k == "none" { activeDeviceID = deviceID }
+        // A new key with no id is never given the last mouse's id: that id belongs to
+        // another mouse, and the right one comes with a later call.
+        if deviceID != nil || keyChanged { activeDeviceID = deviceID }
         seenButtons = [] // detected buttons are per-device
         sideButtonDetected = false
         suggestedButtons = supportsDpiButtonBinding ? [3, 4] : []
@@ -720,6 +727,12 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         case 4: return "Forward (5)"
         default: return "Button \(button + 1)"
         }
+    }
+
+    /// For the `render-remap naga` preview: a Naga Trinity is the connected mouse.
+    func loadPreviewNagaTrinity(gesture: Bool = false) {
+        setActiveDevice("preview-naga-trinity", deviceID: 0x0067)
+        loadPreviewState(gesture: gesture)
     }
 
     /// Mock state for the `render-remap` preview command. `gesture` adds a gesture on button
@@ -1308,9 +1321,14 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
             .combineLatest(controller.$deviceIsBluetooth)
             .combineLatest(controller.$connected)
             .receive(on: RunLoop.main)
-            .sink { [weak self, weak controller] state in
-                let (((key, deviceID), bluetooth), connected) = state
-                guard let self else { return }
+            .sink { [weak self, weak controller] _ in
+                // The controller sets deviceID, then deviceKey, in one main-queue block, so
+                // the tuple from an earlier emission can pair the last mouse's key with the
+                // new mouse's id. By the time this runs (after the hop to the main run loop)
+                // the block has finished, so the controller's own values agree.
+                guard let self, let controller else { return }
+                let key = controller.deviceKey, deviceID = controller.deviceID
+                let bluetooth = controller.deviceIsBluetooth, connected = controller.connected
                 self.setActiveDevice(key, deviceID: deviceID)
                 self.remappingPaused = !connected
                 self.installTapIfNeeded()
@@ -1321,7 +1339,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
                 } else if bluetooth, deviceID.map(RazerDevices.supportsDpiButtonBinding(pid:)) == true,
                           !self.dpiBridgeReadRequested {
                     self.dpiBridgeReadRequested = true
-                    controller?.refreshDpiCycleButtonBinding()
+                    controller.refreshDpiCycleButtonBinding()
                 }
             }.store(in: &dpiObservers)
 

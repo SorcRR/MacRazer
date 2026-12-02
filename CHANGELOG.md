@@ -7,6 +7,13 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Naga Trinity side plates on the Buttons page.** The 7 and 12 button side plates type
+  number keys, not mouse buttons, so the page never heard them and didn't say why. It now
+  says so when a Naga Trinity is connected. Remapping them on the mouse itself is being
+  looked at.
+- **Huntsman Mini keyboard lighting.** It gets its own card in the popover, for its colour,
+  effect and brightness, like the Cynosa Chroma. It's untested, so the card offers the
+  lighting test. The Japanese layout is listed too.
 - **Mamba Wireless on its cable.** Battery, DPI and polling rate work. Lighting stays hidden
   for now: the test saw no change, and the mouse was on its second onboard profile, like the
   Naga Trinity. Its next test uses the profile in use. Its receiver is listed too, untested,
@@ -86,21 +93,21 @@ expect rough edges until 1.0.
   the + button; the cause is not established. Driver mode doesn't survive the mouse sleeping or
   reconnecting, so MacRazer sets it on each connection and after a wake, checks it about every
   30 seconds, and tries a failed change at most 3 times per connection. After waking, the Cobra
-  accepts driver mode and reads it back, then resets itself to normal mode as it finishes
-  starting, which left gestures dead and the button cycling DPI for up to 30 seconds. So
-  MacRazer reads the mode again 1 second and 3 seconds after setting it on a new connection or
-  after a wake, and puts it back if it went. While it is on, the mouse's own notifications that
-  it is starting up or going to sleep, or that its firmware changed the DPI, have it read at
-  once, at most once a second; a DPI change MacRazer made in the last 2 seconds doesn't count.
-  Normal mode is written back when the action is cleared and when MacRazer quits, while the
-  mouse is connected, and no longer to a mouse that just reconnected: the mode doesn't outlast
-  a disconnect. After a crash the button does nothing until the mouse sleeps or MacRazer runs
-  again and gives the mode back. On a real Cobra a trace captured the mode write taken and
-  read back, the link staying up, the two keys as described and normal mode restored on quit,
-  and the finished feature was then used on it. The fix for the wake came from a trace and
-  hasn't been tried on the mouse yet. The device-mode key and the key report were learned from
-  OpenRazer, OpenSnek, OpenSynapse and ergo-control (credited in NOTICE.md); no code from them
-  is used.
+  HyperSpeed accepts driver mode and reads it back, then resets itself to normal mode as it
+  finishes starting, which left gestures dead and the button cycling DPI for up to 30 seconds.
+  So MacRazer reads the mode again 1 second and 3 seconds after setting it on a new connection
+  or after a wake, and puts it back if it went. While it is on, the mouse's own notifications
+  that it is starting up or going to sleep, or that its firmware changed the DPI, have it read
+  at once, at most once a second; a DPI change MacRazer made in the last 2 seconds doesn't
+  count. Normal mode is written back when the action is cleared and when MacRazer quits, while
+  the mouse is connected, and no longer to a mouse that just reconnected: the mode doesn't
+  outlast a disconnect. After a crash the button does nothing until the mouse sleeps or
+  MacRazer runs again and gives the mode back. On a real Cobra HyperSpeed a trace captured the
+  mode write taken and read back, the link staying up, the two keys as described and normal
+  mode restored on quit, and the finished feature was then used on it. The fix for the wake
+  came from a trace and hasn't been tried on the mouse yet. The device-mode key and the key
+  report were learned from OpenRazer, OpenSnek, OpenSynapse and ergo-control (credited in
+  NOTICE.md); no code from them is used.
 - **The Cobra HyperSpeed's DPI button on its USB cable.** Plugged in by cable (0x00DA), the
   DPI button takes the same actions and gestures as over Bluetooth, through the same driver
   mode, set up, checked and given back the same way. As over Bluetooth, a new gesture clicks
@@ -131,6 +138,21 @@ expect rough edges until 1.0.
   device-mode changes and the DPI button's private keys.
 
 ### Changed
+- **The Naga Trinity's test reads its side keypad on the profile in use.** The test already
+  read the button table, but only on the first onboard profile. It now also reads the side
+  plate's buttons on the profile the mouse says it's using, or the first one if it doesn't
+  say. It only reads, and changes nothing on the mouse. The answers show where a remap on
+  the mouse itself would have to go.
+- **Viper V4 Pro polling rate over its dongle.** The picker is back. It was hidden after two
+  tests where the rate didn't change, and a newer test changed it fine. It's still marked
+  untested, so the test keeps asking until more owners confirm it.
+- **The Razer Cobra and Cobra Pro ask for a test.** They were marked fully supported from
+  the start, with OpenRazer's values, but nobody had tested them with MacRazer. Their controls
+  stay as they were. Now the app asks owners to run the device test, and asks again on each
+  release until a report confirms them.
+- **"Untested" instead of "limited support".** A mouse the app knows, with controls that
+  haven't all been confirmed by a test yet, now says "Connected · untested" in the popover.
+  "Limited support" is kept for a mouse the app doesn't know.
 - **Basilisk V3 Pro 35K lighting on the cable.** Its earlier test reports split, and each
   fail was the dim step. The test now dims the underglow too, and a report from 0.11.0 saw
   the light dim and turn red. The popover now shows its lighting controls on the cable, as
@@ -175,6 +197,10 @@ expect rough edges until 1.0.
   choice in it.
 
 ### Fixed
+- **The lighting effect shows as set after a relaunch.** A mouse set to Spectrum, say, showed
+  Static in the app after a restart. MacRazer can't read the effect from the mouse, so it now
+  remembers the effect and colour it last set on each mouse. It shows them again, and sends
+  nothing.
 - **No more "unknown subview" warning in the system log** when a window opens. The glass and
   tint behind each window now sit inside the window's own content, and so does the holiday
   background, instead of in the part of the window AppKit draws itself.
