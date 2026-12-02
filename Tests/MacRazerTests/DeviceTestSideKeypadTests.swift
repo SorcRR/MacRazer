@@ -12,8 +12,8 @@ final class DeviceTestSideKeypadTests: XCTestCase {
         standardAttempts: [], lightingAttempts: [], standardId: 0x1F, lightingId: 0x1F))
 
     func testTheSlotsAsked() {
-        XCTAssertEqual(DeviceTestSteps.sideKeypadSlots(activeSlot: nil), [0x00], "no slot answer")
-        XCTAssertEqual(DeviceTestSteps.sideKeypadSlots(activeSlot: 0x01), [0x00], "the sweep has slot 1")
+        XCTAssertEqual(DeviceTestSteps.sideKeypadSlots(activeSlot: nil), [0x00, 0x01], "no slot answer")
+        XCTAssertEqual(DeviceTestSteps.sideKeypadSlots(activeSlot: 0x01), [0x00, 0x01], "the sweep may miss slot 1")
         XCTAssertEqual(DeviceTestSteps.sideKeypadSlots(activeSlot: 0x02), [0x00, 0x02])
     }
 
@@ -74,9 +74,10 @@ final class DeviceTestSideKeypadTests: XCTestCase {
             }
         }
         let reads = DeviceTestSteps.readSideKeypad(Mouse(), activeSlot: nil)
-        XCTAssertEqual(reads.map(\.answer), [.answered, .noAnswer, .noAnswer, .noAnswer],
+        let slot0 = reads.filter { $0.name == "buttonFunctionSlot0" }
+        XCTAssertEqual(slot0.map(\.answer), [.answered, .noAnswer, .noAnswer, .noAnswer],
                        "0x50 answers, then three leftovers end the slot")
-        XCTAssertNil(reads[1].response)
+        XCTAssertNil(slot0[1].response)
     }
 
     func testOnlyTheTrinityAsksAndItFitsTheWorkersLimit() throws {
@@ -87,6 +88,17 @@ final class DeviceTestSideKeypadTests: XCTestCase {
         XCTAssertEqual(keypad.count, 2 * DeviceTestSteps.sideKeypadIds.count)
         // The Worker refuses a report with more than 64 reads (MAX_CAPABILITY_READS).
         XCTAssertLessThanOrEqual(data.reads.count, 64)
+        // The keypad goes before the table sweep, whose leftovers would share its command.
+        let gets = mouse.sent.filter { $0.commandClass == 0x02 && $0.commandId == 0x8C }
+        let firstKeypad = try XCTUnwrap(gets.firstIndex { $0.arguments[0] == 0x00 })
+        let firstSweep = try XCTUnwrap(gets.firstIndex { $0.arguments[1] == 0x01 })
+        XCTAssertLessThan(firstKeypad, firstSweep)
+
+        let onSlot1 = FakeMouse()
+        onSlot1.answers(DeviceTestSteps.activeSlotRead) { $0[0] = 0x01 }
+        let slot1 = try XCTUnwrap(DeviceTestSteps.capabilities(onSlot1, identify: found, registry: trinity))
+        XCTAssertEqual(slot1.reads.filter { $0.name == "buttonFunctionSlot1" }.count,
+                       DeviceTestSteps.sideKeypadIds.count, "slot 1 is asked, not left to the sweep")
 
         let other = try XCTUnwrap(DeviceTestSteps.capabilities(FakeMouse(), identify: found,
                                                                registry: RazerDevices.info(pid: 0x00DB)))

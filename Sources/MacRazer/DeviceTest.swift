@@ -657,12 +657,14 @@ enum DeviceTestSteps {
         let channel = FixedTransactionChannel(base: device, standard: ids.standard, matrix: ids.matrix,
                                               overrides: registry?.transactionOverrides ?? [:])
         var data = readCapabilities(channel)
+        // Before the table sweep: it sends the same command, so a late reply from its last
+        // id could pass for a keypad answer. The read before this one is a different command.
+        if registry?.sideKeysTypeNumbers == true {
+            data.reads += readSideKeypad(channel, activeSlot: activeSlot(in: data.reads))
+        }
         let probes = data.reads.filter { $0.name == "buttonFunction" && $0.answer == .answered }
         if !probes.isEmpty {
             data.buttonTable = readButtonTable(channel, answered: probes.compactMap(\.response))
-        }
-        if registry?.sideKeysTypeNumbers == true {
-            data.reads += readSideKeypad(channel, activeSlot: activeSlot(in: data.reads))
         }
         return data
     }
@@ -675,16 +677,17 @@ enum DeviceTestSteps {
     static let sideKeypadIds = UInt8(0x50)...0x5B
 
     /// Slot 0, which over Bluetooth on the Basilisk V4 Pro means the slot in use, then the
-    /// active slot when it isn't 1 (the table sweep already read slot 1).
+    /// active slot, or slot 1 when the mouse didn't say. Slot 1 is asked here too, though the
+    /// table sweep reads it: the sweep may not run, may stop before 0x50, and drops empty
+    /// entries.
     static func sideKeypadSlots(activeSlot: UInt8?) -> [UInt8] {
-        guard let activeSlot, activeSlot != 0x01 else { return [0x00] }
-        return [0x00, activeSlot]
+        [0x00, activeSlot ?? 0x01]
     }
 
     /// The slot the `activeProfileSlot` read answered with, when it's one a mouse can have.
     static func activeSlot(in reads: [DeviceReport.CapabilityRead]) -> UInt8? {
         guard let read = reads.first(where: { $0.name == "activeProfileSlot" }), read.answer == .answered,
-              let slot = read.response?.first, (1...5).contains(slot) else { return nil }
+              let slot = read.response?.first, ActiveSlotChannel.slots.contains(slot) else { return nil }
         return slot
     }
 
