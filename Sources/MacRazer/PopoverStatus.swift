@@ -18,10 +18,16 @@ enum PopoverStatus {
         return nil
     }
 
-    static func headerSubtitle(connected: Bool, supported: Bool, reconnecting: Bool, onBluetooth: Bool,
-                               deviceKnown: Bool, held: Bool) -> String {
+    /// `listed`: the mouse is in the app's table. One there that isn't fully supported has
+    /// controls that should work and haven't been confirmed by a test yet: "untested". One
+    /// the table doesn't know only gets what the app guesses: "limited support".
+    static func headerSubtitle(connected: Bool, supported: Bool, listed: Bool = true, reconnecting: Bool,
+                               onBluetooth: Bool, deviceKnown: Bool, held: Bool) -> String {
         if reconnecting && !connected { return "Reconnecting…" }
-        if connected { return supported ? "Connected" : "Connected · limited support" }
+        if connected {
+            if supported { return "Connected" }
+            return listed ? "Connected · untested" : "Connected · limited support"
+        }
         if onBluetooth { return "On Bluetooth" }
         // Before "Offline": a mouse held from launch has no name yet, but it is plugged in.
         if held { return "In use by another app" }

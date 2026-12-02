@@ -76,6 +76,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         didSet { UserDefaults.standard.set(Int(waveSpeed), forKey: Self.waveSpeedKey) }
     }
     static let waveSpeedKey = "mouseWaveSpeed"
+    /// The effect and colour last set on each mouse. Settable so tests use a scratch suite.
+    var lightingStore = MouseLightingStore()
     /// Counts lighting the app has set on the mouse: an effect, a colour, a brightness or a
     /// profile. Not reads: "Also light the keyboard" follows what the person sets, and the
     /// brightness read after launch would otherwise push the unread default effect along.
@@ -2150,6 +2152,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 guard let landed else { self.lastWriteFailure = Date(); return }
                 self.effect = landed
                 onSuccess(landed)
+                self.saveLighting()
                 self.clearActiveProfileIfNeeded()
                 self.lightingChanges &+= 1
             }
@@ -2157,6 +2160,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     }
 
     // MARK: - Profiles
+
+    /// Main thread. After a lighting write lands, so the next launch shows it.
+    private func saveLighting() {
+        guard let key = deviceKey else { return }
+        lightingStore.save(effect: effect, color: lightingColor, forDevice: key)
+    }
 
     private func clearActiveProfileIfNeeded() {
         guard activeProfileID != nil else { return }
@@ -2288,6 +2297,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                         self.effect = landed
                         self.lightingColor = color
                         if landed == .wave { self.waveSpeed = speed }
+                        self.saveLighting()
                         self.lightingChanges &+= 1
                     }
                     self.activeProfileID = profile.id
@@ -2827,6 +2837,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             self.update(\.deviceHasBattery, battery)
             self.update(\.deviceHasLighting, RazerDevices.hasLighting(pid: pid))
             self.update(\.deviceMaxDPI, RazerDevices.maxDPI(pid: pid))
+            // What this mouse was last set to, if anything: shown, not sent (see
+            // `MouseLightingStore`). With nothing saved it keeps what was showing.
+            if let saved = self.lightingStore.load(forDevice: key) {
+                self.update(\.lightingColor, saved.color)
+                if let effect = saved.effect { self.update(\.effect, effect) }
+            }
             // An effect left from another mouse that this one doesn't have (a static-only
             // mouse after one on Wave) starts as the static colour, so the picker, the wave
             // slider, a saved profile and the next colour pick all agree with what it shows.
@@ -2884,7 +2900,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             }
         }
         let defaults = UserDefaults.standard
-        for prefix in ["learnedDischargeRate-", "buttonMappings-", "customDPI-", "dpiCycleSoftwareAction-"] {
+        for prefix in ["learnedDischargeRate-", "buttonMappings-", "customDPI-", "dpiCycleSoftwareAction-",
+                       MouseLightingStore.prefix] {
             let srcKey = "\(prefix)\(old)", dstKey = "\(prefix)\(new)"
             if let value = defaults.object(forKey: srcKey), defaults.object(forKey: dstKey) == nil {
                 defaults.set(value, forKey: dstKey)

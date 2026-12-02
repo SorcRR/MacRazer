@@ -59,8 +59,11 @@ struct ActiveSlotChannel: DeviceProbeChannel {
     static func slot(from reply: RazerReport) -> UInt8? {
         guard reply.status == RazerStatus.successful.rawValue else { return nil }
         let slot = reply.arguments[0]
-        return (1...5).contains(slot) ? slot : nil
+        return slots.contains(slot) ? slot : nil
     }
+
+    /// The onboard profile slots a mouse can have.
+    static let slots: ClosedRange<UInt8> = 1...5
 
     /// Lighting (class 0x0F) and the DPI and stage commands (04/05, 04/85, 04/06, 04/86), only
     /// where the first argument is VARSTORE.
