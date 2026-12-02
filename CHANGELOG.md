@@ -11,8 +11,22 @@ expect rough edges until 1.0.
   for now: the test saw no change, and the mouse was on its second onboard profile, like the
   Naga Trinity. Its next test uses the profile in use. Its receiver is listed too, untested,
   so the test asks about it.
+- **Thunderbolt 4 and 5 Dock Chroma lighting.** The dock gets its own card in the popover, as
+  a keyboard or mousepad does, for its colour, effect and brightness. Both are untested, so
+  the card offers the lighting test. The Thunderbolt 5 one is a guess until someone runs it.
+- **Test an untested accessory from its tag.** The orange UNTESTED tag on a keyboard,
+  mousepad or dock card now has a play icon. Click it to open the lighting test, even while
+  the card is closed.
 
 ### Changed
+- **Basilisk V3 Pro 35K lighting on the cable.** Its earlier test reports split, and each
+  fail was the dim step. The test now dims the underglow too, and a report from 0.11.0 saw
+  the light dim and turn red. The popover now shows its lighting controls on the cable, as
+  it already did on the dongle.
+- **Pro Click V2 Vertical Edition effects reach a second zone.** A test report showed a new
+  colour didn't take while Spectrum was running. The mouse answers on a second lighting
+  zone, so effects now go there too, as they do on the Pro Click V2. Its lighting is still
+  untested until a device test turns it red.
 - **DeathAdder V2 Mini lighting.** Its third test report saw the light dim and turn red, so
   the popover now shows its lighting controls.
 - **Test your mouse again after each update.** If your mouse still isn't fully supported,

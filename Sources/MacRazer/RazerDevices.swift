@@ -373,6 +373,9 @@ enum RazerDevices {
         // Its HyperSpeed dongle (in-app report on firmware v1.0, no credit given): battery, DPI
         // and stages, and polling passed with 0x1f. 0xFF and 0x80 time out, which is why the
         // first tries over it found nothing. Lighting as on the cable: effects, no brightness.
+        // Three 0.11.0 reports (2026-11-30, three owners) with red sent to 0x00 only: it
+        // showed over breathing, not over spectrum (one fail, one owner couldn't tell). The
+        // zone read answers on 0x0A too, so effects now go there as well. Still unverified.
         .init(pid: 0x00C8, name: "Razer Pro Click V2 Vertical Edition", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false, model: RazerDevices.proClickV2Vertical),
         // Naga Pro over the dongle (#69): battery, DPI and stages, polling, static color and
         // brightness all passed the in-app test with 0x1f. 0xFF and 0x80 time out. It has
@@ -646,8 +649,10 @@ enum RazerDevices {
         // Four more 0.10.0 reports (firmware v3.0, 2026-11-24 to 11-25, likely one owner) split
         // two and two. The red showed every time; each fail was the dim. That fits the
         // underglow staying lit, which the next release's test dims too, so a report on it
-        // settles this.
-        .init(pid: 0x00CC, name: "Razer Basilisk V3 Pro 35K (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // settles this. A 0.11.0 report (firmware v3.0, 2026-11-29), the first to dim the
+        // underglow too, passed: the lights dimmed and turned red. Three passes to two, and
+        // the fails all came before the underglow was dimmed, so lighting is on.
+        .init(pid: 0x00CC, name: "Razer Basilisk V3 Pro 35K (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its dongle (in-app report on firmware v2.50, no credit given): battery, DPI and
         // stages, and polling passed. Lighting failed, as on the cable's first report. A
         // second report (0.9.0, 2026-11-13) passed lighting, so it stood one each way.
@@ -1192,7 +1197,10 @@ enum RazerDevices {
     /// every zone an effect lights. ZERO_LED is left out: it is the all-zones id for
     /// effects, not a zone of its own. Unlisted mice keep their confirmed zones alone. On a
     /// dock, every other group the mouse on it answered on comes before the effect zones.
+    /// None on a model without brightness (`hasBrightness`): its row's zone is only a
+    /// placeholder, and its effect zones take colour, not brightness.
     static func brightnessLeds(pid: Int?) -> [UInt8] {
+        if let pid, !hasBrightness(pid: pid) { return [] }
         var leds = confirmedBrightnessLeds(pid: pid)
         for led in (dockedLightingLeds(pid: pid) ?? []) + effectLeds(pid: pid) where led != Razer.zeroLed && !leds.contains(led) {
             leds.append(led)
@@ -1240,6 +1248,9 @@ enum RazerDevices {
         // Pro Click V2: its zone read on 0x00 answers as 0x0A, so the effects go there too.
         0x00D0: [Razer.zeroLed, Razer.underglowLed],
         0x00D1: [Razer.zeroLed, Razer.underglowLed],
+        // Pro Click V2 Vertical: the same two zones answer, cable and dongle.
+        0x00C7: [Razer.zeroLed, Razer.underglowLed],
+        0x00C8: [Razer.zeroLed, Razer.underglowLed],
         // Mamba Wireless: logo and scroll wheel, as OpenRazer has it. Its cable's zone read
         // also answered on 0x0A, but in a different shape ([1, 10] against [0, 1] and
         // [0, 4]), so that isn't taken as a light.
