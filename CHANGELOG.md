@@ -7,6 +7,9 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Huntsman Mini keyboard lighting.** It gets its own card in the popover, for its colour,
+  effect and brightness, like the Cynosa Chroma. It's untested, so the card offers the
+  lighting test. The Japanese layout is listed too.
 - **Mamba Wireless on its cable.** Battery, DPI and polling rate work. Lighting stays hidden
   for now: the test saw no change, and the mouse was on its second onboard profile, like the
   Naga Trinity. Its next test uses the profile in use. Its receiver is listed too, untested,
