@@ -266,4 +266,63 @@ final class TrackpadGestureSettingTests: XCTestCase {
         XCTAssertEqual(recorded.actions, [preset("spaceLeft")], "once, and no click")
         XCTAssertEqual(recorded.frames, [], "nothing for the Dock")
     }
+
+    // MARK: The DPI button's long press
+
+    /// The Cobra HyperSpeed over Bluetooth, its DPI button a gesture of all four swipes, in
+    /// driver mode.
+    private func cobraRemapper(_ recorded: Recorded, clock: Clock, dock: DockSetting,
+                               name: String = #function) -> ButtonRemapper {
+        let r = ButtonRemapper(defaults: defaults(name), actionEmitter: { recorded.actions.append($0) },
+                               dockSwipes: output(recorded, dock: dock), clock: { clock.now })
+        r.setActiveDevice("COBRA-BT", deviceID: 0x00DC)
+        r.saveDpiSoftwareAction(.gesture(allFour))
+        r.dpiDriverModeChanged(.engaged)
+        return r
+    }
+
+    /// The Cobra's long private key going down (the firmware recognised a long press) or up.
+    private func longKey(_ r: ButtonRemapper, down: Bool) {
+        r.handlePrivateKey(PrivateKeyEvent(code: DpiButtonPrivateKeys.cobraHyperSpeed.long, isDown: down))
+    }
+
+    /// A plain pointer move, 10 ms after the last event: how the DPI button's hold moves.
+    private func move(_ r: ButtonRemapper, _ clock: Clock, dx: Int64 = 0, dy: Int64 = 0) {
+        clock.now += 0.01
+        let event = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: .zero,
+                            mouseButton: .left)!
+        event.setIntegerValueField(.mouseEventDeltaX, value: dx)
+        event.setIntegerValueField(.mouseEventDeltaY, value: dy)
+        _ = r.handle(type: .mouseMoved, event: event)
+    }
+
+    /// The DPI button's long press is a hold like a mouse button's, so it goes by the same
+    /// settings, read as the long key comes: with Mission Control off, up is ⌃↑ once at 50
+    /// points and its release fires no Hold, while the Spaces still follow the pointer.
+    func testTheDpiButtonsLongPressGoesByTheSameSettings() {
+        let recorded = Recorded()
+        let clock = Clock()
+        let dock = DockSetting()
+        dock.off = [.missionControl]
+        let r = cobraRemapper(recorded, clock: clock, dock: dock)
+        XCTAssertEqual(dock.reads, [], "nothing asked before the long key")
+        longKey(r, down: true)
+        XCTAssertEqual(Set(dock.reads), Set(SystemSwipe.allCases))
+        XCTAssertEqual(dock.reads.count, 4, "once each")
+        move(r, clock, dy: -30)
+        XCTAssertEqual(recorded.actions, [])
+        move(r, clock, dy: -30)
+        XCTAssertEqual(recorded.actions, [preset("missionControl")], "at 50 points")
+        move(r, clock, dy: -200)
+        longKey(r, down: false)
+        XCTAssertEqual(recorded.actions, [preset("missionControl")], "once, and no Hold")
+        XCTAssertEqual(recorded.frames, [], "nothing for the Dock")
+
+        longKey(r, down: true)
+        move(r, clock, dx: -30)
+        longKey(r, down: false)
+        XCTAssertEqual(recorded.phases, [.began, .ended], "the Spaces still follow the pointer")
+        XCTAssertEqual(recorded.frames.first?.kind, .horizontal)
+        XCTAssertEqual(recorded.actions, [preset("missionControl")])
+    }
 }
