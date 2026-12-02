@@ -117,6 +117,18 @@ final class RazerAccessoriesTests: XCTestCase {
         XCTAssertEqual(AccessoryKind.dock.label, "Dock")
     }
 
+    /// The Huntsman Mini, both layouts, as OpenRazer drives it: like the Cynosa Chroma, 0x3F
+    /// on BACKLIGHT_LED. Untested, so the card offers the test.
+    func testHuntsmanMiniFollowsOpenRazer() throws {
+        for pid in [0x0257, 0x0269] {
+            let kb = try XCTUnwrap(RazerAccessories.info(pid: pid))
+            XCTAssertEqual(kb.kind, .keyboard, kb.name)
+            XCTAssertFalse(kb.verified, kb.name)
+            XCTAssertEqual(kb.transactionId, 0x3F, kb.name)
+            XCTAssertEqual(kb.effectLed, Razer.backlightLed, kb.name)
+        }
+    }
+
     /// OpenRazer's keyboards take effects and brightness on BACKLIGHT_LED. The Joro is the
     /// exception, from its report: its static colour was seen landing on ZERO_LED.
     func testKeyboardsLightTheBacklight() {

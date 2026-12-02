@@ -11,6 +11,9 @@ expect rough edges until 1.0.
   number keys, not mouse buttons, so the page never heard them and didn't say why. It now
   says so when a Naga Trinity is connected. Remapping them on the mouse itself is being
   looked at.
+- **Huntsman Mini keyboard lighting.** It gets its own card in the popover, for its colour,
+  effect and brightness, like the Cynosa Chroma. It's untested, so the card offers the
+  lighting test. The Japanese layout is listed too.
 - **Mamba Wireless on its cable.** Battery, DPI and polling rate work. Lighting stays hidden
   for now: the test saw no change, and the mouse was on its second onboard profile, like the
   Naga Trinity. Its next test uses the profile in use. Its receiver is listed too, untested,
@@ -23,6 +26,13 @@ expect rough edges until 1.0.
   the card is closed.
 
 ### Changed
+- **The Razer Cobra and Cobra Pro ask for a test.** They were marked fully supported from
+  the start, with OpenRazer's values, but nobody had tested them with MacRazer. Their controls
+  stay as they were. Now the app asks owners to run the device test, and asks again on each
+  release until a report confirms them.
+- **"Untested" instead of "limited support".** A mouse the app knows, with controls that
+  haven't all been confirmed by a test yet, now says "Connected · untested" in the popover.
+  "Limited support" is kept for a mouse the app doesn't know.
 - **Basilisk V3 Pro 35K lighting on the cable.** Its earlier test reports split, and each
   fail was the dim step. The test now dims the underglow too, and a report from 0.11.0 saw
   the light dim and turn red. The popover now shows its lighting controls on the cable, as
@@ -59,6 +69,10 @@ expect rough edges until 1.0.
   so its UNTESTED tag comes off.
 
 ### Fixed
+- **The lighting effect shows as set after a relaunch.** A mouse set to Spectrum, say, showed
+  Static in the app after a restart. MacRazer can't read the effect from the mouse, so it now
+  remembers the effect and colour it last set on each mouse. It shows them again, and sends
+  nothing.
 - **No more "unknown subview" warning in the system log** when a window opens. The glass and
   tint behind each window now sit inside the window's own content, and so does the holiday
   background, instead of in the part of the window AppKit draws itself.
