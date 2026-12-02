@@ -37,6 +37,13 @@ final class SideKeypadNoteTests: XCTestCase {
         r.setActiveDevice("cobra-serial", deviceID: 0x00DB)
         XCTAssertFalse(r.sideKeysTypeNumbers, "another mouse took its place")
         r.setActiveDevice("trinity-serial", deviceID: 0x0067)
+        r.setActiveDevice("cobra-serial")
+        XCTAssertFalse(r.sideKeysTypeNumbers, "another mouse whose id hasn't come yet")
+        r.setActiveDevice("cobra-serial", deviceID: 0x00DB)
+        XCTAssertFalse(r.sideKeysTypeNumbers)
+        r.setActiveDevice("trinity-serial", deviceID: 0x0067)
+        r.setActiveDevice("trinity-serial")
+        XCTAssertTrue(r.sideKeysTypeNumbers, "the same mouse again, with no id, keeps its id")
         r.setActiveDevice(nil)
         XCTAssertFalse(r.sideKeysTypeNumbers, "unplugged")
     }

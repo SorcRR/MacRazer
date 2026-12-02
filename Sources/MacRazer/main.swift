@@ -601,7 +601,11 @@ case "render-remap":
     clearRenderRemapSuite()
     defer { clearRenderRemapSuite() }
     let r = renderRemapper()
-    if args.contains("naga") { r.loadPreviewNagaTrinity() } else { r.loadPreviewState(gesture: args.contains("gesture")) }
+    if args.contains("naga") {
+        r.loadPreviewNagaTrinity(gesture: args.contains("gesture"))
+    } else {
+        r.loadPreviewState(gesture: args.contains("gesture"))
+    }
     // `wide`: the popover's two-column Buttons page, with the DPI button section.
     // `side-buttons`: the window with the notice for side buttons saved to other functions.
     // `gesture`: the window with the gesture editor open on a gesture button.

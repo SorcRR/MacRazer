@@ -282,8 +282,12 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         let k = key ?? "none"
         let idChanged = deviceID != nil && deviceID != activeDeviceID
         guard k != activeKey || idChanged else { return }
+        let keyChanged = k != activeKey
         activeKey = k
-        if deviceID != nil || k == "none" { activeDeviceID = deviceID }
+        // A new key with no id is another mouse whose id isn't known yet (AppDelegate's
+        // `$deviceKey` sink can run before `observeDpiCycle` brings the id), so the last
+        // mouse's id is dropped rather than kept for it.
+        if deviceID != nil || keyChanged { activeDeviceID = deviceID }
         seenButtons = [] // detected buttons are per-device
         sideButtonDetected = false
         suggestedButtons = isBasiliskV3XHyperSpeed ? [3, 4] : []
@@ -485,9 +489,9 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     }
 
     /// For the `render-remap naga` preview: a Naga Trinity is the connected mouse.
-    func loadPreviewNagaTrinity() {
+    func loadPreviewNagaTrinity(gesture: Bool = false) {
         setActiveDevice("preview-naga-trinity", deviceID: 0x0067)
-        loadPreviewState()
+        loadPreviewState(gesture: gesture)
     }
 
     /// Mock state for the `render-remap` preview command. `gesture` adds a gesture on button
