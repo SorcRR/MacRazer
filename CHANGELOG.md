@@ -77,8 +77,8 @@ expect rough edges until 1.0.
   the Spaces move the way a trackpad drags the desktop; Click is what the button did before.
   Each of the five slots takes any normal action: a shortcut preset, Launchpad, a recorded
   shortcut, a mouse click, a media key or None. A swipe fires once per hold, as soon as the
-  movement along the stronger axis reaches 50 points, and Mission Control, the Spaces and,
-  where its trackpad gesture is on, App Exposé follow the pointer instead (see the entry
+  movement along the stronger axis reaches 50 points, and Mission Control, the Spaces and App
+  Exposé follow the pointer instead where their trackpad gestures are on (see the entry
   below). The pointer isn't frozen while you hold the button, and pointer drags are only
   watched while a button is a gesture.
 - **Gestures that follow the pointer.** In a gesture, Mission Control, Space Left and Space
@@ -95,23 +95,26 @@ expect rough edges until 1.0.
   coming back at 100 points per second or more. Slower counts as a stop, so settling and then
   nudging back a point or two before letting go still finishes a swipe that is nearly done. The
   end is sent again after 0.2 s and 0.5 s in case the Dock misses it, and a hold that ends
-  early, or a quit during one, cancels an open swipe. App Exposé follows the pointer only while
-  its trackpad gesture is on (System Settings › Trackpad › More Gestures, off out of the box),
-  as the Dock ignores the swipe otherwise; then it is the ⌃↓ shortcut, fired once at 50
-  points. Launchpad, a custom shortcut, a media key or a mouse click in a slot fire once at
-  50 points too. macOS 27 ignores these event fields, so there each frame goes out as one
-  event with the swipe attached as an IOHIDEvent, through private IOKit and SkyLight calls
-  looked up at run time, and signed by the Natural scrolling setting so it still goes the way
-  of your slots. If one of those calls is missing, the four presets stay keyboard shortcuts
-  (⌃↑ ⌃↓ ⌃← ⌃→), which have to be on in System Settings › Keyboard › Keyboard Shortcuts ›
-  Mission Control. The event formats are undocumented macOS behaviour, learned from Mac Mouse
-  Fix, the macOS 27 sign from OpenLogi (both credited in NOTICE.md), and written
-  independently. Tried on a real mouse on macOS 26.3: the Spaces animation follows the pointer
-  for horizontal swipes and a vertical swipe was driven; App Exposé as a swipe did nothing
-  there, with its trackpad gesture off. On macOS 27.2.1, with a Cobra HyperSpeed over
-  Bluetooth, the Spaces and Mission Control swipes follow the pointer too. Not tried on macOS
-  27: App Exposé as a swipe with its trackpad gesture on, and Natural scrolling turned off.
-  The constants have not been tuned.
+  early, or a quit during one, cancels an open swipe. App Exposé follows the pointer too. Each
+  of them does so only while its gesture is on in System Settings › Trackpad › More Gestures
+  (Mission Control, Swipe between full-screen applications for the Spaces, and App Exposé,
+  which is off out of the box), as the Dock ignores the swipe otherwise. Then the slot is its
+  keyboard shortcut, fired once at 50 points. The settings are read at each press of the
+  button. Launchpad, a custom shortcut, a media key or a mouse click in a slot fire once at 50
+  points too. macOS 27 ignores these event fields, so there each frame goes out as one event
+  with the swipe attached as an IOHIDEvent, through private IOKit and SkyLight calls looked up
+  at run time, and signed by the Natural scrolling setting so it still goes the way of your
+  slots. If one of those calls is missing, the four presets stay keyboard shortcuts (⌃↑ ⌃↓ ⌃←
+  ⌃→), which have to be on in System Settings › Keyboard › Keyboard Shortcuts › Mission
+  Control. The event formats are undocumented macOS behaviour, learned from Mac Mouse Fix, the
+  macOS 27 sign from OpenLogi (both credited in NOTICE.md), and written independently. Tried
+  on a real mouse on macOS 26.3: the Spaces animation follows the pointer for horizontal
+  swipes and a vertical swipe was driven; App Exposé as a swipe did nothing there, with its
+  trackpad gesture off. On macOS 27.2.1, with a Cobra HyperSpeed over Bluetooth, the Spaces
+  and Mission Control swipes follow the pointer too, and did nothing with their trackpad
+  gestures off. The shortcuts in their place then are covered by unit tests but not yet tried
+  on the mouse. Not tried on macOS 27: App Exposé as a swipe with its trackpad gesture on, and
+  Natural scrolling turned off. The constants have not been tuned.
 - **A setting to turn off the swipes that follow the pointer.** The gesture editor has a
   checkbox, "Mission Control and Spaces follow the pointer", on by default. Off, in a gesture
   Mission Control, App Exposé and the two Space presets fire once as their keyboard shortcuts

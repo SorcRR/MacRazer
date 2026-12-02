@@ -54,16 +54,19 @@ final class InteractiveSwipeTests: XCTestCase {
         return defaults
     }
 
-    /// The Dock's App Exposé trackpad gesture, as the remapper reads it at each hold.
+    /// The Dock's trackpad gestures, as the remapper reads them at each hold: every one on
+    /// unless a test turns it off. `reads` is each swipe asked about, in order.
     private final class DockSetting {
-        var appExpose = true
-        var reads = 0
+        var off: Set<SystemSwipe> = []
+        var reads: [SystemSwipe] = []
+
+        func reads(of swipe: SystemSwipe) -> Int { reads.filter { $0 == swipe }.count }
     }
 
     private func output(_ recorded: Recorded, dock: DockSetting = DockSetting()) -> DockSwipeOutput {
         let scale = scale
         return DockSwipeOutput(send: { recorded.frames.append($0) }, scale: { scale },
-                               appExposeEnabled: { dock.reads += 1; return dock.appExpose })
+                               enabled: { dock.reads.append($0); return !dock.off.contains($0) })
     }
 
     /// A remapper with Back as a gesture of `bindings` (all four swipes unless given).
@@ -314,7 +317,7 @@ final class InteractiveSwipeTests: XCTestCase {
         XCTAssertEqual(recorded.frames.count, 2, "once")
     }
 
-    // MARK: App Exposé, and the default gesture
+    // MARK: The trackpad gestures, and the default gesture
 
     /// App Exposé follows the pointer only while the Dock's trackpad gesture for it is on. Off,
     /// as it is out of the box, the Dock would ignore the swipe, so the slot is its ⌃↓ shortcut,
@@ -324,9 +327,11 @@ final class InteractiveSwipeTests: XCTestCase {
         let recorded = Recorded()
         let clock = Clock()
         let dock = DockSetting()
-        dock.appExpose = false
+        dock.off = [.appExpose]
         let r = remapper(recorded, clock: clock, dock: dock)
         send(r, .otherMouseDown)
+        XCTAssertEqual(Set(dock.reads), Set(SystemSwipe.allCases), "each swipe the slots hold, as the hold began")
+        XCTAssertEqual(dock.reads.count, 4, "once each")
         drag(r, clock, dy: 30)
         XCTAssertEqual(recorded.actions, [], "not yet 50 points")
         drag(r, clock, dy: 30)
@@ -334,7 +339,7 @@ final class InteractiveSwipeTests: XCTestCase {
         send(r, .otherMouseUp)
         XCTAssertEqual(recorded.actions, [preset("appExpose")], "the shortcut, once")
         XCTAssertEqual(recorded.frames, [], "nothing for the Dock")
-        XCTAssertEqual(dock.reads, 1, "read as the hold began")
+        XCTAssertEqual(dock.reads(of: .appExpose), 1, "read as the hold began")
 
         // The other swipes still follow the pointer with it off.
         send(r, .otherMouseDown)
@@ -344,7 +349,7 @@ final class InteractiveSwipeTests: XCTestCase {
         XCTAssertEqual(recorded.frames.first?.kind, .vertical)
         XCTAssertLessThan(recorded.frames.first?.progress ?? 0, 0, "Mission Control")
 
-        dock.appExpose = true
+        dock.off = []
         recorded.frames = []
         send(r, .otherMouseDown)
         drag(r, clock, dy: 30)
@@ -352,7 +357,110 @@ final class InteractiveSwipeTests: XCTestCase {
         XCTAssertEqual(recorded.phases.first, .began, "on now: App Exposé follows the pointer")
         XCTAssertGreaterThan(recorded.frames.first?.progress ?? 0, 0)
         XCTAssertEqual(recorded.actions, [preset("appExpose")], "and no shortcut this time")
-        XCTAssertEqual(dock.reads, 3)
+        XCTAssertEqual(dock.reads(of: .appExpose), 3)
+    }
+
+    /// Mission Control follows the pointer only while the Dock's trackpad gesture for it is on.
+    /// Off, the Dock ignores the swipe (seen on macOS 27.2.1), so the slot is its ⌃↑ shortcut,
+    /// fired once at 50 points, and nothing goes to the Dock; App Exposé and the Spaces still
+    /// follow the pointer. Read at each hold, so turning it back on counts from the next press.
+    func testMissionControlIsASwipeOnlyWhileItsTrackpadGestureIsOn() {
+        let recorded = Recorded()
+        let clock = Clock()
+        let dock = DockSetting()
+        dock.off = [.missionControl]
+        let r = remapper(recorded, clock: clock, dock: dock)
+        send(r, .otherMouseDown)
+        drag(r, clock, dy: -30)
+        XCTAssertEqual(recorded.actions, [], "not yet 50 points")
+        drag(r, clock, dy: -30)
+        drag(r, clock, dy: -200)
+        send(r, .otherMouseUp)
+        XCTAssertEqual(recorded.actions, [preset("missionControl")], "the shortcut, once")
+        XCTAssertEqual(recorded.frames, [], "nothing for the Dock")
+        XCTAssertEqual(dock.reads(of: .missionControl), 1, "read as the hold began")
+
+        for (dx, dy, kind) in [(0.0, 30.0, DockSwipe.Kind.vertical), (30, 0, .horizontal), (-30, 0, .horizontal)] {
+            recorded.frames = []
+            send(r, .otherMouseDown)
+            drag(r, clock, dx: Int64(dx), dy: Int64(dy))
+            send(r, .otherMouseUp)
+            XCTAssertEqual(recorded.phases.first, .began, "the others still follow the pointer: \(dx), \(dy)")
+            XCTAssertEqual(recorded.frames.first?.kind, kind)
+        }
+        XCTAssertEqual(recorded.actions, [preset("missionControl")], "and fire nothing")
+
+        dock.off = []
+        recorded.frames = []
+        send(r, .otherMouseDown)
+        drag(r, clock, dy: -30)
+        send(r, .otherMouseUp)
+        XCTAssertEqual(recorded.phases.first, .began, "on now: Mission Control follows the pointer")
+        XCTAssertLessThan(recorded.frames.first?.progress ?? 0, 0)
+        XCTAssertEqual(recorded.actions, [preset("missionControl")], "and no shortcut this time")
+        XCTAssertEqual(dock.reads(of: .missionControl), 5)
+    }
+
+    /// The Spaces follow the pointer only while Swipe between full-screen applications is on.
+    /// Off, the Dock ignores both ways (seen on macOS 27.2.1), so each Space slot is its ⌃← or
+    /// ⌃→ shortcut, fired once at 50 points, and nothing goes to the Dock; Mission Control and
+    /// App Exposé still follow the pointer.
+    func testTheSpacesAreSwipesOnlyWhileTheirTrackpadGestureIsOn() {
+        let recorded = Recorded()
+        let clock = Clock()
+        let dock = DockSetting()
+        dock.off = [.spaceLeft, .spaceRight]
+        let r = remapper(recorded, clock: clock, dock: dock)
+        for (dx, id) in [(-1.0, "spaceLeft"), (1, "spaceRight")] {
+            recorded.actions = []
+            send(r, .otherMouseDown)
+            drag(r, clock, dx: Int64(dx * 30))
+            XCTAssertEqual(recorded.actions, [], "\(id): not yet 50 points")
+            drag(r, clock, dx: Int64(dx * 30))
+            drag(r, clock, dx: Int64(dx * 200))
+            send(r, .otherMouseUp)
+            XCTAssertEqual(recorded.actions, [preset(id)], "\(id): the shortcut, once")
+        }
+        XCTAssertEqual(recorded.frames, [], "nothing for the Dock")
+        XCTAssertEqual(dock.reads(of: .spaceLeft), 2, "read as each hold began")
+        XCTAssertEqual(dock.reads(of: .spaceRight), 2)
+
+        recorded.actions = []
+        for dy in [-30.0, 30] {
+            recorded.frames = []
+            send(r, .otherMouseDown)
+            drag(r, clock, dy: Int64(dy))
+            send(r, .otherMouseUp)
+            XCTAssertEqual(recorded.phases.first, .began, "Mission Control and App Exposé still follow: \(dy)")
+            XCTAssertEqual(recorded.frames.first?.kind, .vertical)
+        }
+        XCTAssertEqual(recorded.actions, [])
+
+        dock.off = []
+        recorded.frames = []
+        send(r, .otherMouseDown)
+        drag(r, clock, dx: -30)
+        send(r, .otherMouseUp)
+        XCTAssertEqual(recorded.phases.first, .began, "on now: the Spaces follow the pointer")
+        XCTAssertEqual(recorded.frames.first?.kind, .horizontal)
+        XCTAssertEqual(recorded.actions, [], "and no shortcut this time")
+    }
+
+    /// With every trackpad gesture off no slot is a swipe, so the hold has no tracker at all:
+    /// it is what it is with following the pointer turned off.
+    func testWithEveryTrackpadGestureOffTheHoldHasNoSwipe() {
+        let recorded = Recorded()
+        let clock = Clock()
+        let dock = DockSetting()
+        dock.off = Set(SystemSwipe.allCases)
+        let r = remapper(recorded, clock: clock, dock: dock)
+        send(r, .otherMouseDown)
+        XCTAssertNotNil(r.gestureHold)
+        XCTAssertNil(r.gestureHold?.swipe, "no tracker")
+        drag(r, clock, dy: -60)
+        send(r, .otherMouseUp)
+        XCTAssertEqual(recorded.actions, [preset("missionControl")])
+        XCTAssertEqual(recorded.frames, [])
     }
 
     /// With App Exposé off and Mission Control up, a swipe up taken back down stops at the start:
@@ -361,7 +469,7 @@ final class InteractiveSwipeTests: XCTestCase {
         let recorded = Recorded()
         let clock = Clock()
         let dock = DockSetting()
-        dock.appExpose = false
+        dock.off = [.appExpose]
         let r = remapper(recorded, clock: clock, dock: dock)
         send(r, .otherMouseDown)
         drag(r, clock, dy: -30)
@@ -451,7 +559,7 @@ final class InteractiveSwipeTests: XCTestCase {
     func testTheEditorSaysTheSystemSwipesFollowThePointer() {
         for longPress in [false, true] {
             let text = RemapView.gestureEditorExplanation(longPress: longPress, followsPointer: true)
-            XCTAssertTrue(text.contains("Mission Control and the Spaces follow the pointer while you hold it, and so does App Exposé with its trackpad gesture on."))
+            XCTAssertTrue(text.contains("Mission Control and the Spaces follow the pointer while you hold it, and so does App Exposé, each while its trackpad gesture is on."))
             XCTAssertFalse(text.contains("\u{2014}"), "no em dash")
             XCTAssertFalse(RemapView.gestureEditorExplanation(longPress: longPress, followsPointer: false)
                 .contains("follow the pointer"), "not where they stay shortcuts")

@@ -69,6 +69,55 @@ final class DockSwipeTests: XCTestCase {
         XCTAssertEqual(allFour.removing(.missionControl).up, nil)
     }
 
+    /// Mission Control is a dock swipe only while the Dock's trackpad gesture for it is on;
+    /// unlike App Exposé's, the setting reads as on unless it says no, as macOS has it out of
+    /// the box.
+    func testMissionControlIsASwipeOnlyWhileItsTrackpadGestureIsOn() {
+        XCTAssertEqual(DockGestures.missionControlKey, "showMissionControlGestureEnabled")
+        XCTAssertTrue(DockGestures.isOn(true as NSNumber, unset: true))
+        XCTAssertTrue(DockGestures.isOn(1 as NSNumber, unset: true))
+        XCTAssertFalse(DockGestures.isOn(false as NSNumber, unset: true))
+        XCTAssertFalse(DockGestures.isOn(0 as NSNumber, unset: true))
+        XCTAssertTrue(DockGestures.isOn(nil, unset: true), "never set: on, the default")
+        XCTAssertTrue(DockGestures.isOn("0" as NSString, unset: true), "not a number: the default")
+
+        XCTAssertEqual(allFour.removing(.missionControl),
+                       SystemSwipeSlots(up: nil, down: .appExpose, left: .spaceLeft, right: .spaceRight))
+    }
+
+    /// The Spaces are a dock swipe only while Swipe between full-screen applications is on,
+    /// with three fingers or four: either key holding 2. 1 (swiping between pages) and 0 are
+    /// off, and so is a key never written, as the Dock reads it. Both Spaces go together.
+    func testTheSpacesAreASwipeOnlyWhileTheirTrackpadGestureIsOn() {
+        XCTAssertEqual(DockGestures.fullScreenSwipeKeys, ["com.apple.trackpad.threeFingerHorizSwipeGesture",
+                                                          "com.apple.trackpad.fourFingerHorizSwipeGesture"])
+        XCTAssertEqual(DockGestures.fullScreenSwipe, 2)
+        let on: [[Any?]] = [[2 as NSNumber, 2 as NSNumber], [2 as NSNumber, 0 as NSNumber],
+                            [1 as NSNumber, 2 as NSNumber], [0 as NSNumber, 2 as NSNumber],
+                            [nil, 2 as NSNumber], [2 as NSNumber, nil], [2.0 as NSNumber, nil]]
+        for values in on {
+            XCTAssertTrue(DockGestures.swipesBetweenSpaces(values), "\(values)")
+        }
+        let off: [[Any?]] = [[0 as NSNumber, 0 as NSNumber], [1 as NSNumber, 0 as NSNumber],
+                             [1 as NSNumber, 1 as NSNumber], [nil, nil], [nil, 0 as NSNumber],
+                             ["2" as NSString, nil], [true as NSNumber, true as NSNumber], []]
+        for values in off {
+            XCTAssertFalse(DockGestures.swipesBetweenSpaces(values), "\(values)")
+        }
+
+        XCTAssertEqual(allFour.removing(.spaceLeft).removing(.spaceRight),
+                       SystemSwipeSlots(up: .missionControl, down: .appExpose))
+    }
+
+    /// A recorder made without a say on the settings takes every swipe as on, so no test
+    /// depends on this Mac's trackpad settings.
+    func testAnOutputWithoutSettingsTakesEverySwipe() {
+        let output = DockSwipeOutput(send: { _ in }, scale: { DockSwipe.Scale(horizontal: 1, vertical: 1) })
+        for swipe in SystemSwipe.allCases {
+            XCTAssertTrue(output.enabled(swipe), "\(swipe)")
+        }
+    }
+
     /// A preset saved without the Fn and numeric pad flags (as before #143) is still the
     /// preset: those flags are added when it's posted anyway.
     func testAPresetSavedWithoutFnIsStillRecognised() {

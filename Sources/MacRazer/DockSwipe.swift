@@ -690,15 +690,17 @@ struct DockSwipeOutput {
     let send: (DockSwipe.Frame) -> Void
     /// The scale for a hold starting now (`DockSwipe.Scale.current`).
     let scale: () -> DockSwipe.Scale
-    /// Whether the Dock acts on an App Exposé swipe now (`DockGestures.appExposeEnabled`),
-    /// asked as each hold starts. Tests say yes unless they test the other way.
-    let appExposeEnabled: () -> Bool
+    /// Whether the Dock acts on a swipe now, as its trackpad gesture is on
+    /// (`DockGestures.isEnabled`). Asked as each hold starts, once for each swipe its slots
+    /// hold. Tests say yes to all unless they test the other way, so none reads this Mac's
+    /// settings.
+    let enabled: (SystemSwipe) -> Bool
 
     init(send: @escaping (DockSwipe.Frame) -> Void, scale: @escaping () -> DockSwipe.Scale,
-         appExposeEnabled: @escaping () -> Bool = { true }) {
+         enabled: @escaping (SystemSwipe) -> Bool = { _ in true }) {
         self.send = send
         self.scale = scale
-        self.appExposeEnabled = appExposeEnabled
+        self.enabled = enabled
     }
 
     /// Posts to the session by this Mac's method (`DockSwipe.method`), or nil where it has
@@ -715,7 +717,7 @@ struct DockSwipeOutput {
         }
         let poster = DockSwipePoster(userData: userData, method: method)
         return DockSwipeOutput(send: poster.post, scale: DockSwipe.Scale.current,
-                               appExposeEnabled: DockGestures.appExposeEnabled)
+                               enabled: DockGestures.isEnabled)
     }
 
     /// Whether this process runs tests: XCTest is loaded in it. Never in the app, which
@@ -723,37 +725,82 @@ struct DockSwipeOutput {
     static let underXCTest = NSClassFromString("XCTestCase") != nil
 }
 
-/// The Dock's own trackpad gesture settings, as far as the dock swipes need them. App
-/// Exposé's is off out of the box, and while it is off the Dock ignores an App Exposé swipe
-/// entirely (seen on macOS 26.3, where it did nothing), so the preset falls back to its ⌃↓
-/// shortcut there (`ButtonRemapper.dockSwipeTracker(for:)`). Mission Control's and the
-/// Spaces' swipes are on out of the box and are always sent. Natural scrolling is here too:
-/// macOS 27 signs an attached swipe by it (`DockSwipe.HIDPayload.orientation`).
+/// The trackpad gesture settings the Dock goes by before it acts on a dock swipe. While the
+/// gesture for a swipe is off in System Settings › Trackpad › More Gestures, the Dock ignores
+/// that swipe entirely, from a mouse too, so its preset falls back to its keyboard shortcut
+/// (`ButtonRemapper.dockSwipeTracker(for:)`). Seen for App Exposé on macOS 26.3, and for
+/// Mission Control and the Spaces on macOS 27.2.1 with a Cobra HyperSpeed, where both did
+/// nothing. Which settings these are, where they live and what one never written means all
+/// come from the macOS 27.2.1 Dock, seen in its binary: `isEnabled(_:)` asks the same values
+/// the same way. An earlier Dock may read them differently or not at all; there a swipe whose
+/// gesture is off only loses following the pointer, as its shortcut still works. Natural
+/// scrolling is here too: macOS 27 signs an attached swipe by it
+/// (`DockSwipe.HIDPayload.orientation`).
 enum DockGestures {
     static let dockDomain = "com.apple.dock"
-    /// System Settings › Trackpad › More Gestures › App Exposé.
+    /// More Gestures › Mission Control, in `dockDomain`. On out of the box: the Dock reads a
+    /// value never written as on.
+    static let missionControlKey = "showMissionControlGestureEnabled"
+    /// More Gestures › App Exposé, in `dockDomain`. Off out of the box: the Dock reads a value
+    /// never written as off.
     static let appExposeKey = "showAppExposeGestureEnabled"
+    /// More Gestures › Swipe between full-screen applications, which is the Spaces swipe: one
+    /// key for three fingers and one for four, in the global domain for this Mac only (what
+    /// `defaults -currentHost read -g` shows). The trackpad's own domains have them too, but
+    /// those aren't what the Dock reads.
+    static let fullScreenSwipeKeys = ["com.apple.trackpad.threeFingerHorizSwipeGesture",
+                                      "com.apple.trackpad.fourFingerHorizSwipeGesture"]
+    /// A `fullScreenSwipeKeys` value that gives those fingers the full-screen swipe. 1 is
+    /// swiping between pages, 0 nothing.
+    static let fullScreenSwipe = 2
     /// System Settings › Mouse (and Trackpad) › Natural scrolling, in the global domain.
     static let naturalScrollingKey = "com.apple.swipescrolldirection"
 
-    /// Read fresh each time: the setting can change in System Settings while MacRazer runs.
-    static func appExposeEnabled() -> Bool {
-        let domain = dockDomain as CFString
-        CFPreferencesAppSynchronize(domain)
-        return isOn(CFPreferencesCopyAppValue(appExposeKey as CFString, domain))
+    /// Whether the Dock acts on `swipe` now. Read fresh each time: the settings can change in
+    /// System Settings while MacRazer runs.
+    static func isEnabled(_ swipe: SystemSwipe) -> Bool {
+        switch swipe {
+        case .missionControl: isOn(dockValue(missionControlKey), unset: true)
+        case .appExpose: isOn(dockValue(appExposeKey))
+        case .spaceLeft, .spaceRight: swipesBetweenSpaces(fullScreenSwipeKeys.map(globalValueForThisMac))
+        }
     }
 
-    /// Read fresh each time, as `appExposeEnabled`.
+    private static func dockValue(_ key: String) -> Any? {
+        let domain = dockDomain as CFString
+        CFPreferencesAppSynchronize(domain)
+        return CFPreferencesCopyAppValue(key as CFString, domain)
+    }
+
+    /// A global value from this Mac's own domain and no other, as the Dock reads the
+    /// full-screen swipe: a value saved for every Mac doesn't count.
+    private static func globalValueForThisMac(_ key: String) -> Any? {
+        CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
+        return CFPreferencesCopyValue(key as CFString, kCFPreferencesAnyApplication,
+                                      kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
+    }
+
+    /// Read fresh each time, as `isEnabled`.
     static func naturalScrolling() -> Bool {
         CFPreferencesAppSynchronize(kCFPreferencesAnyApplication)
         return isNaturalScrolling(CFPreferencesCopyAppValue(naturalScrollingKey as CFString,
                                                             kCFPreferencesAnyApplication))
     }
 
-    /// A stored value as a switch: on only for a number or boolean that says so, so a setting
-    /// never written reads as off, the macOS default.
-    static func isOn(_ value: Any?) -> Bool {
-        (value as? NSNumber)?.boolValue ?? false
+    /// A stored value as a switch: on or off for a number or boolean, and `unset` for a value
+    /// never written (or not a number), which is the gesture's macOS default as the Dock has
+    /// it: off for App Exposé, on for Mission Control.
+    static func isOn(_ value: Any?, unset: Bool = false) -> Bool {
+        (value as? NSNumber)?.boolValue ?? unset
+    }
+
+    /// Whether the Spaces swipe is on, from the `fullScreenSwipeKeys` values in order: one of
+    /// them is `fullScreenSwipe`, as the Dock decides. A value never written counts as
+    /// neither, as in the Dock, so with both unwritten the Spaces are shortcuts. That costs
+    /// little if the Dock would have taken the swipe after all: the shortcut still switches
+    /// Space, only without following the pointer.
+    static func swipesBetweenSpaces(_ values: [Any?]) -> Bool {
+        values.contains { $0 as? Int == fullScreenSwipe }
     }
 
     /// Natural scrolling is on unless stored as off: macOS doesn't write the key until the

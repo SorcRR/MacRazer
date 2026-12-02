@@ -110,7 +110,8 @@ final class GestureSwipeAgreementTests: XCTestCase {
         let bindings: GestureBindings
         /// The slots that follow the pointer, nil for none.
         let slots: SystemSwipeSlots?
-        var appExpose = true
+        /// The swipes whose trackpad gesture is off in the Dock.
+        var off: Set<SystemSwipe> = []
         var followsPointer = true
     }
 
@@ -126,8 +127,15 @@ final class GestureSwipeAgreementTests: XCTestCase {
             Case(name: "one swipe", bindings: GestureBindings(click: click, up: copy, down: paste, left: next, right: sr),
                  slots: SystemSwipeSlots(right: .spaceRight)),
             Case(name: "App Exposé off", bindings: GestureBindings(click: click, up: mc, down: ae, left: copy, right: paste),
-                 slots: SystemSwipeSlots(up: .missionControl), appExpose: false),
+                 slots: SystemSwipeSlots(up: .missionControl), off: [.appExpose]),
             Case(name: "following the pointer off", bindings: .defaults(click: click), slots: nil, followsPointer: false),
+            // After the others, so their holds stay the ones the seed has always given them.
+            Case(name: "Mission Control off", bindings: .defaults(click: click),
+                 slots: SystemSwipeSlots(left: .spaceRight, right: .spaceLeft), off: [.missionControl]),
+            Case(name: "the Spaces off", bindings: GestureBindings(click: click, up: mc, down: ae, left: sl, right: sr),
+                 slots: SystemSwipeSlots(up: .missionControl, down: .appExpose), off: [.spaceLeft, .spaceRight]),
+            Case(name: "every gesture off", bindings: GestureBindings(click: click, up: mc, down: ae, left: sl, right: sr),
+                 slots: nil, off: Set(SystemSwipe.allCases)),
         ]
     }
 
@@ -149,9 +157,9 @@ final class GestureSwipeAgreementTests: XCTestCase {
         var tally: [String: Int] = [:]
         for test in cases {
             let recorded = Recorded()
-            let scale = scale, appExpose = test.appExpose
+            let scale = scale, off = test.off
             let output = DockSwipeOutput(send: { recorded.frames.append($0) }, scale: { scale },
-                                         appExposeEnabled: { appExpose })
+                                         enabled: { !off.contains($0) })
             let defaults = UserDefaults(suiteName: suite)!
             defaults.removePersistentDomain(forName: suite)
             let r = ButtonRemapper(defaults: defaults, actionEmitter: { recorded.actions.append($0) },
