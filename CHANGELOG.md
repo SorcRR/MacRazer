@@ -26,6 +26,9 @@ expect rough edges until 1.0.
   the card is closed.
 
 ### Changed
+- **Viper V4 Pro polling rate over its dongle.** The picker is back. It was hidden after two
+  tests where the rate didn't change, and a newer test changed it fine. It's still marked
+  untested, so the test keeps asking until more owners confirm it.
 - **The Razer Cobra and Cobra Pro ask for a test.** They were marked fully supported from
   the start, with OpenRazer's values, but nobody had tested them with MacRazer. Their controls
   stay as they were. Now the app asks owners to run the device test, and asks again on each
