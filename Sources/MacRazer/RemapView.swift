@@ -422,22 +422,17 @@ struct RemapView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var sideKeypadNote: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "info.circle").foregroundStyle(Color.batteryMid)
-            Text(Self.sideKeypadExplanation())
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.batteryMid.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
-    }
+    private var sideKeypadNote: some View { modelNote(Self.sideKeypadExplanation()) }
 
     private var basiliskButtonLimits: some View {
+        modelNote("The Multi-function/Hypershift trigger remains an onboard modifier. This firmware does not expose it for Bluetooth remapping. DPI Cycle can be configured through the mouse's Bluetooth control channel.")
+    }
+
+    /// A note about what one model's buttons can't do, in the page's info style.
+    private func modelNote(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "info.circle").foregroundStyle(Color.batteryMid)
-            Text("The Multi-function/Hypershift trigger remains an onboard modifier. This firmware does not expose it for Bluetooth remapping. DPI Cycle can be configured through the mouse's Bluetooth control channel.")
+            Text(text)
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
