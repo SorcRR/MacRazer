@@ -178,7 +178,8 @@ struct RazerDeviceInfo {
     /// not the slot in use) as keyboard keys 1-7, likely the 7 button ring. The event tap
     /// can't tell those keys from the real keyboard, so the Buttons page never hears them and
     /// says so instead. Remapping them needs a write to the mouse's own button table over
-    /// USB, which no report has confirmed.
+    /// USB, which no report has confirmed. Its device test also reads those entries on the
+    /// slot in use (`DeviceTestSteps.readSideKeypad`), to find out where a write would go.
     var sideKeysTypeNumbers = false
 }
 

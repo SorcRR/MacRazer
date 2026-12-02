@@ -661,7 +661,64 @@ enum DeviceTestSteps {
         if !probes.isEmpty {
             data.buttonTable = readButtonTable(channel, answered: probes.compactMap(\.response))
         }
+        if registry?.sideKeysTypeNumbers == true {
+            data.reads += readSideKeypad(channel, activeSlot: activeSlot(in: data.reads))
+        }
         return data
+    }
+
+    /// The Naga Trinity's 7 button ring (ids 80-86, 0x50-0x56) and five ids past it, where a
+    /// 12 button plate's entries would likely be. One report read the ring as keys 1-7, but
+    /// `readButtonTable` sends VARSTORE (slot 1) and that owner was on slot 2. These reads ask
+    /// the other slots, so a report can show whether 02/8C's first argument picks the slot,
+    /// before anything writes to the table.
+    static let sideKeypadIds = UInt8(0x50)...0x5B
+
+    /// Slot 0, which over Bluetooth on the Basilisk V4 Pro means the slot in use, then the
+    /// active slot when it isn't 1 (the table sweep already read slot 1).
+    static func sideKeypadSlots(activeSlot: UInt8?) -> [UInt8] {
+        guard let activeSlot, activeSlot != 0x01 else { return [0x00] }
+        return [0x00, activeSlot]
+    }
+
+    /// The slot the `activeProfileSlot` read answered with, when it's one a mouse can have.
+    static func activeSlot(in reads: [DeviceReport.CapabilityRead]) -> UInt8? {
+        guard let read = reads.first(where: { $0.name == "activeProfileSlot" }), read.answer == .answered,
+              let slot = read.response?.first, (1...5).contains(slot) else { return nil }
+        return slot
+    }
+
+    /// `buttonFunctionRead` on each of `sideKeypadSlots`, for each of `sideKeypadIds`. Reads
+    /// only. Each is named for the slot it asked ("buttonFunctionSlot2"), since the answer's
+    /// first byte may echo another one. A slot stops after three timeouts in a row.
+    static func readSideKeypad(_ channel: DeviceProbeChannel, activeSlot: UInt8?) -> [DeviceReport.CapabilityRead] {
+        var reads: [DeviceReport.CapabilityRead] = []
+        for slot in sideKeypadSlots(activeSlot: activeSlot) {
+            var timeouts = 0
+            for id in sideKeypadIds {
+                var report = buttonFunctionRead(id)
+                report.arguments[0] = slot
+                var read = DeviceReport.CapabilityRead(name: "buttonFunctionSlot\(slot)", commandClass: 0x02,
+                                                       commandId: 0x8C, answer: .noAnswer)
+                do {
+                    let answer = try channel.sendWithRetry(report, attempts: 1)
+                    timeouts = 0
+                    read.answer = .answered
+                    read.response = Array(answer.arguments.prefix(capabilityResponseBytes))
+                } catch HIDDevice.HIDError.commandFailed {
+                    timeouts = 0
+                    read.answer = .failed
+                } catch HIDDevice.HIDError.notSupported {
+                    timeouts = 0
+                    read.answer = .notSupported
+                } catch {
+                    timeouts += 1
+                }
+                reads.append(read)
+                if timeouts == 3 { break }
+            }
+        }
+        return reads
     }
 
     /// A button function table entry on the base layer: args [VARSTORE, id, layer 0], and
