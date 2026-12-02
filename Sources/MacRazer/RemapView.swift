@@ -172,6 +172,13 @@ struct RemapView: View {
             + "its clicks. Quit \(pronoun) and try again."
     }
 
+    /// Why a Naga's side keypad doesn't show up here (`RazerDevices.sideKeysTypeNumbers`).
+    nonisolated static func sideKeypadExplanation() -> String {
+        "The 7 and 12 button side plates type number keys (1, 2, 3 and on), not mouse "
+            + "buttons. macOS can't tell those keys from your keyboard's, so MacRazer can't "
+            + "remap them yet."
+    }
+
     /// How the gesture editor says a gesture is made.
     nonisolated static func gestureEditorExplanation() -> String {
         "Hold the button and move the mouse up, down, left or right. "
@@ -187,6 +194,7 @@ struct RemapView: View {
             }
         }
         if remapper.isBasiliskV3XHyperSpeed { basiliskButtonLimits }
+        if remapper.sideKeysTypeNumbers { sideKeypadNote }
     }
 
     private func endRecording() {
@@ -412,6 +420,18 @@ struct RemapView: View {
              + "pointing device. Mappings are saved automatically.")
             .font(.system(size: 10)).foregroundStyle(.tertiary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var sideKeypadNote: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "info.circle").foregroundStyle(Color.batteryMid)
+            Text(Self.sideKeypadExplanation())
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.batteryMid.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var basiliskButtonLimits: some View {

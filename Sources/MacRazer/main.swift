@@ -601,11 +601,12 @@ case "render-remap":
     clearRenderRemapSuite()
     defer { clearRenderRemapSuite() }
     let r = renderRemapper()
-    r.loadPreviewState(gesture: args.contains("gesture"))
+    if args.contains("naga") { r.loadPreviewNagaTrinity() } else { r.loadPreviewState(gesture: args.contains("gesture")) }
     // `wide`: the popover's two-column Buttons page, with the DPI button section.
     // `side-buttons`: the window with the notice for side buttons saved to other functions.
     // `gesture`: the window with the gesture editor open on a gesture button.
     // `tip`: the window with the one tip note, after the first mapping that works.
+    // `naga`: the window for a Naga Trinity, with the note on its number key side plates.
     if args.contains("tip") {
         writeHostedPNG(RemapView(remapper: r, previewTipNote: true), look: renderLook(args), to: path)
     } else if args.contains("gesture") {

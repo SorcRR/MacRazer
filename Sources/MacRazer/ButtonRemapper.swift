@@ -253,6 +253,10 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     var isBasiliskV3XHyperSpeed: Bool {
         activeKey != "none" && (activeDeviceID.map(RazerDevices.supportsDpiButtonBinding(pid:)) ?? false)
     }
+    /// The connected mouse's side keypad types number keys (`RazerDevices.sideKeysTypeNumbers`).
+    var sideKeysTypeNumbers: Bool {
+        activeKey != "none" && (activeDeviceID.map(RazerDevices.sideKeysTypeNumbers(pid:)) ?? false)
+    }
     var remappingPermissionsGranted: Bool { accessibilityGranted && eventTapAvailable }
     private var defaultsKey: String { "buttonMappings-\(activeKey)" }
     /// Mirrors `MouseController.connected` (wired in AppDelegate; main-thread, same as the
@@ -482,6 +486,12 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
 
     /// Mock state for the `render-remap` preview command. `gesture` adds a gesture on button
     /// 6 (5), for `render-remap gesture`; the other previews and screenshots keep two remaps.
+    /// For the `render-remap naga` preview: a Naga Trinity is the connected mouse.
+    func loadPreviewNagaTrinity() {
+        setActiveDevice("preview-naga-trinity", deviceID: 0x0067)
+        loadPreviewState()
+    }
+
     func loadPreviewState(gesture: Bool = false) {
         accessibilityGranted = true
         eventTapAvailable = true

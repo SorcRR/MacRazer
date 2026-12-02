@@ -7,6 +7,10 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Naga Trinity side plates on the Buttons page.** The 7 and 12 button side plates type
+  number keys, not mouse buttons, so the page never heard them and didn't say why. It now
+  says so when a Naga Trinity is connected. Remapping them on the mouse itself is being
+  looked at.
 - **Mamba Wireless on its cable.** Battery, DPI and polling rate work. Lighting stays hidden
   for now: the test saw no change, and the mouse was on its second onboard profile, like the
   Naga Trinity. Its next test uses the profile in use. Its receiver is listed too, untested,
