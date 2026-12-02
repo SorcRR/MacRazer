@@ -58,6 +58,10 @@ expect rough edges until 1.0.
   so its UNTESTED tag comes off.
 
 ### Fixed
+- **The lighting effect shows as set after a relaunch.** A mouse set to Spectrum, say, showed
+  Static in the app after a restart. MacRazer can't read the effect from the mouse, so it now
+  remembers the effect and colour it last set on each mouse. It shows them again, and sends
+  nothing.
 - **No more "unknown subview" warning in the system log** when a window opens. The glass and
   tint behind each window now sit inside the window's own content, and so does the holiday
   background, instead of in the part of the window AppKit draws itself.
