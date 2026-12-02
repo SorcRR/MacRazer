@@ -173,6 +173,13 @@ struct RazerDeviceInfo {
     /// the other's dongle. Nil means the name without its link in brackets. Only for pairing
     /// rows; usage stats and the UI still use `name`.
     var model: String? = nil
+    /// True for a mouse whose side keypad plates type keyboard keys (1, 2, 3 and on), not
+    /// mouse buttons. One Naga Trinity report read ids 80-86 of its button table (on slot 1,
+    /// not the slot in use) as keyboard keys 1-7, likely the 7 button ring. The event tap
+    /// can't tell those keys from the real keyboard, so the Buttons page never hears them and
+    /// says so instead. Remapping them needs a write to the mouse's own button table over
+    /// USB, which no report has confirmed.
+    var sideKeysTypeNumbers = false
 }
 
 enum RazerDevices {
@@ -409,7 +416,7 @@ enum RazerDevices {
         // that isn't active is acked and changes nothing, which would explain both misses.
         // Lighting is hidden until a report shows it working. Its effects also go to each
         // zone (`effectZones`), in case ZERO_LED is the problem instead.
-        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery], sideKeysTypeNumbers: true),
         // Naga Classic Edition (in-app report on 0.10.0, firmware v1.0, credit spellbook):
         // wired only, so no battery (0x05). DPI and stages, polling and lighting passed with
         // 0x1f. LOGO and SCROLL answer brightness, both dimmed and came back, and the red
@@ -1119,6 +1126,7 @@ enum RazerDevices {
     static func canCharge(pid: Int) -> Bool { info(pid: pid)?.canCharge ?? true }
     static func maxDPI(pid: Int) -> Int { info(pid: pid)?.maxDPI ?? 26000 }
     static func supportsDpiButtonBinding(pid: Int) -> Bool { info(pid: pid)?.supportsDpiButtonBinding ?? false }
+    static func sideKeysTypeNumbers(pid: Int) -> Bool { info(pid: pid)?.sideKeysTypeNumbers ?? false }
     static func supportsSleepTimeout(pid: Int) -> Bool { info(pid: pid)?.supportsSleepTimeout ?? false }
     static func detectsOnboardSideButtonRemaps(pid: Int) -> Bool { info(pid: pid)?.detectsOnboardSideButtonRemaps ?? false }
     static func supportsStageEditing(pid: Int) -> Bool { info(pid: pid)?.supportsStageEditing ?? false }

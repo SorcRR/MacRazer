@@ -172,6 +172,13 @@ struct RemapView: View {
             + "its clicks. Quit \(pronoun) and try again."
     }
 
+    /// Why a Naga's side keypad doesn't show up here (`RazerDevices.sideKeysTypeNumbers`).
+    nonisolated static func sideKeypadExplanation() -> String {
+        "The 7 and 12 button side plates type number keys (1, 2, 3 and on), not mouse "
+            + "buttons. macOS can't tell those keys from your keyboard's, so MacRazer can't "
+            + "remap them yet."
+    }
+
     /// How the gesture editor says a gesture is made.
     nonisolated static func gestureEditorExplanation() -> String {
         "Hold the button and move the mouse up, down, left or right. "
@@ -187,6 +194,7 @@ struct RemapView: View {
             }
         }
         if remapper.isBasiliskV3XHyperSpeed { basiliskButtonLimits }
+        if remapper.sideKeysTypeNumbers { sideKeypadNote }
     }
 
     private func endRecording() {
@@ -414,10 +422,17 @@ struct RemapView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    private var sideKeypadNote: some View { modelNote(Self.sideKeypadExplanation()) }
+
     private var basiliskButtonLimits: some View {
+        modelNote("The Multi-function/Hypershift trigger remains an onboard modifier. This firmware does not expose it for Bluetooth remapping. DPI Cycle can be configured through the mouse's Bluetooth control channel.")
+    }
+
+    /// A note about what one model's buttons can't do, in the page's info style.
+    private func modelNote(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "info.circle").foregroundStyle(Color.batteryMid)
-            Text("The Multi-function/Hypershift trigger remains an onboard modifier. This firmware does not expose it for Bluetooth remapping. DPI Cycle can be configured through the mouse's Bluetooth control channel.")
+            Text(text)
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

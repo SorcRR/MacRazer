@@ -7,6 +7,10 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Naga Trinity side plates on the Buttons page.** The 7 and 12 button side plates type
+  number keys, not mouse buttons, so the page never heard them and didn't say why. It now
+  says so when a Naga Trinity is connected. Remapping them on the mouse itself is being
+  looked at.
 - **Huntsman Mini keyboard lighting.** It gets its own card in the popover, for its colour,
   effect and brightness, like the Cynosa Chroma. It's untested, so the card offers the
   lighting test. The Japanese layout is listed too.
