@@ -555,14 +555,32 @@ four system presets does not fire once: it drives a swipe that follows the point
  it opens an app, once at 50 points. The event format is undocumented macOS behaviour, learned
  from Mac Mouse Fix (credited in NOTICE.md, with InstantSpaceSwitcher for the direction) and
  written independently: facts only, no code taken.
-  - **App Exposé needs the Dock's trackpad gesture.** The Dock ignores an App Exposé swipe
-   while System Settings › Trackpad › More Gestures › App Exposé is off, which it is out of the
-   box (`showAppExposeGestureEnabled` in the `com.apple.dock` domain; on macOS 26.3 the swipe
-   did nothing there). So `dockSwipeTracker(for:)` asks `DockSwipeOutput.appExposeEnabled`
-   (`DockGestures.appExposeEnabled`, read fresh at every hold) and, while it is off, takes App
-   Exposé out of the slots (`SystemSwipeSlots.removing`): the slot is then its ⌃↓ shortcut,
-   fired once at 50 points by the discrete swipe. Mission Control's and the Spaces' trackpad
-   gestures are on out of the box, and those swipes are always sent.
+  - **Each swipe needs the Dock's trackpad gesture.** The Dock ignores a swipe while its
+   gesture in System Settings › Trackpad › More Gestures is off: App Exposé's did nothing on
+   macOS 26.3 with it off (as it is out of the box), and Mission Control's and the Spaces' did
+   nothing on macOS 27.2.1 with theirs off. So `dockSwipeTracker(for:)` asks
+   `DockSwipeOutput.enabled(_:)` once for each swipe the slots hold, at every hold, and takes
+   each one that is off out of the slots (`SystemSwipeSlots.removing`): that slot is then its
+   shortcut (⌃↑, ⌃↓, ⌃← or ⌃→), fired once at 50 points by the discrete swipe. With all of
+   them off there is no tracker. The app's `enabled` is `DockGestures.isEnabled(_:)`, which
+   reads the settings fresh each time the way the macOS 27.2.1 Dock does (seen in its
+   binary). Mission Control: `showMissionControlGestureEnabled` in `com.apple.dock`, on unless
+   stored as off (`isOn(_:unset: true)`). App Exposé: `showAppExposeGestureEnabled` in
+   `com.apple.dock`, off unless stored as on. Both Spaces: Swipe between full-screen
+   applications, stored as `com.apple.trackpad.threeFingerHorizSwipeGesture` and
+   `com.apple.trackpad.fourFingerHorizSwipeGesture` in the global domain for this Mac only
+   (`kCFPreferencesCurrentHost`, what `defaults -currentHost read -g` shows), and on when
+   either is 2 (`fullScreenSwipe`; 1 is swiping between pages, 0 off), as the Dock decides
+   (`swipesBetweenSpaces`). A key never written counts as off, as in the Dock, so with both
+   unwritten the Spaces are shortcuts. The trackpad's own domains
+   (`com.apple.AppleMultitouchTrackpad`, `com.apple.driver.AppleBluetoothMultitouch.trackpad`)
+   hold the same choice as `TrackpadThreeFingerHorizSwipeGesture` and
+   `TrackpadFourFingerHorizSwipeGesture`, but the Dock doesn't read those. An earlier Dock may
+   read these differently or not gate the swipes on them at all; there, and wherever this
+   reading is wrong the safe way, a swipe whose gesture is off only loses following the
+   pointer, as its shortcut still works. Tests never read this Mac's settings: a
+   `DockSwipeOutput` made without `enabled` takes every swipe as on, and the tests that need
+   one off pass their own.
   - **Tracker** (`DockSwipeTracker`, a pure struct fed every pointer move with a time).
    `SystemSwipeSlots` (made once at `beginGesture` by `dockSwipeTracker(for:)`, nil when no slot
    is a system swipe) says which swipe each direction holds. Inside `deadZone` (12 points)
@@ -667,8 +685,11 @@ four system presets does not fire once: it drives a swipe that follows the point
    pointer for horizontal swipes, and a vertical swipe was driven. App Exposé as a swipe did
    nothing there with its trackpad gesture off, hence the fallback above; with the gesture on
    it has not been tried. On macOS 27.2.1 (a Cobra HyperSpeed over Bluetooth) the Spaces and
-   Mission Control swipes follow the pointer with the attached method. Not yet tried on macOS
-   27: App Exposé as a swipe with its trackpad gesture on, and Natural scrolling turned off.
+   Mission Control swipes follow the pointer with the attached method, and did nothing with
+   Mission Control and Swipe between full-screen applications turned off in More Gestures.
+   The fallback to their shortcuts then is covered by unit tests, not yet tried on the mouse.
+   Not yet tried on macOS 27: App Exposé as a swipe with its trackpad gesture on, and Natural
+   scrolling turned off.
    Building 200,000 attached events without posting them grew the heap by under 200 bytes. The
    constants (the scale, the dead zone) have not been tuned.
   - **Turning it off** (`ButtonRemapper.systemSwipesFollowPointer`, `RemapView`'s checkbox titled
@@ -1294,7 +1315,7 @@ that path draws the content but needs an explicit size, since there is no window
 | `ColorPickerPage.swift` | Inline hue/sat colour wheel page + shared `BackButton`. |
 | `ButtonRemapper.swift` | CGEvent tap, action model (`RemapAction`, `GestureBindings`, `GestureSlot`), presets, `LaunchpadApp`, gesture holds, the DPI button (F20 on the Basilisk V3 X, private keys and driver mode on the Cobra), persistence, Accessibility. |
 | `GestureRecognizer.swift` | `GestureDirection` and the pure `GestureRecognizer`: the net movement of one hold to at most one swipe. |
-| `DockSwipe.swift` | The trackpad's dock swipe from a mouse: the event format (`DockSwipe`), `SystemSwipe` and `SystemSwipeSlots`, the pure `DockSwipeTracker`, `DockSwipeOutput` and `DockSwipePoster`, `DockGestures` (the Dock's App Exposé trackpad setting, Natural scrolling). Mission Control, App Exposé and Spaces follow the pointer in a gesture: CGEvent fields on macOS 26 and earlier, an attached IOHIDEvent on macOS 27 and later. |
+| `DockSwipe.swift` | The trackpad's dock swipe from a mouse: the event format (`DockSwipe`), `SystemSwipe` and `SystemSwipeSlots`, the pure `DockSwipeTracker`, `DockSwipeOutput` and `DockSwipePoster`, `DockGestures` (the trackpad gesture settings the Dock goes by for Mission Control, App Exposé and the Spaces, and Natural scrolling). Mission Control, App Exposé and Spaces follow the pointer in a gesture: CGEvent fields on macOS 26 and earlier, an attached IOHIDEvent on macOS 27 and later. |
 | `RemapView.swift` | Button-config UI (inline + window), the shared action menu, gesture editor, DPI button section, key recorder. |
 | `RemapWindowController.swift` | Standalone window host for the remap UI. |
 | `DeviceProbe.swift` | The probes shared by the CLI and the device test. |

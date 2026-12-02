@@ -188,8 +188,8 @@ struct RemapView: View {
     /// covers.
     nonisolated static func gestureEditorExplanation(longPress: Bool = false,
                                                      followsPointer: Bool = DockSwipe.isSupported) -> String {
-        let swipes = "Mission Control and the Spaces follow the pointer while you hold it, and so does App Exposé "
-            + "with its trackpad gesture on. "
+        let swipes = "Mission Control and the Spaces follow the pointer while you hold it, and so does App Exposé, "
+            + "each while its trackpad gesture is on. "
         return longPress
             ? "Hold the DPI button until the gesture starts (about a second), then move the mouse up, "
                 + "down, left or right. " + (followsPointer ? swipes : "") + "A short press does Click. "

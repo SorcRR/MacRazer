@@ -281,10 +281,12 @@ moving and the **Click** action runs.
     opposite Space Left, App Exposé opposite Mission Control). Otherwise the swipe stops at its
     start: you can take it back, but not turn it into something else. With the defaults, a
     swipe up taken back down stops at the start rather than opening Launchpad.
-  - **App Exposé** follows the pointer too, but only while its trackpad gesture is on (System
-    Settings › Trackpad › More Gestures › App Exposé, off out of the box): the Dock ignores the
-    swipe otherwise. While it is off, App Exposé in a slot is the ⌃↓ shortcut, fired once at 50
-    points. MacRazer looks at that setting each time you press the button.
+  - **App Exposé** follows the pointer too.
+  - **Each one needs its trackpad gesture.** The Dock ignores the swipe while its gesture is
+    off in System Settings › Trackpad › More Gestures: Mission Control, Swipe between
+    full-screen applications for the Spaces, and App Exposé, which is off out of the box. While
+    one is off, its preset in a slot is its keyboard shortcut (⌃↑, ⌃←, ⌃→ or ⌃↓), fired once
+    at 50 points. MacRazer looks at these settings each time you press the button.
   - How far you have to move scales with the screen under the pointer: about one screen width
     for a Space, and the screen's height for Mission Control. These numbers are untuned
     starting points.
@@ -305,8 +307,10 @@ moving and the **Click** action runs.
     horizontal swipes, and a vertical swipe was driven. App Exposé as a swipe did nothing
     there, with its trackpad gesture off, which is why it falls back to the shortcut. On macOS
     27.2.1, with a Cobra HyperSpeed over Bluetooth, the Spaces and Mission Control swipes
-    follow the pointer too. Not yet tried on macOS 27: App Exposé as a swipe with its trackpad
-    gesture on, and Natural scrolling turned off.
+    follow the pointer too, and did nothing with their trackpad gestures off. Falling back to
+    the shortcuts then is covered by unit tests but not yet tried on the mouse. Not yet tried
+    on macOS 27: App Exposé as a swipe with its trackpad gesture on, and Natural scrolling
+    turned off.
   - **Turning it off.** The gesture editor has a checkbox, "Mission Control and Spaces follow
     the pointer", on by default and shown only where macOS can do these swipes. Off, in a
     gesture Mission Control, App Exposé and the two Space presets fire once as their keyboard

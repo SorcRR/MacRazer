@@ -1055,15 +1055,19 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// they don't follow the pointer here (no `dockSwipes`, or `systemSwipesFollowPointer`
     /// off). The scale is the screen's as the hold starts.
     ///
-    /// App Exposé is a swipe only while the Dock's trackpad gesture for it is on: off, which it
-    /// is out of the box, the Dock ignores the swipe and nothing at all would happen. So then it
-    /// stays out of the tracker and is the ⌃↓ shortcut its slot holds, fired once at 50 points
-    /// like any other action. Asked at every hold, so a change in System Settings counts from
-    /// the next press.
+    /// Each system swipe is a swipe only while the Dock's trackpad gesture for it is on
+    /// (`DockSwipeOutput.enabled`): off, the Dock ignores the swipe and nothing at all would
+    /// happen. App Exposé's is off out of the box; Mission Control's and the Spaces' can be
+    /// turned off. A swipe whose gesture is off stays out of the tracker and is the shortcut
+    /// its slot holds (⌃↑, ⌃↓, ⌃← or ⌃→), fired once at 50 points like any other action. Asked
+    /// at every hold, once for each swipe the slots hold, so a change in System Settings counts
+    /// from the next press.
     private func dockSwipeTracker(for bindings: GestureBindings) -> DockSwipeTracker? {
         guard let dockSwipes, systemSwipesFollowPointer else { return nil }
         var slots = SystemSwipeSlots(bindings)
-        if slots.contains(.appExpose), !dockSwipes.appExposeEnabled() { slots = slots.removing(.appExpose) }
+        for swipe in SystemSwipe.allCases where slots.contains(swipe) && !dockSwipes.enabled(swipe) {
+            slots = slots.removing(swipe)
+        }
         guard !slots.isEmpty else { return nil }
         return DockSwipeTracker(slots: slots, scale: dockSwipes.scale(), at: clock())
     }

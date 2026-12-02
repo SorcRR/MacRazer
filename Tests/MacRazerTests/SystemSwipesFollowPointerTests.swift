@@ -62,11 +62,11 @@ final class SystemSwipesFollowPointerTests: XCTestCase {
         return defaults
     }
 
-    /// Where the swipes go: the recorder, with the Dock's App Exposé gesture on, so App Exposé
-    /// is a shortcut only because of the setting.
+    /// Where the swipes go: the recorder, with every one of the Dock's trackpad gestures on, so
+    /// a preset is a shortcut only because of the setting.
     private func output(_ recorded: Recorded) -> DockSwipeOutput {
         let scale = scale
-        return DockSwipeOutput(send: { recorded.frames.append($0) }, scale: { scale }, appExposeEnabled: { true })
+        return DockSwipeOutput(send: { recorded.frames.append($0) }, scale: { scale }, enabled: { _ in true })
     }
 
     /// A remapper with Back as a gesture of `bindings`, on `defaults`.
