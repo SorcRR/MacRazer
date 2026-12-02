@@ -690,32 +690,24 @@ enum DeviceTestSteps {
 
     /// `buttonFunctionRead` on each of `sideKeypadSlots`, for each of `sideKeypadIds`. Reads
     /// only. Each is named for the slot it asked ("buttonFunctionSlot2"), since the answer's
-    /// first byte may echo another one. A slot stops after three timeouts in a row.
+    /// first byte may echo another one. Every read is the same command, so a reply that
+    /// doesn't echo the id asked is a leftover from the last one and counts as no answer, as
+    /// in `readButtonTable`. A slot stops after three of those or timeouts in a row.
     static func readSideKeypad(_ channel: DeviceProbeChannel, activeSlot: UInt8?) -> [DeviceReport.CapabilityRead] {
         var reads: [DeviceReport.CapabilityRead] = []
         for slot in sideKeypadSlots(activeSlot: activeSlot) {
-            var timeouts = 0
+            var silent = 0
             for id in sideKeypadIds {
                 var report = buttonFunctionRead(id)
                 report.arguments[0] = slot
-                var read = DeviceReport.CapabilityRead(name: "buttonFunctionSlot\(slot)", commandClass: 0x02,
-                                                       commandId: 0x8C, answer: .noAnswer)
-                do {
-                    let answer = try channel.sendWithRetry(report, attempts: 1)
-                    timeouts = 0
-                    read.answer = .answered
-                    read.response = Array(answer.arguments.prefix(capabilityResponseBytes))
-                } catch HIDDevice.HIDError.commandFailed {
-                    timeouts = 0
-                    read.answer = .failed
-                } catch HIDDevice.HIDError.notSupported {
-                    timeouts = 0
-                    read.answer = .notSupported
-                } catch {
-                    timeouts += 1
+                var read = capabilityRead("buttonFunctionSlot\(slot)", report, channel)
+                if read.answer == .answered, read.response.map({ $0.count < 2 || $0[1] != id }) ?? true {
+                    read.answer = .noAnswer
+                    read.response = nil
                 }
+                silent = read.answer == .noAnswer ? silent + 1 : 0
                 reads.append(read)
-                if timeouts == 3 { break }
+                if silent == 3 { break }
             }
         }
         return reads
@@ -775,23 +767,26 @@ enum DeviceTestSteps {
     /// didn't come back. The answers are the evidence, so no exchanges are kept: they would
     /// only repeat them.
     static func readCapabilities(_ channel: DeviceProbeChannel) -> DeviceReport.CapabilitiesData {
-        DeviceReport.CapabilitiesData(reads: capabilityReads.map { name, report in
-            var read = DeviceReport.CapabilityRead(
-                name: name, commandClass: report.commandClass, commandId: report.commandId,
-                led: report.commandClass == 0x0F ? report.arguments[1] : nil, answer: .noAnswer)
-            do {
-                let answer = try channel.sendWithRetry(report, attempts: 1)
-                read.answer = .answered
-                read.response = Array(answer.arguments.prefix(capabilityResponseBytes))
-            } catch HIDDevice.HIDError.commandFailed {
-                read.answer = .failed
-            } catch HIDDevice.HIDError.notSupported {
-                read.answer = .notSupported
-            } catch {
-                read.answer = .noAnswer
-            }
-            return read
-        })
+        DeviceReport.CapabilitiesData(reads: capabilityReads.map { name, report in capabilityRead(name, report, channel) })
+    }
+
+    /// One read, asked once, with its answer sorted by what came back.
+    static func capabilityRead(_ name: String, _ report: RazerReport, _ channel: DeviceProbeChannel) -> DeviceReport.CapabilityRead {
+        var read = DeviceReport.CapabilityRead(
+            name: name, commandClass: report.commandClass, commandId: report.commandId,
+            led: report.commandClass == 0x0F ? report.arguments[1] : nil, answer: .noAnswer)
+        do {
+            let answer = try channel.sendWithRetry(report, attempts: 1)
+            read.answer = .answered
+            read.response = Array(answer.arguments.prefix(capabilityResponseBytes))
+        } catch HIDDevice.HIDError.commandFailed {
+            read.answer = .failed
+        } catch HIDDevice.HIDError.notSupported {
+            read.answer = .notSupported
+        } catch {
+            read.answer = .noAnswer
+        }
+        return read
     }
 
     // MARK: Bluetooth

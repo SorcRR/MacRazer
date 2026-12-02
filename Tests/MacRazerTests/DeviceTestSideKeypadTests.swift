@@ -62,6 +62,23 @@ final class DeviceTestSideKeypadTests: XCTestCase {
         XCTAssertNil(slot2[1].response)
     }
 
+    func testAReplyForAnotherIdIsNoAnswer() {
+        /// Replays the first reply it gave for every later id.
+        final class Mouse: DeviceProbeChannel {
+            var first: RazerReport?
+            func send(_ report: RazerReport) throws -> RazerReport { try sendWithRetry(report, attempts: 1) }
+            func sendWithRetry(_ report: RazerReport, attempts: Int) throws -> RazerReport {
+                if let first { return first }
+                first = report
+                return report
+            }
+        }
+        let reads = DeviceTestSteps.readSideKeypad(Mouse(), activeSlot: nil)
+        XCTAssertEqual(reads.map(\.answer), [.answered, .noAnswer, .noAnswer, .noAnswer],
+                       "0x50 answers, then three leftovers end the slot")
+        XCTAssertNil(reads[1].response)
+    }
+
     func testOnlyTheTrinityAsksAndItFitsTheWorkersLimit() throws {
         let mouse = FakeMouse()
         mouse.answers(DeviceTestSteps.activeSlotRead) { $0[0] = 0x02 }
