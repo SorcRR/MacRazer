@@ -231,8 +231,8 @@ final class RazerDevicesTests: XCTestCase {
     func testLinksToTest() {
         typealias Link = RazerDevices.LinkToTest
         // A row for the other link that isn't fully supported: named, with what it needs.
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00CE), [Link(connection: .wired, missing: [.lighting])],
-                       "the dongle is fully supported now")
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EC), [Link(connection: .wirelessDongle, missing: [.polling])],
+                       "Basilisk V4 HyperSpeed: its dongle's polling rate still waits")
         // Polling counts too on a polling_rate2 mouse: the test now checks it there.
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EB), [Link(connection: .wirelessDongle, missing: [.polling])])
         // Fully supported on every link it has a row for.
@@ -486,13 +486,13 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(ask.elsewhere, [.dpi, .lighting])
         XCTAssertEqual(ask.here, [])
         XCTAssertTrue(ask.nothingToRunHere)
-        XCTAssertTrue(ask.needsReport, "its cable still has lighting to confirm")
+        XCTAssertFalse(ask.needsReport, "its cable has confirmed lighting, so no other link has anything to show")
         XCTAssertEqual(RazerDevices.ask(pid: 0x00E3).elsewhere, [], "a USB test checks its own link")
         XCTAssertFalse(RazerDevices.writesDPI(pid: 0x00CE), "nobody has set its DPI over Bluetooth")
         XCTAssertTrue(RazerDevices.writesDPI(pid: 0x00BA), "the V3 X's Bluetooth DPI is verified")
         XCTAssertTrue(RazerDevices.writesDPI(pid: 0x00E3), "over USB an unverified DPI is still offered")
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00CE).map(\.connection), [.wired],
-                       "its cable still has lighting to confirm, so that's what it asks for")
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00CE).map(\.connection), [],
+                       "its cable and dongle have confirmed everything, so it asks for neither")
         XCTAssertFalse(RazerDevices.linksToTest(besides: 0x00CC).contains { $0.connection == .bluetooth },
                        "the cable isn't sent to a Bluetooth test that can't help")
     }
@@ -561,8 +561,6 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0034), [], "wired only, no battery")
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x0034), 8200)
 
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x00CC), [.lighting], "Basilisk V3 Pro 35K")
-        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00CC), "acknowledged but nothing changed")
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00CC), 35000)
         XCTAssertEqual(RazerDevices.info(pid: 0x00CC)?.extraBrightnessLeds, [Razer.scrollLed])
 
@@ -881,10 +879,20 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.unverified(pid: 0x0086), [])
         XCTAssertEqual(RazerDevices.connection(pid: 0x0086), .wired)
         XCTAssertEqual(RazerDevices.info(pid: 0x0086)?.extraBrightnessLeds, [Razer.scrollLed])
-        // Its dongle and the V3 Pro 35K cable still wait.
+        // Its dongle still waits.
         XCTAssertFalse(RazerDevices.hasLighting(pid: 0x0088))
-        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00CC))
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x00CC), [.lighting])
+    }
+
+    func testMiceFromTheNovemberThirtiethReports() {
+        // Basilisk V3 Pro 35K cable: the first report that dims the underglow passed.
+        XCTAssertTrue(RazerDevices.hasLighting(pid: 0x00CC))
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00CC), [])
+        // Pro Click V2 Vertical: red on 0x00 alone didn't show over spectrum, so effects
+        // go to 0x0A too, on the cable and the dongle. Lighting still waits.
+        for pid in [0x00C7, 0x00C8] {
+            XCTAssertEqual(RazerDevices.effectLeds(pid: pid), [Razer.zeroLed, Razer.underglowLed])
+            XCTAssertEqual(RazerDevices.unverified(pid: pid), [.lighting])
+        }
     }
 
     /// Only a mouse whose id is a guess gets searched: one not on record, or on record with
@@ -1031,6 +1039,11 @@ extension RazerDevicesTests {
         for (pid, _) in RazerDevices.effectZones {
             let leds = RazerDevices.brightnessLeds(pid: pid)
             let label = String(format: "0x%04X", pid)
+            // A model without brightness (the Pro Click V2 and its Vertical Edition) gets none.
+            if !RazerDevices.hasBrightness(pid: pid) {
+                XCTAssertEqual(leds, [], label)
+                continue
+            }
             XCTAssertEqual(leds.first, RazerDevices.brightnessLed(pid: pid), label)
             XCTAssertFalse(leds.contains(Razer.zeroLed), label)
             XCTAssertEqual(Set(leds).count, leds.count, label)
