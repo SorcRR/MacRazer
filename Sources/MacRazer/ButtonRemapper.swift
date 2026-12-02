@@ -484,14 +484,14 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         }
     }
 
-    /// Mock state for the `render-remap` preview command. `gesture` adds a gesture on button
-    /// 6 (5), for `render-remap gesture`; the other previews and screenshots keep two remaps.
     /// For the `render-remap naga` preview: a Naga Trinity is the connected mouse.
     func loadPreviewNagaTrinity() {
         setActiveDevice("preview-naga-trinity", deviceID: 0x0067)
         loadPreviewState()
     }
 
+    /// Mock state for the `render-remap` preview command. `gesture` adds a gesture on button
+    /// 6 (5), for `render-remap gesture`; the other previews and screenshots keep two remaps.
     func loadPreviewState(gesture: Bool = false) {
         accessibilityGranted = true
         eventTapAvailable = true

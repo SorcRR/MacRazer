@@ -23,8 +23,8 @@ final class SideKeypadNoteTests: XCTestCase {
 
     func testOnlyTheNagaTrinityIsFlagged() {
         XCTAssertTrue(RazerDevices.sideKeysTypeNumbers(pid: 0x0067), "Naga Trinity")
-        let others = RazerDevices.known.filter { $0.sideKeysTypeNumbers }.map(\.pid)
-        XCTAssertEqual(others, [0x0067])
+        let flagged = RazerDevices.known.filter { $0.sideKeysTypeNumbers }.map(\.pid)
+        XCTAssertEqual(flagged, [0x0067])
         XCTAssertFalse(RazerDevices.sideKeysTypeNumbers(pid: 0x00DB), "Cobra HyperSpeed")
         XCTAssertFalse(RazerDevices.sideKeysTypeNumbers(pid: 0xFFFF), "unknown mouse")
     }

@@ -174,8 +174,8 @@ struct RazerDeviceInfo {
     /// rows; usage stats and the UI still use `name`.
     var model: String? = nil
     /// True for a mouse whose side keypad plates type keyboard keys (1, 2, 3 and on), not
-    /// mouse buttons. The Naga Trinity's 7 button ring reads as ids 80-86 in its button table,
-    /// each set to keyboard keys 1-7. The event tap can't tell those keys from the real
+    /// mouse buttons. One Naga Trinity report read ids 80-86 of its button table (on slot 1,
+    /// not the slot in use) as keyboard keys 1-7, likely the 7 button ring. The event tap can't tell those keys from the real
     /// keyboard, so the Buttons page never hears them and says so instead. Remapping them
     /// needs a write to the mouse's own button table over USB, which no report has confirmed.
     var sideKeysTypeNumbers = false
