@@ -82,6 +82,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         didSet { UserDefaults.standard.set(Int(waveSpeed), forKey: Self.waveSpeedKey) }
     }
     static let waveSpeedKey = "mouseWaveSpeed"
+    /// The effect and colour last set on each mouse. Settable so tests use a scratch suite.
+    var lightingStore = MouseLightingStore()
     /// Counts lighting the app has set on the mouse: an effect, a colour, a brightness or a
     /// profile. Not reads: "Also light the keyboard" follows what the person sets, and the
     /// brightness read after launch would otherwise push the unread default effect along.
@@ -148,10 +150,19 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     @Published private(set) var deviceKey: String?
     /// The connected mouse is on Bluetooth. Read through the `supports…` properties below.
     @Published private(set) var deviceIsBluetooth = false
-    /// The Basilisk V3 X HyperSpeed's dedicated DPI Cycle assignment, available over Bluetooth.
+    /// The DPI button's assignment, as last read from the mouse over Bluetooth, on a model with
+    /// `RazerDevices.supportsDpiButtonBinding`. Nil until a read parses, and after a disconnect.
     @Published private(set) var dpiCycleButtonBinding: BLEProtocol.DPIButtonBinding?
+    /// Why the last read or write of it failed, in plain words (`dpiButtonErrorText`).
     @Published private(set) var dpiCycleButtonError: String?
+    /// That failure found a function on the button MacRazer can't name
+    /// (`offersDpiCycleRestore`), so the section offers to put DPI Cycle back, the one thing
+    /// written over it (`BluetoothDevice.writeDpiCycleBinding`).
+    @Published private(set) var dpiCycleButtonRestorable = false
     @Published private(set) var isUpdatingDpiCycleButton = false
+    /// The DPI button's driver mode, on a mouse with `RazerDevices.dpiButtonPrivateKeys`
+    /// (`setDpiDriverModeWanted`). `.off` on every other mouse.
+    @Published private(set) var dpiDriverMode: DpiDriverModeState = .off
     /// Side buttons the mouse's own table sends something else for (`SideButtonReset`), read
     /// over Bluetooth by `checkSideButtons`. Empty until read, and on other mice.
     @Published private(set) var remappedSideButtons: [SideButtonReset.Remap] = []
@@ -374,6 +385,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 self.device = nil
                 self.onboardConfirmed = nil
                 self.onboardReadFrom = nil
+                // Driver mode went with it, and a restore pending for it is dropped now, not
+                // written to the connection that replaces it.
+                self.dpiDriverModeConnectionLost()
             }
             self.bluetoothOpenFailedAt = nil
             self.performWakeRecoveryAttempt(generation: generation, retryIndex: 0)
@@ -391,6 +405,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         io.async { [weak self] in
             guard let self, self.isCurrentWakeRecovery(generation) else { return }
             self.bypassBluetoothRetryCooldown = true
+            // The mouse may have slept, and driver mode doesn't survive that. The read below
+            // engages it again if it went (`syncDpiDriverMode`), reading first, and checks it
+            // again as the mouse settles.
+            self.dpiDriverModeDoubtful()
             self.readBatterySync()
             if self.pollState.batteryReady, let active = self.device,
                active.isBluetooth, RazerDevices.supportsDpiButtonBinding(pid: active.productID) {
@@ -761,6 +779,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             // A plug event is the only way a different unit can turn up on an interface we
             // already know, so the cached serial is no longer evidence of which mouse it is.
             self.knownSerial = nil
+            self.serialAbsent = nil
+            self.serialRefusals = nil
             // A cable plugged in may take a few seconds to answer (`scheduleCableRecheck`).
             self.cableRechecksLeft = Self.cableRechecks
             // Not mid-test: the steps must all talk to the device the test started on. Read
@@ -893,7 +913,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         /// when it's most likely docked, so "read failed" must not read as "on battery".
         var observedCharging: Bool?
         do {
-            let dev = try ensureDevice()
+            let dev = try retrySerialIfDue(ensureDevice())
             if !ioHasBattery {
                 // Battery-less mice (wired-only): a DPI read is the alive-check; no battery UI.
                 do {
@@ -945,7 +965,18 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             outcome = .failure(deviceGone: gone)
         }
 
-        switch pollState.handle(outcome, immediateOffline: immediateOffline) {
+        let verdict = pollState.handle(outcome, immediateOffline: immediateOffline)
+        // Driver mode rides on the poll rather than a timer of its own: a read that went
+        // through is a moment to engage it on a new connection or check it is still there
+        // (`DpiDriverModeBook`), and a mouse gone offline has lost it.
+        defer {
+            switch verdict {
+            case .reading, .aliveNoBattery: syncDpiDriverMode(.mouseAnswered)
+            case .offline: dpiDriverModeConnectionLost()
+            case .notReady, .pendingOffline: break
+            }
+        }
+        switch verdict {
         case .aliveNoBattery:
             // A battery-less (wired) mouse can't be charging — without this the menu bar
             // bolt survives a swap from a charging wireless mouse and never clears.
@@ -1031,6 +1062,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 // what it holds when it comes back (firmware can reset it). Forget it, so the F20
                 // bridge stays unconfirmed until it's read again.
                 self.update(\.dpiCycleButtonBinding, nil)
+                self.update(\.dpiCycleButtonRestorable, false)
                 self.update(\.remappedSideButtons, [])
                 self.update(\.sideButtonResetError, nil)
                 self.update(\.sideButtonResetDone, nil)
@@ -1866,7 +1898,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let v = UInt16(max(100, min(value, RazerCommands.dpiCeiling)))
         userCommand { [weak self] in
             guard let self else { return }
+            self.noteOwnDpiChange()
             let ok = (try? self.ensureDevice().sendWithRetry(RazerCommands.setDPI(x: v, y: v))) != nil
+            self.noteOwnDpiChange()
             self.publish {
                 guard ok else { self.lastWriteFailure = Date(); return }
                 self.dpi = Int(v); self.clearActiveProfileIfNeeded()
@@ -1942,6 +1976,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 var table = try bluetooth.readDpiStages()
                 guard table.values.indices.contains(index) else { throw HIDDevice.HIDError.badResponse }
                 table.values[index] = dpiValue
+                self.noteOwnDpiChange()
+                defer { self.noteOwnDpiChange() }
                 try bluetooth.setDpiStages(table)
                 let written = table
                 self.publish {
@@ -2096,6 +2132,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             self.publish {
                 self.isUpdatingDpiCycleButton = true
                 self.dpiCycleButtonError = nil
+                self.dpiCycleButtonRestorable = false
             }
             do {
                 guard let bluetooth = try self.ensureDevice().bluetoothDevice,
@@ -2109,14 +2146,20 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                     self.isUpdatingDpiCycleButton = false
                 }
             } catch {
+                let text = Self.dpiButtonErrorText(error)
+                let restorable = Self.offersDpiCycleRestore(after: error)
                 self.publish {
-                    self.dpiCycleButtonError = "Could not read this button over Bluetooth: \(error.localizedDescription)"
+                    self.dpiCycleButtonError = text
+                    self.dpiCycleButtonRestorable = restorable
                     self.isUpdatingDpiCycleButton = false
                 }
             }
         }
     }
 
+    /// Writes the DPI button's assignment. `BluetoothDevice.setDpiCycleBinding` writes nothing
+    /// while the mouse says it's on a profile other than 1, or unless the entry it reads first
+    /// parses, then reads it back, so `completion` gets true only once the mouse holds `binding`.
     func setDpiCycleButtonBinding(_ binding: BLEProtocol.DPIButtonBinding,
                                   completion: @escaping @Sendable (Bool) -> Void = { _ in }) {
         userCommand { [weak self] in
@@ -2124,6 +2167,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             self.publish {
                 self.isUpdatingDpiCycleButton = true
                 self.dpiCycleButtonError = nil
+                self.dpiCycleButtonRestorable = false
             }
             do {
                 guard let bluetooth = try self.ensureDevice().bluetoothDevice,
@@ -2139,12 +2183,407 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                     completion(true)
                 }
             } catch {
+                let text = Self.dpiButtonErrorText(error)
+                let restorable = Self.offersDpiCycleRestore(after: error)
                 self.publish {
-                    self.dpiCycleButtonError = "Button assignment failed or did not read back: \(error.localizedDescription)"
+                    self.dpiCycleButtonError = text
+                    self.dpiCycleButtonRestorable = restorable
                     self.isUpdatingDpiCycleButton = false
                     self.lastWriteFailure = Date()
                     completion(false)
                 }
+            }
+        }
+    }
+
+    /// Whether the DPI button section offers Restore DPI Cycle after `error`: only when the
+    /// entry read as the DPI button's, holding a function MacRazer can't name
+    /// (`DPIButtonEntryError.unknownFunction`), the one case the write puts DPI Cycle back over
+    /// what it can't read. Never for a reply that isn't the entry, another factory function, a
+    /// profile other than 1 or a failed exchange, where nothing is written at all.
+    static func offersDpiCycleRestore(after error: Error) -> Bool {
+        (error as? BLEProtocol.DPIButtonEntryError) == .unknownFunction
+    }
+
+    /// The DPI button section's line for a failed read or write, in plain words. The write
+    /// reads first and throws that read's errors unchanged, so those all say nothing changed.
+    static func dpiButtonErrorText(_ error: Error) -> String {
+        switch error {
+        case BLEProtocol.DPIButtonWriteError.notTaken:
+            return "The mouse didn't confirm the change. Try again."
+        case BLEProtocol.DPIButtonWriteError.notReadBack:
+            return "The mouse didn't read the new setting back, so it may not have changed. Try again."
+        case BLEProtocol.DPIButtonEntryError.notTheDpiButton:
+            return "MacRazer couldn't confirm this is the mouse's DPI button, so it won't change it."
+        case BLEProtocol.DPIButtonEntryError.unrecognized:
+            return "MacRazer doesn't recognize what the mouse has saved for this button, so it won't change it."
+        case BLEProtocol.DPIButtonEntryError.unknownFunction:
+            return "MacRazer doesn't recognize what the mouse has saved for this button. It can only put DPI "
+                + "Cycle, the button's own function, back over it."
+        case BLEProtocol.DPIButtonEntryError.otherProfileInUse(let slot):
+            return "The mouse is on its onboard profile \(slot), and MacRazer can only change this button "
+                + "on profile 1, so it won't change it. Switch the mouse to profile 1 and try again."
+        case HIDDevice.HIDError.timeout, HIDDevice.HIDError.notFound:
+            return "The mouse stopped answering. Check that it's on and try again."
+        case HIDDevice.HIDError.notSupported, HIDDevice.HIDError.commandFailed:
+            return "The mouse didn't let MacRazer read this button, so MacRazer won't change it."
+        default:
+            return "MacRazer couldn't read this button from the mouse, so it won't change it. Try again."
+        }
+    }
+
+    // MARK: - DPI button driver mode
+
+    /// `io` only. When driver mode is read and written (`DpiDriverModeBook`).
+    private var driverMode = DpiDriverModeBook()
+    /// `io` only. The connection `driverMode` is about, so a new one starts it over.
+    private weak var driverModeConnection: BluetoothDevice?
+    /// `io` only. The plain sentence for the last change that failed.
+    private var driverModeError: String?
+    /// `io` only. The state last handed to the main queue, so a poll that changes nothing
+    /// sends nothing there.
+    private var publishedDriverMode = DpiDriverModeState.off
+    /// `driverMode.maybeSet`, for quitting, which asks from the main thread. Under the lock.
+    private var driverModeMaybeSet = false
+    private let driverModeLock = NSLock()
+    /// How long quitting waits for normal mode to be written back: one write and its read
+    /// back, and a little for `io` to free up.
+    static let driverModeRestoreTimeout: TimeInterval = 3
+    /// `io` only. The book's early check (`DpiDriverModeBook.nextEarlyCheck`) the one-shot on
+    /// `io` waits for, nil with none waiting (`scheduleDpiDriverModeEarlyCheck`).
+    private var driverModeEarlyCheckFor: TimeInterval?
+    /// `io` only. Bumped whenever that one-shot is replaced or dropped, so one already handed
+    /// to the queue does nothing.
+    private var driverModeEarlyCheckGeneration = 0
+    /// How long an early check that fell due while a command waited on `io` waits before it
+    /// tries again: a background check gives way to a tap.
+    static let driverModeEarlyCheckRetryDelay: TimeInterval = 0.5
+
+    /// Main thread. `ButtonRemapper` needs the DPI button in driver mode, or no longer does:
+    /// it has an action MacRazer carries out on a mouse with `RazerDevices.dpiButtonPrivateKeys`,
+    /// and the permissions to carry it out. Acted on at once on the device queue, and then
+    /// on each poll (`DpiDriverModeBook`).
+    func setDpiDriverModeWanted(_ wanted: Bool) {
+        guard !RenderOptions.isActive else { return }
+        io.async { [weak self] in
+            guard let self, self.driverMode.wanted != wanted else { return }
+            GestureDebugLog.log("DEVMODE \(wanted ? "wanted" : "no longer wanted")")
+            self.driverMode.setWanted(wanted)
+            self.syncDpiDriverMode(.wantChanged)
+        }
+    }
+
+    /// `io` only. Does what `driverMode` says for the open connection, if it is to a mouse with
+    /// private keys, and publishes where that leaves it. Nothing goes to any other mouse.
+    ///
+    /// The mouse goes back to normal mode by itself when it sleeps, reconnects or is switched
+    /// off and on, and MacRazer writes normal mode back when it is no longer wanted and when
+    /// it quits (`restoreDpiDriverModeForQuit`). If MacRazer crashes or is killed, nothing
+    /// writes it back then: the DPI button does nothing until the mouse sleeps or is switched
+    /// off and on, or until MacRazer runs again without wanting driver mode, which reads the
+    /// mode once and puts normal mode back (`DpiDriverModeBook.Step.checkLeftover`).
+    ///
+    /// After a wake the Cobra has taken driver mode, read it back and dropped it again a few
+    /// hundred milliseconds later as it finished starting. So an engage on a new connection or
+    /// after a wake is checked again as it settles, and a notification from the mouse that
+    /// suggests it dropped the mode has it read at once (`dpiDriverModeNoticed`): early checks,
+    /// each a one-shot on `io` (`scheduleDpiDriverModeEarlyCheck`), not a timer.
+    private func syncDpiDriverMode(_ occasion: DpiDriverModeBook.Occasion) {
+        guard !deviceTestActiveForIO else { return }
+        // Whatever this leaves the book with, the next early check is lined up for it, and one
+        // the book has dropped is called off.
+        defer { scheduleDpiDriverModeEarlyCheck() }
+        guard let bluetooth = device as? BluetoothDevice,
+              RazerDevices.dpiButtonPrivateKeys(pid: bluetooth.productID) != nil else {
+            // Another mouse, or none open: whatever was engaged was on a connection now gone.
+            if driverModeConnection != nil || occasion == .wantChanged { dpiDriverModeConnectionLost() }
+            return
+        }
+        if driverModeConnection !== bluetooth {
+            driverModeConnection = bluetooth
+            dpiDriverModeConnectionChanged()
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        if occasion == .mouseAnswered { driverMode.answered(at: now) }
+        let step = driverMode.step(for: occasion, now: now)
+        switch step {
+        case .nothing:
+            break
+        case .engage, .recheck:
+            // A background check gives way to a tap waiting on the queue; the next poll does it,
+            // or for an early check, its one-shot shortly.
+            if step == .recheck, userWorkPending { return }
+            if step == .engage { publishDriverMode(.engaging) }
+            // For the trace: an engage, the poll's check, or an early one and why.
+            let early = step == .recheck ? driverMode.earlyCheckDue(at: now)?.reason : nil
+            let what = step == .engage ? "engage" : Self.dpiDriverModeCheckName(early)
+            let done = step == .engage ? "engaged" : early == nil ? "checked" : what
+            do {
+                let change = try bluetooth.setDeviceMode(.driver, readFirst: true,
+                                                         beforeWrite: { self.driverModeMayHaveSet() })
+                driverModeMayHaveSet()
+                let settling = driverMode.engaged(at: now, wrote: change == .written)
+                driverModeError = nil
+                let result = switch (step, change) {
+                case (_, .alreadySet): "already in driver mode"
+                case (.engage, .written): "driver mode written and read back"
+                default: "it had fallen back to normal mode; driver mode written again and read back"
+                }
+                GestureDebugLog.log("DEVMODE \(done): \(result)")
+                if settling {
+                    let delays = DpiDriverModeBook.settlingCheckDelays.map { "\(Int($0)) s" }.joined(separator: " and ")
+                    GestureDebugLog.log("DEVMODE settling re-checks scheduled \(delays) from now "
+                                        + "(round \(driverMode.settlingRounds) of \(DpiDriverModeBook.maxSettlingRounds))")
+                }
+            } catch BLEProtocol.DeviceModeError.unreadable where step == .recheck {
+                // Most likely still in the mode. Read again a whole interval later, as after
+                // an answer: at every poll, a mouse that stopped answering this read would get
+                // it every few seconds, each holding the queue up to a lenient timeout. A later
+                // settling check still goes; nothing else early does.
+                driverMode.recheckUnanswered(at: now)
+                GestureDebugLog.log("DEVMODE \(what) unanswered, read again in \(Int(DpiDriverModeBook.recheckInterval)) s"
+                                    + (driverMode.nextEarlyCheck != nil ? " or at the next settling re-check" : ""))
+            } catch {
+                driverMode.failed(at: now)
+                driverModeError = Self.dpiDriverModeErrorText(error)
+                GestureDebugLog.log("DEVMODE \(what) failed (\(driverMode.failures) on this connection): \(error)")
+            }
+        case .restore:
+            restoreNormalMode(on: bluetooth, now: now)
+        case .checkLeftover:
+            // A background read too: it gives way to a tap, and the next poll does it.
+            if userWorkPending { return }
+            checkForLeftoverDriverMode(on: bluetooth, now: now)
+        }
+        publishDriverMode()
+    }
+
+    /// `io` only. Driver mode isn't wanted and this run never set it: reads the mode, and only
+    /// if it reads as driver mode (an earlier run crashed or was killed with the mouse in it)
+    /// writes normal mode back. A read that goes unanswered is tried again like any change
+    /// (`DpiDriverModeBook.failed`), and nothing is written.
+    private func checkForLeftoverDriverMode(on bluetooth: BluetoothDevice, now: TimeInterval) {
+        let mode: UInt16
+        do {
+            mode = try bluetooth.readDeviceMode()
+        } catch {
+            driverMode.failed(at: now)
+            GestureDebugLog.log("DEVMODE leftover check unanswered (\(driverMode.failures) on this connection): \(error)")
+            return
+        }
+        guard driverMode.leftoverRead(mode) else { return }
+        GestureDebugLog.log("DEVMODE found in driver mode with none wanted, left by an earlier run: restoring")
+        setDriverModeMaybeSet(true)
+        restoreNormalMode(on: bluetooth, now: now)
+    }
+
+    /// `io` only. Writes normal mode and reads it back.
+    private func restoreNormalMode(on bluetooth: BluetoothDevice, now: TimeInterval) {
+        do {
+            try bluetooth.setDeviceMode(.normal, readFirst: false)
+            driverMode.restored()
+            driverModeError = nil
+            GestureDebugLog.log("DEVMODE restored normal mode")
+        } catch {
+            driverMode.failed(at: now)
+            GestureDebugLog.log("DEVMODE restore failed: \(error)")
+        }
+        setDriverModeMaybeSet(driverMode.maybeSet)
+    }
+
+    /// `io` only. A write of driver mode is going out, or a read found the mouse in it.
+    private func driverModeMayHaveSet() {
+        driverMode.mayHaveSet()
+        setDriverModeMaybeSet(true)
+    }
+
+    private func setDriverModeMaybeSet(_ value: Bool) {
+        driverModeLock.withLock { driverModeMaybeSet = value }
+    }
+
+    /// `io` only. The mouse went offline, which ends driver mode on it.
+    private func dpiDriverModeConnectionLost() {
+        driverModeConnection = nil
+        dpiDriverModeConnectionChanged()
+        publishDriverMode()
+    }
+
+    /// `io` only. The connection `driverMode` was about is gone or replaced, and driver mode
+    /// with it (`DpiDriverModeBook.connectionChanged`): a restore of normal mode pending for it
+    /// is dropped, never written to the next connection, and so are its early checks.
+    private func dpiDriverModeConnectionChanged() {
+        if driverMode.connectionChanged() {
+            GestureDebugLog.log("DEVMODE dropped the pending restore of normal mode: the connection it was for is gone, "
+                                + "and driver mode with it")
+        }
+        setDriverModeMaybeSet(driverMode.maybeSet)
+        scheduleDpiDriverModeEarlyCheck()
+    }
+
+    /// `io` only. The Mac woke or the mouse came back, and may have lost driver mode
+    /// (`DpiDriverModeBook.doubtful`). The next read engages it again, then checks it as the
+    /// mouse settles; the early checks from before go.
+    private func dpiDriverModeDoubtful() {
+        driverMode.doubtful()
+        scheduleDpiDriverModeEarlyCheck()
+    }
+
+    /// `io` only. Has the book's next early check (`DpiDriverModeBook.nextEarlyCheck`: a
+    /// settling check, or one a notification called for) run when it falls due, as a one-shot
+    /// `asyncAfter` on `io`: no timer, and nothing at all while none is waiting. A one-shot whose
+    /// check the book has dropped since (the connection changed, driver mode is no longer
+    /// wanted, a change failed) is called off, and one that runs finds nothing to do if the
+    /// check went meanwhile. A check that came due while a command waited gave way to it, and
+    /// tries again `driverModeEarlyCheckRetryDelay` later.
+    private func scheduleDpiDriverModeEarlyCheck() {
+        guard let due = driverMode.nextEarlyCheck else {
+            if driverModeEarlyCheckFor != nil {
+                driverModeEarlyCheckFor = nil
+                driverModeEarlyCheckGeneration &+= 1
+                GestureDebugLog.log("DEVMODE early re-check called off: none is due any more")
+            }
+            return
+        }
+        guard due != driverModeEarlyCheckFor else { return }
+        driverModeEarlyCheckFor = due
+        driverModeEarlyCheckGeneration &+= 1
+        let generation = driverModeEarlyCheckGeneration
+        let now = ProcessInfo.processInfo.systemUptime
+        let delay = due > now ? due - now : Self.driverModeEarlyCheckRetryDelay
+        io.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.driverModeEarlyCheckGeneration == generation else { return }
+            self.driverModeEarlyCheckFor = nil
+            self.syncDpiDriverMode(.earlyCheck)
+        }
+    }
+
+    /// What a check of driver mode is called in the trace.
+    static func dpiDriverModeCheckName(_ early: DpiDriverModeBook.EarlyCheckReason?) -> String {
+        switch early {
+        case .settling: "settling re-check"
+        case .notice(let code): String(format: "re-check for notice %02x", code)
+        case nil: "check"
+        }
+    }
+
+    /// Main thread. The mouse sent `notice` in its report 5, which is watched with its private
+    /// keys, so only while driver mode is engaged (`ButtonRemapper.onMouseNotice`). One that
+    /// suggests its firmware restarted or cycled DPI itself has the mode read at once, at most
+    /// once a second (`DpiDriverModeBook.noticed`): after a wake the Cobra dropped driver mode
+    /// by itself as it finished starting, and the DPI button cycled DPI in the firmware until
+    /// the next check. A DPI change MacRazer made itself is told apart by its time
+    /// (`noteOwnDpiChange`).
+    func dpiDriverModeNoticed(_ notice: MouseNotice) {
+        guard !RenderOptions.isActive, notice.suggestsModeLost else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        io.async { [weak self] in
+            guard let self else { return }
+            let label = String(format: "DEVMODE notice %02x (%@)", notice.code, notice.name)
+            switch self.driverMode.noticed(notice, at: now) {
+            case .check:
+                GestureDebugLog.log("\(label) calls for a re-check now")
+                self.syncDpiDriverMode(.earlyCheck)
+            case .ownDpiChange:
+                GestureDebugLog.log("\(label) ignored: MacRazer changed the DPI itself just now")
+            case .irrelevant, .notEngaged, .debounced:
+                break
+            }
+        }
+    }
+
+    /// `io` only. MacRazer is changing the DPI itself, so the mouse's notification of it isn't
+    /// the firmware cycling DPI (`DpiDriverModeBook.ownDpiChange`). Said before the write and
+    /// again after it.
+    private func noteOwnDpiChange() {
+        driverMode.ownDpiChange(at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// `io` only. Publishes `state`, by default where `driverMode` stands.
+    private func publishDriverMode(_ state: DpiDriverModeState? = nil) {
+        let state = state ?? driverMode.state(lastError: driverModeError)
+        guard state != publishedDriverMode else { return }
+        publishedDriverMode = state
+        publish { self.update(\.dpiDriverMode, state) }
+    }
+
+    /// Called from `applicationWillTerminate`. When this run may have left the mouse in driver
+    /// mode, writes normal mode back before quitting, so the DPI button cycles DPI again with
+    /// MacRazer closed. Waits at most `driverModeRestoreTimeout`: like `flushHistoryToDisk`,
+    /// `io` may be busy, and quitting isn't held for it. The mouse loses the mode when it next
+    /// sleeps anyway.
+    func restoreDpiDriverModeForQuit() {
+        guard driverModeLock.withLock({ driverModeMaybeSet }) else { return }
+        let done = DispatchSemaphore(value: 0)
+        userCommand { [weak self] in
+            defer { done.signal() }
+            guard let self else { return }
+            guard let bluetooth = self.device as? BluetoothDevice,
+                  RazerDevices.dpiButtonPrivateKeys(pid: bluetooth.productID) != nil else {
+                GestureDebugLog.log("DEVMODE quit: no connection to the mouse to write normal mode on")
+                return
+            }
+            self.restoreNormalMode(on: bluetooth, now: ProcessInfo.processInfo.systemUptime)
+        }
+        if done.wait(timeout: .now() + Self.driverModeRestoreTimeout) == .timedOut {
+            GestureDebugLog.log("DEVMODE quit: gave up waiting for the device queue; normal mode may not have been written")
+        }
+    }
+
+    /// The Buttons page's line for a change of driver mode that didn't go through, in plain
+    /// words. Each says what the DPI button does meanwhile.
+    static func dpiDriverModeErrorText(_ error: Error) -> String {
+        switch error {
+        case BLEProtocol.DeviceModeError.notTaken:
+            return "The mouse didn't accept the switch that lets MacRazer handle its DPI button, "
+                + "so the button keeps cycling DPI. MacRazer tries again later."
+        case BLEProtocol.DeviceModeError.notReadBack:
+            return "The mouse didn't confirm the switch that lets MacRazer handle its DPI button, "
+                + "so the button may only cycle DPI. MacRazer tries again later."
+        case BLEProtocol.DeviceModeError.unreadable:
+            return "The mouse didn't answer when MacRazer asked how its DPI button is set, "
+                + "so the button keeps cycling DPI. MacRazer tries again later."
+        default:
+            return "MacRazer couldn't take over the DPI button, so it keeps cycling DPI. "
+                + "MacRazer tries again later."
+        }
+    }
+
+    /// A short press of the DPI button in driver mode, where the firmware no longer cycles DPI
+    /// itself: the next stage, after the last the first, as the button does in normal mode.
+    /// The stage table is read fresh, so a stage chosen anywhere else since is where it goes on
+    /// from, and the write is read back (`BluetoothDevice.setDpiStages`). Main thread.
+    func cycleDpiStage() {
+        guard !RenderOptions.isActive else { return }
+        userCommand { [weak self] in
+            guard let self else { return }
+            // A press of the button isn't the test's: the Bluetooth test closed the app's own
+            // connection (`releaseBluetoothForDeviceTest`), and `ensureDevice` would open it
+            // again under the test, whose reads then go unanswered.
+            guard !self.deviceTestActiveForIO else {
+                GestureDebugLog.log("DPI cycle skipped: a device test holds the mouse")
+                return
+            }
+            do {
+                guard let bluetooth = try self.ensureDevice() as? BluetoothDevice,
+                      RazerDevices.dpiButtonPrivateKeys(pid: bluetooth.productID) != nil else {
+                    throw HIDDevice.HIDError.notSupported
+                }
+                guard let next = try bluetooth.readDpiStages().nextStage() else { return }
+                // The mouse tells of the change (report 5, code 02): it is this one, not the
+                // firmware cycling DPI with driver mode gone (`dpiDriverModeNoticed`).
+                self.noteOwnDpiChange()
+                defer { self.noteOwnDpiChange() }
+                try bluetooth.setDpiStages(next)
+                GestureDebugLog.log("DPI cycle: stage \(next.active + 1) of \(next.values.count), \(next.values[next.active]) DPI")
+                // As a press on the mouse shows up at the next read, at once.
+                self.publish {
+                    self.update(\.dpiStages, next.values)
+                    self.update(\.activeDpiStage, next.active)
+                    self.update(\.dpi, next.values[next.active])
+                }
+            } catch {
+                GestureDebugLog.log("DPI cycle failed: \(error)")
+                self.publish { self.lastWriteFailure = Date() }
             }
         }
     }
@@ -2412,6 +2851,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 guard let landed else { self.lastWriteFailure = Date(); return }
                 self.effect = landed
                 onSuccess(landed)
+                self.saveLighting()
                 self.clearActiveProfileIfNeeded()
                 self.lightingChanges &+= 1
             }
@@ -2419,6 +2859,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     }
 
     // MARK: - Profiles
+
+    /// Main thread. After a lighting write lands, so the next launch shows it.
+    private func saveLighting() {
+        guard let key = deviceKey else { return }
+        lightingStore.save(effect: effect, color: lightingColor, forDevice: key)
+    }
 
     private func clearActiveProfileIfNeeded() {
         guard !usesSlotProfiles, activeProfileID != nil else { return }
@@ -2473,6 +2919,14 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         ProfileStore.setActiveProfileID(profile.id, forDevice: key)
     }
 
+    /// Whether applying `profile` writes the lights: only on a mouse with lighting, and only
+    /// when the profile holds an effect. One saved while the mouse showed no lighting holds
+    /// none (""), and read as `.off` it would turn the lights off on a mouse whose lighting
+    /// the app offers only since (the Pro Click V2). Applying it leaves them alone.
+    nonisolated static func appliesLighting(_ profile: MouseProfile, deviceHasLighting: Bool) -> Bool {
+        deviceHasLighting && !profile.effect.isEmpty
+    }
+
     /// Applies a saved profile's DPI/poll/brightness/lighting and button remaps to the live
     /// mouse. Sends directly on `io` rather than through the public setters: those un-mark
     /// the active profile on every manual change, and publish per-value — whereas an apply
@@ -2516,7 +2970,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 ?? ZoneLighting(effect: effect, color: color, brightness: brightnessPct))
         })
         // A colour picked while the profile is still applying builds on the profile's effect.
-        let token = deviceHasLighting ? pendingEffect.begin(effect) : nil
+        let token = Self.appliesLighting(profile, deviceHasLighting: deviceHasLighting) ? pendingEffect.begin(effect) : nil
 
         userCommand { [weak self] in
             guard let self else { return }
@@ -2539,8 +2993,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 // then a poll must not write the previous profile's into the new slot.
                 if let handed = self.onboardMappings { self.onboardMappings = (handed.deviceKey, mappings) }
             }
+            self.noteOwnDpiChange()
             let stagesOK = stagesReport.map { (try? dev.sendWithRetry($0)) != nil } ?? true
             let dpiOK = (try? dev.sendWithRetry(RazerCommands.setDPI(x: dpi, y: dpi))) != nil
+            self.noteOwnDpiChange()
             // Over Bluetooth only a profile kept in a slot gets here, and its slot already
             // holds the polling rate Bluetooth has no command for.
             let slotKeepsRest = dev.isBluetooth && slot != nil
@@ -2553,16 +3009,16 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 || Self.sendPollingRate(hz, to: dev)
             // Lighting commands only count on models that have lighting — the Atheris
             // (correctly) refuses them, and that must not block its profiles from applying.
-            let hasLighting = RazerDevices.hasLighting(pid: dev.productID)
+            let hasLighting = Self.appliesLighting(profile, deviceHasLighting: RazerDevices.hasLighting(pid: dev.productID))
             var zonesWritten = true
-            for (zone, lit) in zoneTargets {
+            for (zone, lit) in zoneTargets where hasLighting {
                 let effectOK = (try? dev.sendWithRetry(ZonedLighting.setEffect(lit.lightingEffect, color: lit.color, zone: zone))) != nil
                 let brightnessOK = (try? dev.sendWithRetry(RazerCommands.setBrightness(
                     RazerCommands.brightnessRaw(fromPercent: lit.brightness), led: zone.rawValue))) != nil
                 zonesWritten = zonesWritten && effectOK && brightnessOK
             }
             let zonesOK = zonesWritten
-            if !zoneTargets.isEmpty { self.zonesReadFor = nil }
+            if hasLighting, !zoneTargets.isEmpty { self.zonesReadFor = nil }
             let brightOK = !hasLighting || !zoneTargets.isEmpty || !RazerDevices.hasBrightness(pid: dev.productID)
                 || (try? Self.writeBrightness(RazerCommands.brightnessRaw(fromPercent: brightnessPct), to: dev)) != nil
             // Built for the mouse it reaches: if that changed since the profile was read, an
@@ -2594,6 +3050,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                         self.effect = landed
                         self.lightingColor = color
                         if landed == .wave { self.waveSpeed = speed }
+                        self.saveLighting()
                         self.lightingChanges &+= 1
                     }
                     self.activeProfileID = profile.id
@@ -2925,6 +3382,59 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// a different unit now sits on the same interface.
     private var knownSerial: (locationID: Int, pid: Int, serial: String)?
 
+    /// The serial each link last reported, across launches (`RememberedSerialStore`).
+    private let rememberedSerials = RememberedSerialStore()
+
+    /// io-queue only. When the open link was last asked for its serial, so a failed read is
+    /// asked again every `DeviceIdentity.serialRetryInterval`, not on every poll.
+    private var lastSerialAttempt: Date?
+
+    /// io-queue only. A link whose mouse answered the serial read without a usable serial
+    /// (sent blanks or zeros, or kept refusing it). Asked again only rarely
+    /// (`DeviceIdentity.absentSerialRetryInterval`), since most such mice never have one.
+    private var serialAbsent: (locationID: Int, pid: Int)?
+
+    /// io-queue only. How many times in a row a link refused the serial read.
+    private var serialRefusals: (locationID: Int, pid: Int, count: Int)?
+
+    /// io-queue only. Reads the serial from the open link; remembers it when it answers.
+    private func probeSerial(_ d: any RazerTransport) -> String? {
+        lastSerialAttempt = Date()
+        switch DeviceIdentity.classify(Result { try d.sendWithRetry(RazerCommands.getSerial()) }) {
+        case .serial(let serial):
+            serialAbsent = nil
+            serialRefusals = nil
+            knownSerial = (d.locationID, d.productID, serial)
+            rememberedSerials.remember(serial, pid: d.productID, locationID: d.locationID)
+            return serial
+        case .absent:
+            serialAbsent = (d.locationID, d.productID)
+            return nil
+        case .refused:
+            let sameLink = serialRefusals.map { $0.locationID == d.locationID && $0.pid == d.productID } ?? false
+            let count = (sameLink ? serialRefusals?.count ?? 0 : 0) + 1
+            serialRefusals = (d.locationID, d.productID, count)
+            if DeviceIdentity.refusalsBackOff(count) { serialAbsent = (d.locationID, d.productID) }
+            return nil
+        case .noAnswer:
+            return nil
+        }
+    }
+
+    /// io-queue only. The link `historyKey` was chosen on, so a failed serial read on another
+    /// link prefers that link's remembered serial over the previous mouse's key.
+    private var historyLink: (pid: Int, locationID: Int)?
+
+    /// io-queue only. Whether the open link's serial is known.
+    private func serialKnown(for d: any RazerTransport) -> Bool {
+        knownSerial.map { $0.locationID == d.locationID && $0.pid == d.productID } ?? false
+    }
+
+    /// io-queue only. Whether the open link answered the serial read without a usable serial.
+    private func serialAbsent(for d: any RazerTransport) -> Bool {
+        serialAbsent.map { $0.locationID == d.locationID && $0.pid == d.productID } ?? false
+    }
+
     /// io-queue only. Decides what a failed battery read does to the open handle.
     ///
     /// A timeout is the dongle answering for a mouse that didn't: asleep, switched off, out of
@@ -2937,9 +3447,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// the USB level (the device gone, a failed transfer, a failed open) also forgets the
     /// serial, because the thing on that interface may no longer be the same mouse.
     private func releaseDeviceIfNeeded(after error: Error) {
-        let serialKnown = device.map { d in
-            knownSerial.map { $0.locationID == d.locationID && $0.pid == d.productID } ?? false
-        } ?? false
+        let serialKnown = device.map { self.serialKnown(for: $0) } ?? false
         let onDongle = device.map {
             !$0.isBluetooth && RazerDevices.connection(pid: $0.productID) == .wirelessDongle
         } ?? false
@@ -3070,6 +3578,32 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let d = try openTransport()
         device = d
         onboardReadFrom = nil // read the remaps back from what may be another mouse, or a changed one
+        return try identify(d)
+    }
+
+    /// Must be called on `io`, from the poll only, so a user's command never waits behind it.
+    /// A link whose serial read failed stays open while the mouse answers its battery reads,
+    /// so the open never asks again. Ask here instead. Not mid-test: the steps must all talk
+    /// to the handle identify chose.
+    private func retrySerialIfDue(_ d: any RazerTransport) throws -> any RazerTransport {
+        guard !deviceTestActiveForIO,
+              DeviceIdentity.serialRetryDue(serialKnown: serialKnown(for: d), serialAbsent: serialAbsent(for: d),
+                                            lastAttempt: lastSerialAttempt, now: Date()),
+              let serial = probeSerial(d),
+              // The usual answer is the key already in use (the remembered serial was
+              // right, or a plug event only cleared `knownSerial`): keep the handle.
+              DeviceIdentity.reopensAfterRetry(probed: serial, sessionKey: historyKey)
+        else { return d }
+        // Another serial: reopen so the key and the settings follow it. Bluetooth tears down
+        // on its own queue, so wait for it, or the cancel could land on the new connection.
+        if let bluetooth = d as? BluetoothDevice { bluetooth.closeAndWait() } else { d.close() }
+        device = nil
+        return try ensureDevice()
+    }
+
+    /// Must be called on `io`, right after `d` is opened: picks the key its settings and
+    /// history live under, and publishes who it is.
+    private func identify(_ d: any RazerTransport) throws -> any RazerTransport {
         let pid = d.productID
         // Model-scoped (not per-serial) discharge curve, shared across every unit of a covered
         // model so data accumulates faster. Independent of the per-unit `historyKey` swap below
@@ -3084,15 +3618,21 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         // reconnect (the wireless link is already known to be flaky) but we already have a
         // serial-keyed history for this session, keep using it instead of falling back to the
         // PID key — that fallback would fragment one mouse's history across two files on every
-        // transient serial-read failure rather than just on a genuine device change.
+        // transient serial-read failure rather than just on a genuine device change. On a
+        // fresh launch there is no session key yet: the serial last seen on this link is used
+        // (a mouse still asleep after the Mac starts misses the read), retried until it answers.
         let serial: String?
         if let known = knownSerial, known.locationID == d.locationID, known.pid == pid {
             serial = known.serial
         } else {
-            serial = (try? d.sendWithRetry(RazerCommands.getSerial())).flatMap { RazerCommands.parseSerial($0) }
-            if let serial { knownSerial = (d.locationID, pid, serial) }
+            serial = probeSerial(d)
         }
-        let key = serial ?? historyKey ?? String(format: "%04x", pid)
+        let key = DeviceIdentity.key(
+            probed: serial, sessionKey: historyKey,
+            sessionIsThisLink: historyLink.map { $0.pid == pid && $0.locationID == d.locationID } ?? false,
+            remembered: rememberedSerials.serial(pid: pid, locationID: d.locationID),
+            pidKey: String(format: "%04x", pid))
+        historyLink = (pid, d.locationID)
         // Switch to this mouse's own battery history (per-device file + learned rate).
         if key != historyKey {
             // Same-session key upgrade: the serial probe failed on this session's first
@@ -3203,12 +3743,52 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             self.update(\.deviceHasBattery, battery)
             self.update(\.deviceHasLighting, RazerDevices.hasLighting(pid: pid))
             self.update(\.deviceMaxDPI, RazerDevices.maxDPI(pid: pid))
+            // What this mouse was last set to, if anything: shown, not sent (see
+            // `MouseLightingStore`). With nothing saved it keeps what was showing.
+            if let saved = self.lightingStore.load(forDevice: key) {
+                self.update(\.lightingColor, saved.color)
+                if let effect = saved.effect { self.update(\.effect, effect) }
+            }
             // An effect left from another mouse that this one doesn't have (a static-only
             // mouse after one on Wave) starts as the static colour, so the picker, the wave
             // slider, a saved profile and the next colour pick all agree with what it shows.
             self.update(\.effect, self.supported(self.effect))
         }
+        if GestureDebugLog.enabled, let bluetooth = d as? BluetoothDevice { scheduleTraceProbes(bluetooth) }
         return d
+    }
+
+    // MARK: - Gesture trace (diagnostic only)
+
+    /// io only. The Bluetooth connection the gesture trace has probed, so each is probed once.
+    private weak var traceProbedDevice: BluetoothDevice?
+    /// Long enough for the reads a new connection starts with (battery, settings, the DPI
+    /// button's entry, the device mode) to be on `io` before the probes.
+    static let traceProbeDelay: TimeInterval = 3
+
+    /// io only, with the trace on. Queues the read-only probes (`BLEProtocol.traceProbeKeys`)
+    /// for a connection just opened. They only read: the device mode is MacRazer's own to
+    /// write (`syncDpiDriverMode`), and its changes are logged there.
+    private func scheduleTraceProbes(_ bluetooth: BluetoothDevice) {
+        guard traceProbedDevice !== bluetooth else { return }
+        traceProbedDevice = bluetooth
+        io.asyncAfter(deadline: .now() + Self.traceProbeDelay) { [weak self] in
+            GestureDebugLog.log(String(format: "BLEREAD probing %@ (product %04x)", bluetooth.productName, bluetooth.productID))
+            self?.runTraceProbes(BLEProtocol.traceProbeKeys[...], on: bluetooth)
+        }
+    }
+
+    /// io only. One read, then the rest queued behind whatever is waiting on `io` by then, so a
+    /// tap never waits for the whole run. Stops when the connection is no longer the one being
+    /// probed, or a device test holds the mouse.
+    private func runTraceProbes(_ keys: ArraySlice<BLEProtocol.Key>, on bluetooth: BluetoothDevice) {
+        guard let key = keys.first else { return }
+        guard (device as? BluetoothDevice) === bluetooth, !deviceTestActiveForIO else {
+            GestureDebugLog.log("BLEREAD stopped: the connection changed, or a device test holds the mouse")
+            return
+        }
+        GestureDebugLog.log("BLEREAD \(GestureDebugLog.hex(key.bytes)) -> \(bluetooth.traceRead(key))")
+        io.async { [weak self] in self?.runTraceProbes(keys.dropFirst(), on: bluetooth) }
     }
 
     /// Moves every per-device store from one key to another — files and UserDefaults —
@@ -3226,7 +3806,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             }
         }
         let defaults = UserDefaults.standard
-        for prefix in ["learnedDischargeRate-", "buttonMappings-", "buttonMappingsExtended-", "customDPI-", "dpiCycleSoftwareAction-"] {
+        for prefix in ["learnedDischargeRate-", "buttonMappings-", "buttonMappingsExtended-", "customDPI-", "dpiCycleSoftwareAction-",
+                       MouseLightingStore.prefix] {
             let srcKey = "\(prefix)\(old)", dstKey = "\(prefix)\(new)"
             if let value = defaults.object(forKey: srcKey), defaults.object(forKey: dstKey) == nil {
                 defaults.set(value, forKey: dstKey)

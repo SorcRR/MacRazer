@@ -69,8 +69,8 @@ struct PopoverView: View {
     /// handler and ship a gear button that depresses and does nothing, with no compiler error.
     /// The preview passes an explicit `{}`.
     var onOpenSettings: () -> Void
-    /// Opens the device test, from the support card or the "Help test it" link on a mouse with
-    /// limited support.
+    /// Opens the device test, from the support card or the "Help test it" link on an untested
+    /// mouse or one with limited support.
     /// Not defaulted, for the same reason as `onOpenSettings`.
     var onOpenDeviceTest: () -> Void
     /// Opens the lighting test for an untested keyboard or mousepad, from its card.
@@ -79,7 +79,7 @@ struct PopoverView: View {
     /// For `render-ui stages`: open with the DPI card in Edit mode.
     var previewEditingStages = false
 
-    enum Page { case main, color, buttons, usage, profiles, whatsNew }
+    enum Page { case main, color, buttons, usage, profiles, whatsNew, leaderboard }
     @State private var page: Page = .main
     /// The popover is on screen. Its hosting controller outlives each showing, so views here
     /// stay mounted while it's closed; anything periodic has to check this.
@@ -179,6 +179,7 @@ struct PopoverView: View {
             case .usage: usagePage.transition(.move(edge: .trailing))
             case .profiles: profilesPage.transition(.move(edge: .trailing))
             case .whatsNew: whatsNewPage.transition(.move(edge: .trailing))
+            case .leaderboard: leaderboardPage.transition(.move(edge: .trailing))
             }
         }
         .frame(width: popoverWidth)
@@ -300,6 +301,15 @@ struct PopoverView: View {
         }
     }
 
+    /// The Santa leaderboard, Dec 1 to Jan 6, from the score line's link.
+    private var leaderboardPage: some View {
+        ScrollView {
+            HolidayLeaderboardPage(onBack: { page = .main })
+                .frame(width: subPageWidth)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
     private var profilesPage: some View {
         ScrollView {
             ProfilesView(controller: controller, remapper: remapper, onBack: { page = .main }, width: subPageWidth)
@@ -364,7 +374,7 @@ struct PopoverView: View {
                 accessoriesSection
                 HolidayPresentsCard()
             }
-            HolidayScoreLine()
+            HolidayScoreLine(onLeaderboard: { page = .leaderboard })
             footer
         }
         .padding(12)
@@ -580,7 +590,7 @@ struct PopoverView: View {
     /// only the card pointing at another link: the device test runs over the cable or dongle.
     private var supportCard: SupportPromptView.Card? {
         guard controller.connected, let pid = controller.deviceID, supportPrompt.showsCard(pid: pid) else { return nil }
-        let card = SupportPromptView.card(pid: pid)
+        let card = SupportPromptView.card(pid: pid, retest: supportPrompt.isRetest(pid: pid), version: supportPrompt.version)
         return !controller.deviceIsBluetooth || card.otherLinksOnly ? card : nil
     }
 
@@ -603,16 +613,23 @@ struct PopoverView: View {
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 if card.otherLinksOnly {
-                    // Nothing to run on this link: the card only points at another one.
-                    Button("Got It") { supportPrompt.markDeclined(pid: pid) }
-                        .buttonStyle(RazerProminentButtonStyle())
-                        .controlSize(.small)
-                } else {
-                    Button("Hide") { supportPrompt.markDeclined(pid: pid) }
+                    // Nothing to run on this link: the card only points at another one. It
+                    // gets no window each release, so the card has the lasting "no" itself.
+                    Button("Don't Ask Again") { supportPrompt.markDeclined(pid: pid) }
                         .buttonStyle(.plain)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
-                        .help("Hide this card. \"Help test it\" stays under the mouse name.")
+                        .help("Stop asking about this mouse's other connections.")
+                    Button("Got It") { supportPrompt.hideCard(pid: pid) }
+                        .buttonStyle(RazerProminentButtonStyle())
+                        .controlSize(.small)
+                        .help("Hide this card until the next update.")
+                } else {
+                    Button("Not Now") { supportPrompt.hideCard(pid: pid) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .help("Hide this card until the next update. \"Help test it\" stays under the mouse name.")
                     Button("Run the Test", action: onOpenDeviceTest)
                         .buttonStyle(RazerProminentButtonStyle())
                         .controlSize(.small)
@@ -631,6 +648,7 @@ struct PopoverView: View {
             return false
         }()
         return PopoverStatus.headerSubtitle(connected: controller.connected, supported: controller.deviceSupported,
+                                            listed: controller.deviceID.flatMap(RazerDevices.info(pid:)) != nil,
                                             reconnecting: reconnecting, onBluetooth: controller.bluetoothMouse != nil,
                                             deviceKnown: controller.deviceName != nil,
                                             held: controller.heldByAnotherApp)

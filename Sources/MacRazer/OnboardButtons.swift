@@ -210,6 +210,11 @@ enum OnboardButtons {
             // Only MacRazer can open an app or follow a swipe: the control stays on its
             // factory function and the event tap does the rest (`Placement.app`).
             return nil
+        case .dpiCycle:
+            // MacRazer's own DPI Cycle steps the stage table over Bluetooth on a mouse with
+            // private keys (`MouseController.cycleDpiStage`); no onboard block is confirmed
+            // for it here.
+            return nil
         case .doubleClick:
             return doubleClickBlock
         case .hyperShift:

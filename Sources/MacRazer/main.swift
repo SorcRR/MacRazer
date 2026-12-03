@@ -282,6 +282,17 @@ func outputPath(_ args: ArraySlice<String>, default fallback: String) -> String 
     args.first { $0.lowercased().hasSuffix(".png") } ?? fallback
 }
 
+/// Scratch storage for the remappers in renders: a real one would settle the Configure
+/// Buttons tip note (`RemapTip`) in the person's own settings. Cleared before a render
+/// (`clearRenderRemapSuite`) and after it.
+let renderRemapSuite = "MacRazer.render-remap"
+
+func clearRenderRemapSuite() { UserDefaults().removePersistentDomain(forName: renderRemapSuite) }
+
+func renderRemapper() -> ButtonRemapper {
+    ButtonRemapper(defaults: UserDefaults(suiteName: renderRemapSuite) ?? .standard)
+}
+
 switch command {
 case "info":
     // List every HID interface the dongle exposes, so we can see which one is the control
@@ -352,13 +363,15 @@ case "render-ui":
     let launchAtLogin = LaunchAtLogin()
     launchAtLogin.loadPreviewState()
     // Accessories under "Other Razer devices": `keyboard` (Cynosa Chroma), `pad` (Firefly V2),
-    // `three` (both plus an untested Ornata V3), `untested` (the Ornata V3 alone, open). Then `follow` (the keyboard follows the
-    // mouse), `wave`, `synapse` (Synapse running; `macrazer` gives the pad back to MacRazer).
+    // `three` (both plus an untested Ornata V3), `untested` (the Ornata V3 alone, open),
+    // `dock` (the Thunderbolt 5 Dock). Then `follow` (the keyboard follows the mouse), `wave`,
+    // `synapse` (Synapse running; `macrazer` gives the pad back to MacRazer).
     var accessoryPIDs: [Int] = []
     if args.contains("keyboard") || args.contains("three") { accessoryPIDs.append(0x022A) }
     if args.contains("pad") || args.contains("three") { accessoryPIDs.append(0x0C04) }
     if args.contains("three") { accessoryPIDs.append(0x02A1) }
     if args.contains("untested") { accessoryPIDs.append(0x028F) }
+    if args.contains("dock") { accessoryPIDs.append(0x0F52) }
     if !accessoryPIDs.isEmpty {
         Accessories.shared.loadPreviewState(pids: accessoryPIDs,
                                             followsMouse: args.contains("follow") ? [0x022A] : [],
@@ -395,8 +408,10 @@ case "render-ui":
     renderAppearance.glass = false
     renderAppearance.theme = renderTheme(args)
     // The same two remaps as `render-remap`, so the Buttons row reads "2 remapped" as it does in use.
-    let renderRemapper = ButtonRemapper()
-    renderRemapper.loadPreviewState()
+    clearRenderRemapSuite()
+    defer { clearRenderRemapSuite() }
+    let popoverRemapper = renderRemapper()
+    popoverRemapper.loadPreviewState()
     let rootView: AnyView = args.contains("color")
         ? AnyView(ColorPickerPage(color: .constant(.blue),
                                   device: accessoryPIDs.isEmpty ? nil
@@ -406,9 +421,9 @@ case "render-ui":
         : args.contains("usage")
         ? AnyView(UsageGraphView(controller: controller, onBack: {}))
         : args.contains("profiles")
-        ? AnyView(ProfilesView(controller: controller, remapper: ButtonRemapper(), onBack: {},
+        ? AnyView(ProfilesView(controller: controller, remapper: renderRemapper(), onBack: {},
                                 width: PopoverLayout.oneColumnWidth))
-        : AnyView(PopoverView(controller: controller, remapper: renderRemapper, updateChecker: updateChecker,
+        : AnyView(PopoverView(controller: controller, remapper: popoverRemapper, updateChecker: updateChecker,
                               launchAtLogin: launchAtLogin, appearance: renderAppearance,
                               onOpenSettings: {},
                               onOpenDeviceTest: {}, onTestAccessory: { _ in }, // no windows in a render
@@ -474,14 +489,21 @@ case "render-usage-consent":
 case "render-support-prompt":
     // The window asking to test a mouse. `noaccess` shows the Input Monitoring version, with a
     // made-up mouse. `partly` shows a partly verified one (the Basilisk V4 Pro), and `links` one
-    // verified on its dongle whose cable still needs a test (the Naga Pro).
+    // verified on its dongle whose cable still needs a test (the Naga Pro). `checkup` shows the
+    // one-time check-up ask for a fully supported mouse (the Cobra HyperSpeed). `retest` adds
+    // the "test again" wording, for a mouse reported from an older version.
     _ = NSApplication.shared
-    let mouse = args.contains("partly")
+    let checkup = args.contains("checkup")
+    let retest = args.contains("retest")
+    let mouse = checkup
+        ? UnsupportedMouse(pid: 0x00DB, name: "Razer Cobra HyperSpeed", canControl: true)
+        : args.contains("partly")
         ? UnsupportedMouse(pid: 0x00E3, name: "Razer Basilisk V4 Pro", canControl: true)
         : args.contains("links")
         ? UnsupportedMouse(pid: 0x0090, name: "Razer Naga Pro", canControl: true)
         : UnsupportedMouse(pid: 0xFFFE, name: "Razer DeathAdder V3 Pro", canControl: !args.contains("noaccess"))
-    writeHostedPNG(SupportPromptView(mouse: mouse, onRunTest: {}, onNotNow: {}, onDontAsk: {}),
+    writeHostedPNG(SupportPromptView(mouse: mouse, checkup: checkup, retest: retest, version: AppInfo.version ?? "0.12.0",
+                                     onRunTest: {}, onNotNow: {}, onDontAsk: {}),
                    look: renderLook(args), to: outputPath(args.dropFirst(), default: "support-prompt-preview.png"))
 
 case "render-about":
@@ -499,6 +521,15 @@ case "render-about":
                                                    notes: ReleaseNotes.parse(PreviewNotes.releaseBody))]
                                  : []),
                    look: renderLook(args), to: aboutPath)
+
+case "render-leaderboard":
+    _ = NSApplication.shared
+    // The Santa leaderboard page as the popover shows it. Needs
+    // `MACRAZER_HOLIDAY_LEADERBOARD=mock` (or `few`, `empty`) and a season date in
+    // `MACRAZER_HOLIDAY_DATE`; `joined` plays as a festive name first.
+    if args.contains("joined") { HolidayLeaderboard.shared.previewJoin("Frosty Gingerbread") } else { HolidayLeaderboard.shared.previewBoard() }
+    writeHostedPNG(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth),
+                   look: renderLook(args), to: outputPath(args.dropFirst(), default: "leaderboard-preview.png"))
 
 case "render-device-test":
     // One screen of the device test, for checking layout and wording without a mouse:
@@ -529,18 +560,21 @@ case "render-device-test":
             .init(key: .init(pid: 0x0088, locationID: 0x1200000), name: "Razer Basilisk Ultimate Dongle", index: 1),
         ])
     }
+    // `checkup` shows the intro as the check-up ask opens it.
+    if args.contains("checkup") { model.checkup = true }
     if args.contains("sent") { model.previewSendState(.sent) }
     if args.contains("failed") { model.previewSendState(.failed(.tooMany)) }
     writeHostedPNG(DeviceTestView(model: model, onClose: {}), look: renderLook(args), to: path)
 
 case "render-accessory-test":
     // The lighting test for a keyboard or mousepad, without one plugged in:
-    // `render-accessory-test [intro|lighting|review] [pad] [sent] [path.png]`.
+    // `render-accessory-test [intro|lighting|review] [pad|dock] [sent] [path.png]`.
     _ = NSApplication.shared
     let accessoryPath = outputPath(args.dropFirst(), default: "accessory-test-preview.png")
     let accessoryStage: AccessoryTestModel.Stage = args.contains("review") ? .review
         : args.contains("lighting") ? .lighting : .intro
-    let accessoryInfo = RazerAccessories.info(pid: args.contains("pad") ? 0x0C08 : 0x028F)!
+    let accessoryInfo = RazerAccessories.info(pid: args.contains("dock") ? 0x0F52
+                                                : args.contains("pad") ? 0x0C08 : 0x028F)!
     let previewAccessory = AccessoryController(id: .init(pid: accessoryInfo.pid, locationID: 0), info: accessoryInfo)
     previewAccessory.loadPreviewState()
     let accessoryModel = AccessoryTestModel(reportEndpoint: URL(string: "https://reports.example/"))
@@ -574,13 +608,23 @@ case "render-issue-report":
 case "render-remap":
     _ = NSApplication.shared
     let path = outputPath(args.dropFirst(), default: "remap-preview.png")
-    let r = ButtonRemapper()
-    // `--v4pro` previews the Basilisk V4 Pro's list, saved in the mouse.
-    r.loadPreviewState(pid: args.contains("--v4pro") ? 0x00E3 : nil, gesture: args.contains("gesture"))
+    clearRenderRemapSuite()
+    defer { clearRenderRemapSuite() }
+    let r = renderRemapper()
+    if args.contains("naga") {
+        r.loadPreviewNagaTrinity(gesture: args.contains("gesture"))
+    } else {
+        // `--v4pro` previews the Basilisk V4 Pro's list, saved in the mouse.
+        r.loadPreviewState(pid: args.contains("--v4pro") ? 0x00E3 : nil, gesture: args.contains("gesture"))
+    }
     // `wide`: the popover's two-column Buttons page, with the DPI button section.
     // `side-buttons`: the window with the notice for side buttons saved to other functions.
     // `gesture`: the window with the gesture editor open on a gesture button.
-    if args.contains("gesture") {
+    // `tip`: the window with the one tip note, after the first mapping that works.
+    // `naga`: the window for a Naga Trinity, with the note on its number key side plates.
+    if args.contains("tip") {
+        writeHostedPNG(RemapView(remapper: r, previewTipNote: true), look: renderLook(args), to: path)
+    } else if args.contains("gesture") {
         writeHostedPNG(RemapView(remapper: r, previewGestureEditor: 5), look: renderLook(args), to: path)
     } else if args.contains("side-buttons") {
         let mouse = MouseController()
@@ -863,9 +907,11 @@ case "devicetest":
     let info = RazerDevices.info(pid: dev.productID)
     let (identify, lightSweep) = DeviceTestSteps.identifyMouse(dev, registry: info)
     let (standardId, matrixId) = DeviceTestSteps.chosenIds(identify, registry: info)
-    func step<T>(_ body: (DeviceProbeChannel) -> DeviceReport.StepRecord<T>) -> DeviceReport.StepRecord<T> {
+    func step<T>(slotted: Bool = false,
+                 _ body: (DeviceProbeChannel) -> DeviceReport.StepRecord<T>) -> DeviceReport.StepRecord<T> {
         DeviceTestSteps.recorded(dev, standard: standardId, matrix: matrixId,
-                                 overrides: info?.transactionOverrides ?? [:], body)
+                                 overrides: info?.transactionOverrides ?? [:],
+                                 activeSlot: slotted && RazerDevices.testsInActiveSlot.contains(dev.productID), body)
     }
     status("Running. The mouse's lights will go dark for two seconds.")
     let (interfaces, control) = HIDDevice.interfaceSummaries(vendorId: Razer.vendorId)
@@ -877,9 +923,9 @@ case "devicetest":
         registry: info.map(DeviceReport.Registry.init),
         identify: identify,
         battery: step { DeviceTestSteps.battery($0, expectsBattery: info?.hasBattery) },
-        dpi: step { DeviceTestSteps.dpi($0, maxProbe: false, singleAxis: RazerDevices.singleAxisDPI(pid: dev.productID)) },
+        dpi: step(slotted: true) { DeviceTestSteps.dpi($0, maxProbe: false, singleAxis: RazerDevices.singleAxisDPI(pid: dev.productID)) },
         polling: step { DeviceTestSteps.polling($0, command: RazerDevices.pollingCommand(pid: dev.productID)) },
-        lighting: step {
+        lighting: step(slotted: true) {
             DeviceTestSteps.lighting($0, sweep: lightSweep, splitRead: RazerDevices.brightnessSplitRead(pid: dev.productID),
                                      restoreEffect: nil,
                                      zoneGroups: DeviceProbe.effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: dev.productID)),

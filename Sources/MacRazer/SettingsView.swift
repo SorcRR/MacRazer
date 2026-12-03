@@ -66,6 +66,8 @@ struct SettingsView: View {
     @ObservedObject var supportPrompt: SupportPrompt = .shared
     /// The December decorations' switch, shown in Appearance only in season.
     @ObservedObject private var holiday: Holiday = .shared
+    /// The Santa leaderboard, for its row in Privacy once joined.
+    @ObservedObject private var leaderboard: HolidayLeaderboard = .shared
     @State var pane: SettingsPane = .general
     @State private var confirmingDelete = false
     @State private var hoveredPane: SettingsPane?
@@ -358,6 +360,15 @@ struct SettingsView: View {
         settingsGroup {
             deleteDataRow
         }
+        // Once joined: the leaderboard's name, and leaving it. Through January too, and with
+        // the decorations switched off remotely: leaving must always be possible.
+        if leaderboard.canLeave {
+            settingsGroup("Santa leaderboard") {
+                HolidayPrivacyRow()
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+            }
+        }
     }
 
     @ViewBuilder private var appearancePage: some View {
@@ -513,7 +524,7 @@ struct SettingsView: View {
             symbol: "rectangle.split.2x1", tint: Color(nsColor: .systemIndigo),
             title: "Two-column popover",
             detail: "A wider, shorter popover: battery and DPI on the left, settings on the right. "
-                + "On by default on a smaller screen. Always on while a Razer keyboard or mousepad is connected too.",
+                + "On by default on a smaller screen. Always on while a Razer keyboard, mousepad or dock is connected too.",
             isOn: $appearance.twoColumns
         )
     }
