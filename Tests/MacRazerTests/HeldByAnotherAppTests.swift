@@ -55,6 +55,16 @@ final class HeldByAnotherAppTests: XCTestCase {
         XCTAssertEqual(subtitle(connected: true, held: true, deviceKnown: true), "Connected")
     }
 
+    func testAListedMouseNotFullyVerifiedIsUntestedAndAnUnknownOneHasLimitedSupport() {
+        let header = { (supported: Bool, listed: Bool) in
+            PopoverStatus.headerSubtitle(connected: true, supported: supported, listed: listed, reconnecting: false,
+                                         onBluetooth: false, deviceKnown: true, held: false)
+        }
+        XCTAssertEqual(header(true, true), "Connected")
+        XCTAssertEqual(header(false, true), "Connected · untested")
+        XCTAssertEqual(header(false, false), "Connected · limited support")
+    }
+
     private func subtitle(connected: Bool = false, held: Bool, deviceKnown: Bool) -> String {
         PopoverStatus.headerSubtitle(connected: connected, supported: true, reconnecting: false, onBluetooth: false,
                                      deviceKnown: deviceKnown, held: held)

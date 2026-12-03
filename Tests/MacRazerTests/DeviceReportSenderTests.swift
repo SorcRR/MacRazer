@@ -42,12 +42,14 @@ final class DeviceReportSenderTests: XCTestCase {
             dpi: .init(outcome: .passed,
                        data: .init(original: 6400, test: 6350, readBack: 6350, restored: true,
                                    stages: [400, 800, 1600, 3200, 6400], firstStageNumber: 1, activeStageByte: 4,
-                                   maxProbe: 26000),
+                                   maxProbe: 26000, onboardSlot: 2),
                        exchanges: [exchange]),
             polling: .init(outcome: .passed, data: .init(original: 500, test: 1000, readBack: 1000, restored: true)),
             lighting: .init(outcome: .passed,
-                            data: .init(groups: ["LOGO": 10], dimShown: true, redShown: true, dimmed: true,
-                                        turnedRed: true, restored: true)),
+                            // Every group name the app sends, so the Worker's schema sees them all.
+                            data: .init(groups: Dictionary(uniqueKeysWithValues: (DeviceProbe.ledGroups + DeviceProbe.effectZoneGroups)
+                                            .enumerated().map { i, g in (g.name, UInt8(10 + i)) }), dimShown: true, redShown: true, dimmed: true,
+                                        turnedRed: true, restored: true, onboardSlot: 2, redSkipped: true)),
             // 0c:223 is AC Home: consumer usages run past two hex digits.
             // The keys: a ⌃V from hardware, a ⌘C a remapper posted, and Shift pressed alone.
             buttons: .init(outcome: .passed, data: .init(seen: ["09:04", "09:05", "07:1e", "0c:223"], keys: [

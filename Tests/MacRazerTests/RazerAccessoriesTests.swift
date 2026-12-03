@@ -101,6 +101,34 @@ final class RazerAccessoriesTests: XCTestCase {
         XCTAssertNil(RazerAccessories.info(pid: 0x0C00), "the original Firefly takes other commands")
     }
 
+    /// The Thunderbolt docks follow OpenRazer's Thunderbolt 4 one: every effect, and the
+    /// brightness, on ZERO_LED with 0x1F. Untested, so the card offers the test.
+    func testThunderboltDocksFollowOpenRazer() throws {
+        for pid in [0x0F21, 0x0F52] {
+            let dock = try XCTUnwrap(RazerAccessories.info(pid: pid))
+            XCTAssertEqual(dock.kind, .dock, dock.name)
+            XCTAssertFalse(dock.verified, dock.name)
+            XCTAssertEqual(dock.transactionId, 0x1F, dock.name)
+            XCTAssertEqual(dock.effectLed, Razer.zeroLed, dock.name)
+            XCTAssertEqual(dock.brightnessLed, Razer.zeroLed, dock.name)
+            XCTAssertEqual(dock.effects, LightingEffect.allCases, dock.name)
+        }
+        XCTAssertEqual(RazerAccessories.info(pid: 0x0F52)?.name, "Razer Thunderbolt 5 Dock Chroma")
+        XCTAssertEqual(AccessoryKind.dock.label, "Dock")
+    }
+
+    /// The Huntsman Mini, both layouts, as OpenRazer drives it: like the Cynosa Chroma, 0x3F
+    /// on BACKLIGHT_LED. Untested, so the card offers the test.
+    func testHuntsmanMiniFollowsOpenRazer() throws {
+        for pid in [0x0257, 0x0269] {
+            let kb = try XCTUnwrap(RazerAccessories.info(pid: pid))
+            XCTAssertEqual(kb.kind, .keyboard, kb.name)
+            XCTAssertFalse(kb.verified, kb.name)
+            XCTAssertEqual(kb.transactionId, 0x3F, kb.name)
+            XCTAssertEqual(kb.effectLed, Razer.backlightLed, kb.name)
+        }
+    }
+
     /// OpenRazer's keyboards take effects and brightness on BACKLIGHT_LED. The Joro is the
     /// exception, from its report: its static colour was seen landing on ZERO_LED.
     func testKeyboardsLightTheBacklight() {

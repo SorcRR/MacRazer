@@ -96,6 +96,11 @@ struct DeviceTestView: View {
                                                    ? nil : model.controller.deviceName))
             }
             switch model.support {
+            case .full where model.checkup:
+                tag("Fully supported", color: .razerGreenText)
+                reportTitle("A check-up for your \(model.deviceName)")
+                reportNote("Everything MacRazer controls has been tested on this mouse. This run checks that it all works on your Mac too. About two minutes. Keep the mouse on and nearby.")
+                privacyNotes
             case .full:
                 tag("Fully supported", color: .razerGreenText)
                 reportTitle("Your \(model.deviceName) doesn't need a test")
@@ -369,17 +374,22 @@ struct DeviceTestView: View {
 
     @ViewBuilder private var lightingBody: some View {
         if model.running {
-            reportRunning("Watch your mouse: dark, then red…")
+            reportRunning(model.colourOnlyLighting ? "Watch your mouse: red for a moment…" : "Watch your mouse: dark, then red…")
         } else if let record = model.report?.lighting, record.data != nil {
-            if let data = record.data, data.dimShown {
-                reportQuestion("Did the lights go dark for a moment?", $model.dimmed)
-                if data.redShown { reportQuestion("Then did they turn red?", $model.turnedRed) }
+            if let data = record.data, data.anyShown {
+                if data.dimShown { reportQuestion("Did the lights go dark for a moment?", $model.dimmed) }
+                if data.redShown {
+                    reportQuestion(data.dimShown ? "Then did they turn red?" : "Did the lights turn red for a moment?",
+                                   $model.turnedRed)
+                }
                 reportNote(data.restored ? "Everything has been put back." : "Something couldn't be put back. Check the lighting in the popover.")
             } else {
                 outcomeRow("Lighting", record.outcome)
             }
         } else {
-            reportNote("Watch your mouse while this runs. Its lights go dark for three seconds, then turn red for three seconds. Afterwards they go back to your brightness and to MacRazer's current lighting setting.")
+            reportNote(model.colourOnlyLighting
+                       ? "Watch your mouse while this runs. Its lights turn red for three seconds, then go back to MacRazer's current lighting setting."
+                       : "Watch your mouse while this runs. Its lights go dark for three seconds, then turn red for three seconds. Afterwards they go back to your brightness and to MacRazer's current lighting setting.")
         }
     }
 
@@ -397,7 +407,7 @@ struct DeviceTestView: View {
                         Text(nothing ? "Nothing yet" : "Seen so far")
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                         FlowLayout(spacing: 6) {
-                            ForEach(model.buttonsSeen, id: \.self) { label in
+                            ForEach(model.buttonChips, id: \.self) { label in
                                 chip(ButtonCapture.friendlyName(label), color: .razerGreen)
                             }
                             ForEach(model.keysSeen, id: \.self) { key in
@@ -639,6 +649,11 @@ struct DeviceTestView: View {
     @ViewBuilder private var footerRow: some View {
         HStack {
             switch model.stage {
+            case .intro where model.support == .full && model.checkup:
+                Button("Cancel", action: onClose)
+                Spacer()
+                Button("Start") { model.start() }.keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+                    .disabled(model.running)
             case .intro where model.support == .full:
                 Button("Test anyway") { model.start() }.disabled(model.running)
                 Spacer()

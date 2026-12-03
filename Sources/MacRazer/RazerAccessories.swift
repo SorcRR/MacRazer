@@ -7,12 +7,14 @@ import Foundation
 enum AccessoryKind: String, Codable, Equatable, Sendable {
     case keyboard
     case mousepad
+    case dock
 
-    /// "Keyboard", "Mousepad".
+    /// "Keyboard", "Mousepad", "Dock".
     var label: String {
         switch self {
         case .keyboard: return "Keyboard"
         case .mousepad: return "Mousepad"
+        case .dock: return "Dock"
         }
     }
 
@@ -21,11 +23,12 @@ enum AccessoryKind: String, Codable, Equatable, Sendable {
         switch self {
         case .keyboard: return "keyboard"
         case .mousepad: return "rectangle.inset.filled"
+        case .dock: return "cable.connector"
         }
     }
 }
 
-/// A Razer accessory (a keyboard or a mousepad) whose lighting MacRazer can set. Lighting
+/// A Razer accessory (a keyboard, a mousepad or a dock) whose lighting MacRazer can set. Lighting
 /// only: no keys, macros or per-key colour. Kept apart from `RazerDevices`, the mouse
 /// registry, on purpose: a PID there ranks first in mouse selection, and an accessory must
 /// never be taken for the mouse.
@@ -69,6 +72,11 @@ enum RazerAccessories {
         // Tested from an in-app report on 0.10.0 (firmware v2.1): BACKLIGHT dimmed and came
         // back, and a static colour landed.
         keyboard(0x023F, "Razer Cynosa Lite", verified: true, transactionId: 0x3F),
+        // Asked for by a tester with one (email, 2026-12-01). OpenRazer drives both layouts
+        // exactly like the Cynosa Chroma: every effect and the brightness on BACKLIGHT_LED
+        // with 0x3F. Untested, so the card offers the test.
+        keyboard(0x0257, "Razer Huntsman Mini", transactionId: 0x3F),
+        keyboard(0x0269, "Razer Huntsman Mini (JP)", transactionId: 0x3F),
         // #75 (MaxL34): an Ornata V3 next to a Naga V3 Pro.
         // Hardware-verified from in-app reports, 2026-11-10: brightness on BACKLIGHT dimmed and
         // came back, and a static colour landed. The other effects follow OpenRazer.
@@ -80,7 +88,11 @@ enum RazerAccessories {
         .init(pid: 0x02A2, name: "Razer Ornata V3 X", kind: .keyboard, verified: true, transactionId: 0x1F,
               effectLed: Razer.backlightLed, brightnessLed: Razer.backlightLed,
               untestedEffects: [.breathing, .spectrum, .wave, .off]),
-        keyboard(0x02A3, "Razer Ornata V3 Tenkeyless", transactionId: 0x1F),
+        // Tenkeyless, from two in-app reports on 0.11.0 (firmware v1.0, 2026-11-28): brightness
+        // on BACKLIGHT dimmed and came back, and a static red landed, with 0x1F.
+        .init(pid: 0x02A3, name: "Razer Ornata V3 Tenkeyless", kind: .keyboard, verified: true, transactionId: 0x1F,
+              effectLed: Razer.backlightLed, brightnessLed: Razer.backlightLed,
+              untestedEffects: [.breathing, .spectrum, .wave, .off]),
         // Joro on its cable, from a 0.10.0 report (firmware v1.2, credit Kartas). Not in the
         // table before, so the app tested it as a mouse: brightness answered on BACKLIGHT and
         // ZERO and dimmed and came back, and a static red on ZERO_LED landed, all with 0x1F.
@@ -128,6 +140,13 @@ enum RazerAccessories {
         pad(0x0C06, "Razer Goliathus Chroma 3XL", wave: false),
         // Not the original Firefly (0x0C00): OpenRazer drives it with the older standard-matrix
         // commands, which nothing here builds.
+
+        // Docks: their own underglow, not a mouse's. OpenRazer drives the Thunderbolt 4 Dock
+        // Chroma with every effect and the brightness on ZERO_LED, with 0x1F. It has no
+        // Thunderbolt 5 Dock Chroma: an owner's report (0.11.0, credit Kartas) gave its id,
+        // and it's guessed to work the same way until a lighting test says.
+        dock(0x0F21, "Razer Thunderbolt 4 Dock Chroma"),
+        dock(0x0F52, "Razer Thunderbolt 5 Dock Chroma"),
     ]
 
     private static func keyboard(_ pid: Int, _ name: String, verified: Bool = false,
@@ -141,6 +160,12 @@ enum RazerAccessories {
         .init(pid: pid, name: name, kind: .mousepad, verified: false, transactionId: 0x3F,
               effectLed: Razer.zeroLed, brightnessLed: Razer.zeroLed,
               effects: LightingEffect.allCases.filter { wave || $0 != .wave })
+    }
+
+    /// An untested dock, as OpenRazer drives the Thunderbolt 4 one: 0x1F and ZERO_LED.
+    private static func dock(_ pid: Int, _ name: String) -> RazerAccessoryInfo {
+        .init(pid: pid, name: name, kind: .dock, verified: false, transactionId: 0x1F,
+              effectLed: Razer.zeroLed, brightnessLed: Razer.zeroLed)
     }
 
     static func info(pid: Int) -> RazerAccessoryInfo? { known.first { $0.pid == pid } }

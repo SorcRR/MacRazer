@@ -7,6 +7,227 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Naga Trinity side plates on the Buttons page.** The 7 and 12 button side plates type
+  number keys, not mouse buttons, so the page never heard them and didn't say why. It now
+  says so when a Naga Trinity is connected. Remapping them on the mouse itself is being
+  looked at.
+- **Huntsman Mini keyboard lighting.** It gets its own card in the popover, for its colour,
+  effect and brightness, like the Cynosa Chroma. It's untested, so the card offers the
+  lighting test. The Japanese layout is listed too.
+- **Mamba Wireless on its cable.** Battery, DPI and polling rate work. Lighting stays hidden
+  for now: the test saw no change, and the mouse was on its second onboard profile, like the
+  Naga Trinity. Its next test uses the profile in use. Its receiver is listed too, untested,
+  so the test asks about it.
+- **Thunderbolt 4 and 5 Dock Chroma lighting.** The dock gets its own card in the popover, as
+  a keyboard or mousepad does, for its colour, effect and brightness. Both are untested, so
+  the card offers the lighting test. The Thunderbolt 5 one is a guess until someone runs it.
+- **Test an untested accessory from its tag.** The orange UNTESTED tag on a keyboard,
+  mousepad or dock card now has a play icon. Click it to open the lighting test, even while
+  the card is closed.
+- **Gestures that follow the pointer.** In a gesture, Mission Control, Space Left and Space
+  Right no longer type a keyboard shortcut. They are driven as the trackpad's own dock swipe
+  events, so the Spaces transition or Mission Control follows the pointer while the button is
+  held, and the Dock finishes it or snaps it back when you let go. With the default slots the
+  desktop moves with the hand, as on a trackpad. After a 12 point dead zone the stronger axis
+  is locked. A hold heading for another action can still turn into a swipe until that fires at
+  50 points. The direction follows your slots: moving towards the slot that holds Space Left
+  goes to the Space on the left. Moving back past the start goes into the opposite slot's
+  swipe only when that is the same swipe the other way, and otherwise stops at the start, so
+  a swipe up taken back down never turns into the Launchpad below it. Letting go sends the end
+  with the hand's velocity, so a flick finishes a short swipe, and cancels when the pointer was
+  coming back at 100 points per second or more. Slower counts as a stop, so settling and then
+  nudging back a point or two before letting go still finishes a swipe that is nearly done. The
+  end is sent again after 0.2 s and 0.5 s in case the Dock misses it, and a hold that ends
+  early, or a quit during one, cancels an open swipe. App Exposé follows the pointer too. Each
+  of them does so only while its gesture is on in System Settings › Trackpad › More Gestures
+  (Mission Control, Swipe between full-screen applications for the Spaces, and App Exposé,
+  which is off out of the box), as the Dock ignores the swipe otherwise. Then the slot is its
+  keyboard shortcut, fired once at 50 points. The settings are read at each press of the
+  button. Launchpad, a custom shortcut, a media key or a mouse click in a slot fire once at 50
+  points too. macOS 27 ignores these event fields, so there each frame goes out as one event
+  with the swipe attached as an IOHIDEvent, through private IOKit and SkyLight calls looked up
+  at run time, and signed by the Natural scrolling setting so it still goes the way of your
+  slots. If one of those calls is missing, the four presets stay keyboard shortcuts (⌃↑ ⌃↓ ⌃←
+  ⌃→), which have to be on in System Settings › Keyboard › Keyboard Shortcuts › Mission
+  Control. The event formats are undocumented macOS behaviour, learned from Mac Mouse Fix, the
+  macOS 27 sign from OpenLogi (both credited in NOTICE.md), and written independently. Tried
+  on a real mouse on macOS 26.3: the Spaces animation follows the pointer for horizontal
+  swipes and a vertical swipe was driven; App Exposé as a swipe did nothing there, with its
+  trackpad gesture off. On macOS 27.2.1, with a Cobra HyperSpeed over Bluetooth, the Spaces
+  and Mission Control swipes follow the pointer too, and did nothing with their trackpad
+  gestures off. The shortcuts in their place then are covered by unit tests but not yet tried
+  on the mouse. Not tried on macOS 27: App Exposé as a swipe with its trackpad gesture on, and
+  Natural scrolling turned off. The constants have not been tuned.
+- **A setting to turn off the swipes that follow the pointer.** The gesture editor has a
+  checkbox, "Mission Control and Spaces follow the pointer", on by default. Off, in a gesture
+  Mission Control, App Exposé and the two Space presets fire once as their keyboard shortcuts
+  when the pointer has moved 50 points, like any other action, for mouse buttons and for the
+  DPI button's long press alike. It is one setting for the app, not per mouse and not part of
+  a profile. Changing it during a hold ends the hold and cancels an open swipe. The checkbox
+  shows only where macOS can do the swipes that follow the pointer.
+- **The Cobra HyperSpeed's DPI button over Bluetooth.** It can be remapped as the Basilisk V3
+  X HyperSpeed's can: a function the mouse can do itself (a mouse button, a key it can type)
+  is written to the button's entry (0x60) and works without MacRazer. Anything else, a gesture
+  included, works through the mouse's driver mode: while the button has such an action,
+  MacRazer switches the mouse to it, and the firmware stops acting on the button and reports
+  it as two private keys, one when a short press is let go and one held from about a second
+  into a long press until the release. A gesture is hold and swipe: hold the button until it
+  starts, then swipe, and Mission Control and the Spaces follow the pointer; if the mouse
+  disconnects during a swipe, the swipe snaps back. A short press runs the gesture's Click, a
+  long press let go without a swipe its Hold, a sixth slot only this button has. Click starts
+  as DPI Cycle, which MacRazer carries out by stepping the DPI stage, as the firmware no longer
+  does in driver mode, so a short press still cycles DPI. Hold starts as None, and None and DPI
+  Cycle are choices of their own in every slot. Any other action runs on a short press, and on
+  a long press as soon as the firmware recognises it, about a second in: once, and not again
+  when the button is let go. The entry keeps DPI Cycle, so with MacRazer closed the button
+  cycles DPI as it came. The Basilisk V3 X keeps its F20 bridge, unchanged, and driver mode
+  isn't used there.
+- **Driver mode is set up, kept up and given back.** It needs Accessibility and Input
+  Monitoring, and without them the button keeps cycling DPI. Accessibility granted while
+  MacRazer runs is picked up without a relaunch; Input Monitoring took effect only after a
+  reopen on macOS 26.3, so the Buttons page says so and has a Reopen MacRazer button, which
+  quits the way Quit does. The first time MacRazer finds Input Monitoring is what the DPI
+  button is missing, it asks macOS for it, so that macOS lists MacRazer there with a switch;
+  the page's Input Monitoring button asks too. On macOS 27.2.1 with an ad-hoc signed build,
+  after a `tccutil reset`, MacRazer still did not appear in the list and had to be added with
+  the + button; the cause is not established. Driver mode doesn't survive the mouse sleeping or
+  reconnecting, so MacRazer sets it on each connection and after a wake, checks it about every
+  30 seconds, and tries a failed change at most 3 times per connection. After waking, the Cobra
+  HyperSpeed accepts driver mode and reads it back, then resets itself to normal mode as it
+  finishes starting, which left gestures dead and the button cycling DPI for up to 30 seconds.
+  So MacRazer reads the mode again 1 second and 3 seconds after setting it on a new connection
+  or after a wake, and puts it back if it went. While it is on, the mouse's own notifications
+  that it is starting up or going to sleep, or that its firmware changed the DPI, have it read
+  at once, at most once a second; a DPI change MacRazer made in the last 2 seconds doesn't
+  count. Normal mode is written back when the action is cleared and when MacRazer quits, while
+  the mouse is connected, and no longer to a mouse that just reconnected: the mode doesn't
+  outlast a disconnect. After a crash the button does nothing until the mouse sleeps or
+  MacRazer runs again and gives the mode back. On a real Cobra HyperSpeed a trace captured the
+  mode write taken and read back, the link staying up, the two keys as described and normal
+  mode restored on quit, and the finished feature was then used on it. The fix for the wake
+  came from a trace and hasn't been tried on the mouse yet. The device-mode key and the key
+  report were learned from OpenRazer, OpenSnek, OpenSynapse and ergo-control (credited in
+  NOTICE.md); no code from them is used.
+- **A gesture trace for bug reports.** The hidden `gestureDebugLog` default writes a trace to
+  `~/Library/Logs/MacRazer/gesture.log`: gesture holds, pointer movement, how dock swipes are
+  sent on this Mac, F20 timing, the mouse's raw HID reports (never which key a keyboard typed,
+  only F13 to F20), Razer's Bluetooth characteristics, read-only probes once per connection,
+  device-mode changes and the DPI button's private keys.
+
+### Changed
+- **The Naga Trinity's test reads its side keypad on the profile in use.** The test already
+  read the button table, but only on the first onboard profile. It now also reads the side
+  plate's buttons on the profile the mouse says it's using, or the first one if it doesn't
+  say. It only reads, and changes nothing on the mouse. The answers show where a remap on
+  the mouse itself would have to go.
+- **Viper V4 Pro polling rate over its dongle.** The picker is back. It was hidden after two
+  tests where the rate didn't change, and a newer test changed it fine. It's still marked
+  untested, so the test keeps asking until more owners confirm it.
+- **The Razer Cobra and Cobra Pro ask for a test.** They were marked fully supported from
+  the start, with OpenRazer's values, but nobody had tested them with MacRazer. Their controls
+  stay as they were. Now the app asks owners to run the device test, and asks again on each
+  release until a report confirms them.
+- **"Untested" instead of "limited support".** A mouse the app knows, with controls that
+  haven't all been confirmed by a test yet, now says "Connected · untested" in the popover.
+  "Limited support" is kept for a mouse the app doesn't know.
+- **Basilisk V3 Pro 35K lighting on the cable.** Its earlier test reports split, and each
+  fail was the dim step. The test now dims the underglow too, and a report from 0.11.0 saw
+  the light dim and turn red. The popover now shows its lighting controls on the cable, as
+  it already did on the dongle.
+- **Pro Click V2 Vertical Edition effects reach a second zone.** A test report showed a new
+  colour didn't take while Spectrum was running. The mouse answers on a second lighting
+  zone, so effects now go there too, as they do on the Pro Click V2. Its lighting is still
+  untested until a device test turns it red.
+- **DeathAdder V2 Mini lighting.** Its third test report saw the light dim and turn red, so
+  the popover now shows its lighting controls.
+- **Test your mouse again after each update.** If your mouse still isn't fully supported,
+  each new release asks you once to test it, since it may work better now. If you already
+  sent a report, the ask says "test your mouse again". This starts after the first ask and
+  its reminder. The popover card's Hide is now Not Now, which lasts until the next release,
+  and so does Got It. "Don't ask for this mouse" still stops every ask for good, and a card
+  that points at another connection now has "Don't Ask Again" too. If you hid the card in an
+  earlier version, it stays off.
+- **Pro Click V2 lighting effects.** Its owner says it has lights, but every light refuses
+  brightness, so the app left lighting out. Now the popover shows its lighting effects the
+  way it does for the Vertical Edition, with no brightness slider. Effects also go to a
+  second lighting zone the mouse answers on. These effects are untested until a device test
+  turns the mouse red. Run the test to help. A profile saved before this leaves the
+  lighting as it is.
+- **Naga Trinity lighting is hidden for now.** Two of three test reports saw no change,
+  though the mouse accepted every write. The likely cause is its onboard profiles: the app
+  writes to the first one, and the mouse may be using another. The lighting card comes back
+  once a device test shows the light change.
+- **The device test on a Naga Trinity now tests the profile in use.** The mouse keeps
+  several onboard profiles, and the test always wrote to the first one. Two reports saw no
+  lighting change, and a write to a profile that isn't in use may be why. The test's lighting
+  and DPI steps now go to the active profile. The app's own settings don't change yet, until
+  a report shows this was the cause.
+- **Ornata V3 Tenkeyless tested.** Brightness and a static colour both worked in two reports,
+  so its UNTESTED tag comes off.
+- **The DPI button's write checks first.** On both mice, MacRazer reads the DPI button's entry
+  before every write and writes nothing if it can't confirm the entry is the DPI button, or
+  while the mouse is on an onboard profile other than 1, which the write doesn't reach. Over
+  something saved there that it doesn't recognise, such as a macro from another app, it writes
+  only DPI Cycle, the button's own function: the section offers that as Restore DPI Cycle, so
+  the button is never stuck with it. It reads the entry back after, and says plainly if the
+  mouse didn't take the change. The section is called DPI Button now, since DPI Cycle is also a
+  choice in it.
+
+### Fixed
+- **The lighting effect shows as set after a relaunch.** A mouse set to Spectrum, say, showed
+  Static in the app after a restart. MacRazer can't read the effect from the mouse, so it now
+  remembers the effect and colour it last set on each mouse. It shows them again, and sends
+  nothing.
+- **No more "unknown subview" warning in the system log** when a window opens. The glass and
+  tint behind each window now sit inside the window's own content, and so does the holiday
+  background, instead of in the part of the window AppKit draws itself.
+- **Windows open centred.** They were centred while still a sliver, before their content had
+  given them a size, and then grew out to one side.
+
+## [0.11.0] — 2026-11-28
+
+### Added
+- **Holiday decorations, Dec 1 to Jan 6.** The popover gets pine branches with twinkling
+  lights, a little snow, a tree in the menu bar and a countdown to Christmas, with a star from
+  Christmas Day and fireworks on New Year's Day. The first time the popover opens, a card offers
+  to keep them or turn them off, and Settings › Appearance has a switch all season. Your own
+  theme never changes underneath, and on Jan 7 everything goes back on its own. Reduce Motion
+  and Low Power Mode keep it still.
+  - **Catch Santa:** he peeks out of a card now and then. Click him for a point. Rudolph is
+    worth two. Seven levels, each a little faster. In Settings it's elves, and now and then
+    Little Krampus for three.
+  - **Presents under the tree** on Dec 25 and 26: three for each person, opened in place with
+    a shake and a little confetti. Socks, a banana, a lump of coal and more, with a rare golden
+    mouse and a very rare golden chocolate. They wait, wrapped, on Christmas Eve.
+  - **A Santa leaderboard**, if you join: pick a festive name (or shuffle for one) from the
+    score line's link. The top ten and your own place, with everyone's presents. Opening the
+    board only fetches it. Only players who join send anything about themselves: the name, the
+    score, the catches and the presents, under a key made from this Mac that can't be matched
+    with anything else. Leave any time, from the
+    board or Settings › Privacy, and your row is deleted. A new board starts each December.
+  - **An anonymous holiday count** for the reports page: whether the decorations are on, and
+    whether they were kept or turned off. No ID for the Mac, like the daily mouse count.
+- **Gesture mode for the extra buttons.** In Configure Buttons, choose Gesture… for a button,
+  then hold it and move the mouse up, down, left or right to run a different action for each
+  direction. Press and release without moving and its Click action runs. The defaults are
+  Mission Control up, Launchpad down, the next Space left and the previous Space right, so
+  the Spaces move the way a trackpad drags the desktop; Click is what the button did before.
+  Each of the five slots takes any normal action: a shortcut preset, Launchpad, a recorded
+  shortcut, a mouse click, a media key or None. A swipe fires once per hold, as soon
+  as the movement along the stronger axis reaches 50 points. The pointer isn't frozen while
+  you hold the button, and pointer drags are only watched while a button is a gesture.
+- **Launchpad for any button.** It has no keyboard shortcut, so MacRazer opens the app itself.
+  On macOS 26 that's Apps, which replaced Launchpad, and the menus call it Apps there. It's in
+  every button's shortcut list, next to Mission Control and the Spaces, and it's the gesture's
+  default for a swipe down.
+- **A one-time check-up for a fully supported mouse.** After two days of using MacRazer with
+  your mouse, it asks once whether you'd like to check that everything works on your Mac. The
+  report helps catch anything a firmware update breaks. Anyone who updated from an earlier
+  version isn't asked, and Settings › "Ask me to help test my mouse" turns it off.
+- **A thank-you in Configure Buttons.** The first time a button you remapped does its new
+  job, Configure Buttons shows a short note with a Leave a Tip button, once. Anyone who had
+  mappings before this version doesn't see it.
+- **An App Exposé ⌃↓ shortcut preset.** It's in the shortcut list of every button.
 - **More mice from test reports.**
   - **Polling confirmed with the newer command** on the Viper 8KHz, both Basilisk V4 Pro
     links and the Mouse Dock Pro, which goes up to 8000 Hz.
@@ -18,6 +239,26 @@ expect rough edges until 1.0.
     popover shows its lighting controls.
   - **Viper V4 Pro on the cable:** polling confirmed, up to 8000 Hz. Over the dongle the rate
     doesn't change yet, so the popover hides the picker there.
+  - **Naga Classic Edition:** DPI, polling and lighting all passed. Thanks to spellbook.
+  - **DeathAdder Elite:** lighting works now, so it's fully supported.
+  - **DeathAdder V3** and the **Pro Click V2 Vertical Edition on its cable:** polling
+    confirmed.
+  - **DeathAdder Essential White Edition:** DPI and polling work, and its white light dims.
+  - **Basilisk V3 Pro 35K Phantom Green Edition on its cable:** battery, DPI and polling
+    work. Lighting waits on a test.
+  - **Basilisk V3 Pro 35K over its dongle:** lighting works now, so the popover shows its
+    lighting controls. On the cable it still waits on a clear result.
+  - **Basilisk V3 35K:** DPI, polling and lighting all passed.
+  - **Basilisk Ultimate on its cable:** lighting works now, and colours reach the side
+    strips too, so the popover shows its lighting controls.
+  - **Basilisk:** lighting works now, so it's fully supported.
+  - **Mouse Dock V2 Pro** and the **Basilisk V4 HyperSpeed on its cable:** polling
+    confirmed. The dock goes up to 8000 Hz.
+  - **Orochi V2 on its other dongle:** battery, DPI and polling all passed.
+  - **Mamba 2015 Wireless on its dock:** battery, charging, DPI and polling work. Its
+    lighting needs older commands the app doesn't send yet.
+  - **Mamba HyperFlux:** DPI, polling and lighting all passed. It runs on its mat's power,
+    so the popover shows no battery.
 - **Cynosa Lite tested.** It lost its UNTESTED tag after passing the lighting test.
 - **Joro keyboard.** It gets its own lighting card, with brightness and a static colour
   tested. Before, the app took it for a mouse.
@@ -26,7 +267,48 @@ expect rough edges until 1.0.
   keeps the icon, and so does a connected keyboard or mousepad. Open MacRazer again from Finder or Spotlight to get to Settings while the
   icon is hidden.
 
+### Changed
+- **A closed update card comes back after a week.** Closing the "Update available" card used
+  to hide that version until a newer one came out or you checked by hand. Now the same version
+  is offered again a week later. With automatic updates on, a version you closed the card for
+  is never installed on its own: it waits for your click.
+- **Two columns by default on a smaller screen.** On a screen under 1000 points tall, the
+  popover now starts in two columns, so it stays on the screen with a few sections open. Your
+  own pick in Settings › Appearance still wins.
+
 ### Fixed
+- **The device test no longer asks which mouse is on the dock for a Mamba.** The Mamba
+  HyperFlux and the Mamba Wireless on its dock each report as the mouse itself.
+- **A remapped button is never left held down in an app.** A remapped button's release was
+  swallowed whenever the button was still remapped, whatever had happened to its press. A
+  press let through while the mouse was offline can bring the mapping back before the button
+  is released, and the app that saw the press then kept the button held down. The other way
+  round, remapping a button to None mid-press let a release through whose press no app had
+  seen. Each release now goes the way its press went. So do the key repeats and release of
+  the Basilisk V3 X's DPI button (F20), also when the event tap restarts while it is held.
+- **Lists on the Buttons page are English on any Mac.** On a Mac set to another language, the
+  notice about side buttons saved to other functions read "Back sends ⌃V y Forward sends ⌃C"
+  in Spanish, and the note naming apps that may take a side button's clicks joined them the
+  same way. The sentences around them are English, so the lists are now English too.
+- **Battery history keeps a whole long charge.** It saved a reading every 4 seconds, even
+  when nothing changed, and hit its limit after about a day of use. A long-lasting mouse lost
+  the start of its charge from the usage chart and the estimate. A steady reading is now kept
+  about once a minute, so the file is far smaller too.
+- **Mouse Dock Pro: a mouse with lights put on after one without is found.** The dock now
+  asks again every couple of minutes, so its lighting controls come back.
+- **Test This Mouse: a zone left red no longer counts as put back.** And on mice with several
+  lights, the test no longer copies the logo's effect onto every zone when it restores.
+- **Test This Mouse: tilting the wheel left and right shows two chips.** Both tilts send the
+  same input, so they shared one chip, and a person could answer that a button didn't show up.
+- **Test This Mouse: no extra "Media key" chip.** Some mice send a blank input with every media
+  key. It showed as a chip, and a report with it in could be turned down when sent.
+- **The device test can now confirm lighting on mice without brightness.** The Pro Click V2
+  Vertical Edition takes colours but has no brightness to dim. The test used to stop there and
+  say it had no lights. Now it turns the mouse red and asks if you saw it.
+- **The device test's dim reaches the underglow and side strips.** The red went to every
+  light, but the dim only reached the logo and scroll wheel. On a Basilisk V3 Pro 35K the
+  underglow stayed lit, so the dim looked like it failed. Now those lights dim too, and come
+  back to their own brightness.
 - **Test This Mouse puts your own colour back.** The lighting test used to end on the app's
   colour, so a mouse set to red elsewhere came back in MacRazer's colour. It now reads each
   zone's effect first and puts that back. A zone that doesn't say still gets the app's.
@@ -47,6 +329,10 @@ expect rough edges until 1.0.
   saved with it, and a recorded shortcut keeps it too. A button set before this update works
   too, without setting it again: arrows, F-keys and keys like Home and End now always go out
   with the flags a real press carries.
+- **Profiles and remaps no longer vanish after a restart.** A mouse still asleep when the
+  Mac starts missed MacRazer's first read of its serial number, so the popover and Configure
+  Buttons showed none of its profiles or remaps until MacRazer was reopened. It now uses the
+  serial the mouse last had on that port, and asks again until the mouse answers.
 
 ## [0.10.0] — 2026-11-19
 
