@@ -3,6 +3,7 @@
 
 import SwiftUI
 import AppKit
+import MacRazerHoliday
 
 /// Reports the main page's measured height so the popover can size to it.
 private struct HeightKey: PreferenceKey {
@@ -26,6 +27,9 @@ extension Color {
     /// Text and icons drawn on a `razerGreen` fill. Dark in every theme: white on #44D62C is
     /// only about 1.9:1 contrast.
     static let onRazerGreen = Color(nsColor: NSColor(hex: 0x0D2B07))
+    /// A deep green for a chosen chip (`ChipPicker`), with white text on it. The same in light
+    /// and dark.
+    static let razerGreenDeep = Color(nsColor: NSColor(hex: 0x155C10))
     /// The logo's green: brighter than the brand green so it pops on dark, and the darker
     /// text green on light, where a bright green washes out.
     static let razerGreenBright = adaptive(light: NSColor(hex: 0x23891A), dark: NSColor(hex: 0x6BFF40))
@@ -56,18 +60,26 @@ struct PopoverView: View {
     @ObservedObject var supportPrompt: SupportPrompt = .shared
     /// Razer keyboards and mousepads plugged in next to the mouse, a card each.
     @ObservedObject var accessories: Accessories = .shared
+    /// The December decorations (`MacRazerHoliday`). Off season every holiday view here is
+    /// empty and the popover is exactly as it always is.
+    @ObservedObject private var holiday: Holiday = .shared
     @Environment(\.colorScheme) private var colorScheme
     /// Opening a window is the owner's job — the popover doesn't know about window controllers.
     /// Deliberately not defaulted: a no-op default would let a future call site forget the
     /// handler and ship a gear button that depresses and does nothing, with no compiler error.
     /// The preview passes an explicit `{}`.
     var onOpenSettings: () -> Void
-    /// Opens the device test, from the support card or the "Help test it" link on a mouse with
-    /// limited support.
+    /// Opens the device test, from the support card or the "Help test it" link on an untested
+    /// mouse or one with limited support.
     /// Not defaulted, for the same reason as `onOpenSettings`.
     var onOpenDeviceTest: () -> Void
+    /// Opens the lighting test for an untested keyboard or mousepad, from its card.
+    /// Not defaulted, for the same reason as `onOpenSettings`.
+    var onTestAccessory: (AccessoryController) -> Void
+    /// For `render-ui stages`: open with the DPI card in Edit mode.
+    var previewEditingStages = false
 
-    enum Page { case main, color, buttons, usage, profiles, whatsNew }
+    enum Page { case main, color, buttons, usage, profiles, whatsNew, leaderboard }
     @State private var page: Page = .main
     /// The popover is on screen. Its hosting controller outlives each showing, so views here
     /// stay mounted while it's closed; anything periodic has to check this.
@@ -109,7 +121,20 @@ struct PopoverView: View {
     @State private var gearHovered = false
     @State private var tipHovered = false
 
-    private let pollRates = RazerCommands.supportedPollingRates
+    /// The mouse's rates (`RazerDevices.pollingRates`): the classic three, or up to 8000 Hz on
+    /// a polling_rate2 mouse. On a classic mouse 250 Hz joins once the mouse was read at it
+    /// (`offersQuarterPollRate`), so the chip stays to go back to.
+    private var pollRates: [Int] {
+        Self.pollRates(pid: controller.deviceID,
+                       showsQuarter: controller.offersQuarterPollRate || controller.pollRate == 250)
+    }
+
+    /// `pollRates` without the view, for tests.
+    nonisolated static func pollRates(pid: Int?, showsQuarter: Bool) -> [Int] {
+        let rates = RazerDevices.pollingRates(pid: pid)
+        guard showsQuarter, !rates.contains(250) else { return rates }
+        return (rates + [250]).sorted()
+    }
     private let defaultStages = [400, 800, 1600, 3200, 6400]
     /// The connected mouse's actual configured DPI stages, or sensible defaults.
     private var displayedStages: [Int] {
@@ -153,6 +178,7 @@ struct PopoverView: View {
             case .usage: usagePage.transition(.move(edge: .trailing))
             case .profiles: profilesPage.transition(.move(edge: .trailing))
             case .whatsNew: whatsNewPage.transition(.move(edge: .trailing))
+            case .leaderboard: leaderboardPage.transition(.move(edge: .trailing))
             }
         }
         .frame(width: popoverWidth)
@@ -162,6 +188,8 @@ struct PopoverView: View {
         // main page's height instead of resizing once the transition finishes.
         .onPreferenceChange(HeightKey.self) { if $0 > 0 { mainHeight = $0 } }
         .animation(.easeInOut(duration: 0.26), value: page)
+        // Wider by a branch each side while the decorations are on; the pages keep their width.
+        .holidayPopoverDecorations()
         .overlay {
             if appearance.look(systemIsDark: colorScheme == .dark).hasGreenEdge {
                 // Follows the body's rounded outline; the arrow above it has no edge.
@@ -184,7 +212,10 @@ struct PopoverView: View {
         .onChange(of: colorTargetAccessory?.lighting.color) { _, new in
             if let new { accessoryColor = new.swiftUIColor }
         }
-        .onAppear { isShown = true }
+        .onAppear {
+            isShown = true
+            if previewEditingStages { editingDpiStages = true }
+        }
         .onDisappear { page = .main; isShown = false }
     }
 
@@ -202,7 +233,7 @@ struct PopoverView: View {
         if let accessory = colorTargetAccessory {
             return (accessory.latestLighting.effect ?? .staticColor).afterColorPick()
         }
-        return controller.intendedEffect.afterColorPick(effectsSupported: controller.supportsLightingEffects)
+        return controller.colorPickEffect
     }
 
     /// Which device the page sets, named once there's more than the mouse to choose from.
@@ -269,6 +300,15 @@ struct PopoverView: View {
         }
     }
 
+    /// The Santa leaderboard, Dec 1 to Jan 6, from the score line's link.
+    private var leaderboardPage: some View {
+        ScrollView {
+            HolidayLeaderboardPage(onBack: { page = .main })
+                .frame(width: subPageWidth)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
     private var profilesPage: some View {
         ScrollView {
             ProfilesView(controller: controller, remapper: remapper, onBack: { page = .main }, width: subPageWidth)
@@ -291,6 +331,7 @@ struct PopoverView: View {
     private var mainPage: some View {
         VStack(alignment: .leading, spacing: 10) {
             headerCard
+            HolidayHeadline()
             if let card = supportCard { supportCardView(card) }
             if let version = updateChecker.latestVersion { updateCard(version) }
             // Never both: an update waiting to be installed is the more useful thing to say
@@ -298,7 +339,17 @@ struct PopoverView: View {
             else if updateChecker.justUpdatedTo != nil { updatedCard }
             // A Razer mouse on Bluetooth can't be controlled (no control protocol over BT) —
             // explain it instead of just showing "offline".
-            if controller.bluetoothMouse != nil && !controller.connected { bluetoothNotice }
+            switch offlineNotice {
+            case .bluetooth?: bluetoothNotice
+            case .heldByAnotherApp?: heldByAnotherAppNotice
+            case nil: EmptyView()
+            }
+            // The holiday banner, or the last-day notice: only when the app has nothing of its
+            // own to say. Its notices, and setting up permissions, always come first.
+            if supportCard == nil, updateChecker.latestVersion == nil, updateChecker.justUpdatedTo == nil,
+               offlineNotice == nil, !needsPermission {
+                HolidayNotice(themeName: appearance.theme.title)
+            }
             // Nothing to put beside the no-mouse card: it says what to do, across the page.
             if twoColumns && !(noMouse && accessories.available.isEmpty) {
                 // Status on the left, settings on the right. Accessories go under the status,
@@ -306,6 +357,8 @@ struct PopoverView: View {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 10) {
                         statusCards
+                        // Dec 24 to 26 only: the presents, under the battery.
+                        HolidayPresentsCard()
                         if !noMouse { accessoriesSection }
                     }
                     .frame(width: columnWidth, alignment: .top)
@@ -318,7 +371,9 @@ struct PopoverView: View {
                 statusCards
                 mouseSettings
                 accessoriesSection
+                HolidayPresentsCard()
             }
+            HolidayScoreLine(onLeaderboard: { page = .leaderboard })
             footer
         }
         .padding(12)
@@ -370,11 +425,13 @@ struct PopoverView: View {
             // stays active so you can retry.
             if controller.deviceHasBattery {
                 batteryCard.opacity(controller.connected ? 1 : 0.55)
+                    .holidayPeekSpot(.popover)
             }
             // Live mouse-config sections: dim AND disable while disconnected.
             dpiCard
                 .disabled(!controller.connected)
                 .opacity(controller.connected ? 1 : 0.45)
+                .holidayPeekSpot(.popover)
         }
     }
 
@@ -402,9 +459,11 @@ struct PopoverView: View {
                 Image(systemName: "computermouse")
                     .font(.system(size: 26, weight: .light))
                     .foregroundStyle(.tertiary)
-                Text(needsPermission ? "MacRazer can't see your mouse yet" : "No Razer mouse found")
+                Text(controller.heldByAnotherApp ? HeldByAnotherApp.title
+                     : needsPermission ? "MacRazer can't see your mouse yet" : "No Razer mouse found")
                     .font(.system(size: 12.5, weight: .semibold))
-                Text(needsPermission
+                Text(controller.heldByAnotherApp ? HeldByAnotherApp.popoverDetail
+                     : needsPermission
                      ? "It needs Input Monitoring permission to talk to the mouse."
                      : "Plug in the wireless dongle or a USB cable, or move the mouse to wake it.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
@@ -476,11 +535,15 @@ struct PopoverView: View {
             HStack(spacing: 10) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 9).fill(Color.razerGreenBright.opacity(0.20))
-                    Image(nsImage: MenuBarIcon.mouseModel(pid: controller.deviceID, razerCutout: controller.deviceHasLighting, pointSize: 20))
-                        .renderingMode(.template)
-                        .resizable().scaledToFit()
-                        .frame(width: 19, height: 19)
-                        .foregroundStyle(Color.razerGreenBright)
+                    if holiday.isFestive {
+                        HolidayHeaderIcon().frame(width: 24, height: 24)
+                    } else {
+                        Image(nsImage: MenuBarIcon.mouseModel(pid: controller.deviceID, razerCutout: controller.deviceHasLighting, pointSize: 20))
+                            .renderingMode(.template)
+                            .resizable().scaledToFit()
+                            .frame(width: 19, height: 19)
+                            .foregroundStyle(Color.razerGreenBright)
+                    }
                 }
                 .frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 1) {
@@ -523,7 +586,7 @@ struct PopoverView: View {
     /// only the card pointing at another link: the device test runs over the cable or dongle.
     private var supportCard: SupportPromptView.Card? {
         guard controller.connected, let pid = controller.deviceID, supportPrompt.showsCard(pid: pid) else { return nil }
-        let card = SupportPromptView.card(pid: pid)
+        let card = SupportPromptView.card(pid: pid, retest: supportPrompt.isRetest(pid: pid), version: supportPrompt.version)
         return !controller.deviceIsBluetooth || card.otherLinksOnly ? card : nil
     }
 
@@ -546,16 +609,23 @@ struct PopoverView: View {
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 if card.otherLinksOnly {
-                    // Nothing to run on this link: the card only points at another one.
-                    Button("Got It") { supportPrompt.markDeclined(pid: pid) }
-                        .buttonStyle(RazerProminentButtonStyle())
-                        .controlSize(.small)
-                } else {
-                    Button("Hide") { supportPrompt.markDeclined(pid: pid) }
+                    // Nothing to run on this link: the card only points at another one. It
+                    // gets no window each release, so the card has the lasting "no" itself.
+                    Button("Don't Ask Again") { supportPrompt.markDeclined(pid: pid) }
                         .buttonStyle(.plain)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
-                        .help("Hide this card. \"Help test it\" stays under the mouse name.")
+                        .help("Stop asking about this mouse's other connections.")
+                    Button("Got It") { supportPrompt.hideCard(pid: pid) }
+                        .buttonStyle(RazerProminentButtonStyle())
+                        .controlSize(.small)
+                        .help("Hide this card until the next update.")
+                } else {
+                    Button("Not Now") { supportPrompt.hideCard(pid: pid) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .help("Hide this card until the next update. \"Help test it\" stays under the mouse name.")
                     Button("Run the Test", action: onOpenDeviceTest)
                         .buttonStyle(RazerProminentButtonStyle())
                         .controlSize(.small)
@@ -569,14 +639,15 @@ struct PopoverView: View {
     }
 
     private var headerSubtitle: String {
-        switch controller.bluetoothRecoveryState {
-        case .reconnecting where !controller.connected: return "Reconnecting…"
-        default: break
-        }
-        if controller.connected { return controller.deviceSupported ? "Connected" : "Connected · limited support" }
-        if controller.bluetoothMouse != nil { return "On Bluetooth" }
-        if controller.deviceName != nil { return "Offline" }
-        return "Connect a Razer mouse"
+        let reconnecting: Bool = {
+            if case .reconnecting = controller.bluetoothRecoveryState { return true }
+            return false
+        }()
+        return PopoverStatus.headerSubtitle(connected: controller.connected, supported: controller.deviceSupported,
+                                            listed: controller.deviceID.flatMap(RazerDevices.info(pid:)) != nil,
+                                            reconnecting: reconnecting, onBluetooth: controller.bluetoothMouse != nil,
+                                            deviceKnown: controller.deviceName != nil,
+                                            held: controller.heldByAnotherApp)
     }
 
     /// The active control transport, shown as a small chip beside "Connected". Resolved from
@@ -649,6 +720,29 @@ struct PopoverView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Connected via Bluetooth").font(.system(size: 12, weight: .semibold))
                 Text(bluetoothNoticeText)
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.batteryMid.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+    }
+
+    private var offlineNotice: PopoverStatus.Notice? {
+        PopoverStatus.notice(connected: controller.connected, onBluetooth: controller.bluetoothMouse != nil,
+                             held: controller.heldByAnotherApp, noMouse: noMouse)
+    }
+
+    private var heldByAnotherAppNotice: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "lock")
+                .foregroundStyle(Color.batteryMid)
+                .font(.system(size: 13, weight: .semibold))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(HeldByAnotherApp.title).font(.system(size: 12, weight: .semibold))
+                Text(HeldByAnotherApp.popoverDetail)
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1004,6 +1098,8 @@ struct PopoverView: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.primary.opacity(0.1))
                     Capsule().fill(batteryColor)
+                        // Candy cane in December, unless the colour is saying "getting low".
+                        .holidayBarStripes((controller.batteryPercent ?? 0) >= Battery.midThresholdPercent)
                         .frame(width: max(6, geo.size.width * batteryLevel))
                         .animation(.easeInOut, value: batteryLevel)
                 }
@@ -1149,6 +1245,7 @@ struct PopoverView: View {
                 }
                 .tint(.razerGreen)
                 .controlSize(.small)
+                .holidaySliderStripes((dpiValue - 100) / max(1, Double(controller.deviceMaxDPI) - 100))
                 .scrollAdjusts($dpiValue, in: 100...Double(controller.deviceMaxDPI), snap: 50, onCommit: commitDPI)
             }
             HStack(spacing: 6) {
@@ -1283,7 +1380,7 @@ struct PopoverView: View {
         // neutral chip and readable secondary text, with the stage hue only as an outline.
         .foregroundStyle(active ? accent.onColor : Color.secondary)
         .frame(maxWidth: .infinity)
-        .frame(height: 24)
+        .frame(height: ChipMetrics.height)
         .background(active ? accent.color : Color.primary.opacity(0.08),
                     in: RoundedRectangle(cornerRadius: 6))
         .overlay {
@@ -1371,27 +1468,18 @@ struct PopoverView: View {
                 }
                 .tint(.razerGreen)
                 .controlSize(.small)
+                .holidaySliderStripes((sleepTimeoutValue - 60) / 840)
                 .scrollAdjusts($sleepTimeoutValue, in: 60...900, snap: 15) { controller.setSleepTimeout(Int($0)) }
             }
             .disabled(controller.sleepTimeout == nil)
-            HStack(spacing: 5) {
-                ForEach([60, 120, 300, 600, 900], id: \.self) { value in
-                    Button {
-                        sleepTimeoutValue = Double(value)
-                        controller.setSleepTimeout(value)
-                    } label: {
-                        Text(formatSleepTimeout(value, compact: true))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 9.5, weight: Int(sleepTimeoutValue) == value ? .semibold : .regular).monospacedDigit())
-                    .foregroundStyle(Int(sleepTimeoutValue) == value ? Color.onRazerGreen : Color.secondary)
-                    .frame(maxWidth: .infinity).frame(height: 23)
-                    .background(Int(sleepTimeoutValue) == value ? Color.razerGreen : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
-                    .hoverHighlight(RoundedRectangle(cornerRadius: 6))
-                    .accessibilityLabel("Sleep after \(formatSleepTimeout(value))")
-                }
+            ChipPicker(label: "Sleep after", values: [60, 120, 300, 600, 900],
+                       // The slider's value, so the row agrees with itself; nothing before the
+                       // mouse has reported one.
+                       selection: controller.sleepTimeout == nil ? nil : Int(sleepTimeoutValue),
+                       title: { formatSleepTimeout($0, compact: true) },
+                       spokenTitle: { "Sleep after \(formatSleepTimeout($0))" }) { value in
+                sleepTimeoutValue = Double(value)
+                controller.setSleepTimeout(value)
             }
             .disabled(controller.sleepTimeout == nil)
             if let error = controller.sleepTimeoutError {
@@ -1434,7 +1522,7 @@ struct PopoverView: View {
         .font(.system(size: 10.5, weight: active ? .semibold : .regular).monospacedDigit())
         .foregroundStyle(active ? Color.onRazerGreen : Color.razerGreenText)
         .frame(maxWidth: .infinity)
-        .frame(height: 24)
+        .frame(height: ChipMetrics.height)
         .background(active ? Color.razerGreen : Color.razerGreen.opacity(0.12),
                     in: RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6)
@@ -1448,16 +1536,8 @@ struct PopoverView: View {
     /// The Polling rate row's expanded content; the row itself shows the current rate.
     private var pollContent: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("", selection: Binding(
-                get: { displayedPollRate },
-                set: { controller.setPollRate($0) }
-            )) {
-                ForEach(pollRates, id: \.self) { Text(verbatim: "\($0)").tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .controlSize(.small)
-            .labelsHidden()
-            .frame(maxWidth: .infinity)
+            ChipPicker(label: "Polling rate", values: pollRates, selection: displayedPollRate,
+                       title: Self.pollChipTitle, spokenTitle: { "\($0) Hz" }) { controller.setPollRate($0) }
 
             if let tip = pollRateTip(displayedPollRate) {
                 Text(tip)
@@ -1480,12 +1560,23 @@ struct PopoverView: View {
     /// firmware default, and so does everything that reads it here.
     private var displayedPollRate: Int { controller.pollRate == 0 ? 1000 : controller.pollRate }
 
+    /// A chip's text: "8K" for 8000 Hz and up from 2000, so seven chips still fit the row.
+    nonisolated static func pollChipTitle(_ hz: Int) -> String {
+        hz >= 2000 && hz % 1000 == 0 ? "\(hz / 1000)K" : "\(hz)"
+    }
+
     /// What the selected rate is good for. The battery trade-off is only mentioned for a
     /// mouse that has one: on a wired mouse it's a promise about nothing.
     private func pollRateTip(_ hz: Int) -> String? {
         let battery = controller.deviceHasBattery
         switch hz {
+        case 2000, 4000, 8000:
+            return battery ? "HyperPolling: the quickest response, best on a high refresh rate display. "
+                             + "Uses the battery much faster, and more CPU."
+                           : "HyperPolling: the quickest response, best on a high refresh rate display. Uses more CPU."
         case 1000: return "Smoothest and quickest to respond. Best for gaming."
+        case 250: return battery ? "Easy on the battery, and smoother than 125 Hz."
+                                 : "Smoother than 125 Hz, but less than 500 Hz."
         case 500: return battery ? "Smooth for everyday work, and easier on the battery."
                                  : "Smooth for everyday work."
         case 125: return battery ? "Lasts longest on a charge. The pointer can feel less smooth, "
@@ -1500,25 +1591,21 @@ struct PopoverView: View {
     /// `controller.pollRate`, not `displayedPollRate`: 0 means the rate hasn't been read yet,
     /// and advising a switch to 500 Hz on a mouse that may already be there reads as broken.
     private var showsPollRateBatteryHint: Bool {
-        controller.deviceHasBattery && !controller.charging && controller.pollRate >= 1000
+        controller.deviceHasBattery && !controller.charging && controller.pollRate == 1000
     }
 
     /// The Lighting row's expanded content; the row itself shows the effect and brightness.
     private var lightingContent: some View {
         VStack(alignment: .leading, spacing: 8) {
-            BrightnessSlider(value: $brightnessValue) { controller.setBrightness($0) }
+            if controller.lightHasBrightness {
+                BrightnessSlider(value: $brightnessValue) { controller.setBrightness($0) }
+            }
             // Bound straight to the controller: setEffect publishes only on a successful
             // device write, so a failed change snaps the picker back by itself — no local
             // state, no suppression flags.
             if controller.supportsLightingEffects {
-                Picker("", selection: Binding(get: { controller.effect },
-                                              set: { controller.setEffect($0) })) {
-                    ForEach(LightingEffect.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .controlSize(.small)
-                .labelsHidden()
-                .frame(maxWidth: .infinity)
+                ChipPicker(label: "Lighting effect", values: controller.availableEffects,
+                           selection: controller.effect, title: { $0.rawValue }) { controller.setEffect($0) }
                 if controller.effect == .wave {
                     WaveSpeedSlider(value: $waveSpeedValue) { controller.setWaveSpeed(WaveSpeed.byte(fromFraction: $0)) }
                         .transition(.opacity)
@@ -1565,6 +1652,7 @@ struct PopoverView: View {
         if Int(brightnessValue) == 0 { return "Off" }
         if !controller.supportsLightingEffects { return "\(Int(brightnessValue))%" }
         if controller.effect == .off { return "Off" }
+        if !controller.lightHasBrightness { return controller.effect.rawValue }
         return "\(controller.effect.rawValue) · \(Int(brightnessValue))%"
     }
 
@@ -1575,7 +1663,7 @@ struct PopoverView: View {
     private var showsLightingBatteryHint: Bool {
         // Bluetooth can't set or read an effect, only a colour, so `effect` there is left
         // over from USB and says nothing about whether the lights are on.
-        controller.deviceHasBattery && !controller.charging
+        controller.deviceHasBattery && !controller.charging && controller.lightHasBrightness
             && (controller.effect != .off || !controller.supportsLightingEffects)
             && Int(brightnessValue) > Battery.lightingHintBrightnessPercent
     }
@@ -1611,7 +1699,8 @@ struct PopoverView: View {
                     AccessoryCard(accessory: accessory, hasMouse: !noMouse && !controller.lightHasFixedColor,
                                   mouseGlow: mouseGlow,
                                   // A lone accessory starts open: there's nothing else to see.
-                                  startsOpen: devices.count == 1) {
+                                  startsOpen: devices.count == 1,
+                                  onTest: { onTestAccessory(accessory) }) {
                         colorTarget = .accessory(accessory.id)
                         accessoryColor = accessory.lighting.color.swiftUIColor
                         page = .color
@@ -1709,6 +1798,7 @@ struct PopoverView: View {
                     }
                 }
                 .frame(maxWidth: .infinity))
+                .holidayPeekSpot(.popover)
             }
         }
     }

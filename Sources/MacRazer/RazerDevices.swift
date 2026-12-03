@@ -88,6 +88,9 @@ struct RazerDeviceInfo {
     /// DPI-stages pair (0x04/0x06 and 0x04/0x86), which it shares with the plain Cobra's
     /// 0xFF group.
     var transactionOverrides: [UInt16: UInt8] = [:]
+    /// Its id worked on one unit, but sources disagree on it, so a silent mouse still gets
+    /// `HIDDevice.findAnsweringLink`'s search even though the row is verified.
+    var idMayDiffer = false
     /// Which LED group answers the extended-matrix *brightness* commands (class 0x0F,
     /// 0x04/0x84). Not the same id the effect commands take: the Cobra family drives
     /// effects as one group via ZERO_LED but only answers brightness on LOGO_LED, and the
@@ -113,11 +116,49 @@ struct RazerDeviceInfo {
     let dischargeCurveModelKey: String?
     /// Use a per-model discharge curve and label incomplete estimates as provisional.
     var usesModelSpecificDischargeCurve = false
+    /// The DPI button can be rebound over Bluetooth: entry 0x60 of the mouse's function table
+    /// (`BLEProtocol.Key.dpiButtonGet`). Firmware functions are written there. Any other action
+    /// makes the button type F20 for `ButtonRemapper` to turn into it, or, on a mouse with
+    /// `dpiButtonPrivateKeys`, leaves DPI Cycle there and goes through driver mode instead.
     var supportsDpiButtonBinding = false
+    /// The DPI button reports itself as private keys in driver mode, so MacRazer handles it
+    /// there instead of through F20 (`ButtonRemapper`, `MouseController.setDpiDriverModeWanted`).
+    ///
+    /// Seen on a Cobra HyperSpeed over Bluetooth with `GestureDebugLog`. In normal mode the
+    /// DPI button is a tap and hold button in the firmware: entry 0x60 fires as a 50 ms pulse
+    /// when a short press is released, and a long hold fires entry 0x80, which is off from the
+    /// factory (`00 01 00`). So whatever 0x60 holds, F20 included, no hold of the button can
+    /// be seen. In driver mode (`BLEProtocol.DeviceMode`, written and read back on that mouse,
+    /// its link staying up, and normal mode restored after) the firmware stops acting on the
+    /// button and reports it in HID input report 4 instead: `short` (Synapse's "DPI cycle"
+    /// key) when a short press is released, then nothing held 55 ms later; `long` (its "AI
+    /// launcher" key) once the firmware recognises a long press, about a second after it
+    /// began, and nothing held exactly when the button comes up. That is a true hold with a
+    /// true release. The firmware no longer cycles DPI itself in driver mode, so MacRazer
+    /// does that on a short press (`MouseController.cycleDpiStage`).
+    ///
+    /// What the hardware does wins over what the protocol suggests: another project saw its
+    /// Bluetooth link fail when writing driver mode on a Basilisk V3 X HyperSpeed, so this is
+    /// set only for a mouse seen doing all of the above.
+    var dpiButtonPrivateKeys: DpiButtonPrivateKeys? = nil
+    /// The Basilisk V3 X's Multi-function (HyperShift) trigger, an onboard modifier its
+    /// Bluetooth firmware doesn't let anything remap. The Buttons page says so.
+    var hasMultiFunctionTrigger = false
     var supportsSleepTimeout = false
+    /// Read the side buttons' entries in the mouse's function table over Bluetooth and offer to
+    /// put them back when something (Razer Synapse) saved other functions there
+    /// (`SideButtonReset`). Off for any mouse whose side-button remaps MacRazer writes to that
+    /// table itself (#55). The DPI button's entry (0x60, `supportsDpiButtonBinding`) is not a
+    /// side button's, so a mouse can have both: neither reads or writes the other's entries.
+    var detectsOnboardSideButtonRemaps = false
     var supportsStageEditing = false
     /// Read brightness back after setting it, and treat a mismatch as a failed write.
     var verifiesBrightnessWrite = false
+    /// False for a light that takes effects but has no brightness: every LED group refuses
+    /// it (the Pro Click V2 Vertical Edition). The popover hides the slider, the poll skips
+    /// the read, a profile doesn't count the write, and the device test's Identify doesn't
+    /// expect a brightness answer.
+    var hasBrightness = true
     /// False for a wireless mouse that never connects by cable (the AA-cell ones), so the
     /// device test and the support prompt don't ask for a cable test it can't have.
     var hasCableLink = true
@@ -125,13 +166,34 @@ struct RazerDeviceInfo {
     /// (0x05), so the poll skips it. Not the same as `hasCableLink`: the HyperFlux V2 mat has
     /// no cable mode but charges the mouse on it.
     var canCharge = true
-    /// False for a mouse whose classic polling command answers "not supported" (0x05). The
-    /// HyperPolling models want OpenRazer's polling_rate2 pair, which isn't implemented, so
-    /// the popover hides the picker and a profile doesn't count the write as failed.
-    var acceptsClassicPolling = true
+    /// True for a mouse whose classic polling command answers "not supported" (0x05). These
+    /// take OpenRazer's polling_rate2 pair instead (`RazerCommands.getPollingRate2`). USB only:
+    /// Bluetooth has no polling command at all.
+    var usesPollingRate2 = false
+    /// The highest rate the picker offers. 1000 Hz unless the vendor spec or a report shows
+    /// more; only a polling_rate2 mouse can go past it. A top that's too high only costs
+    /// failed writes: each change is read back, so a rate the mouse can't take shows as a
+    /// failure rather than landing as something else. Each row says where its top comes from.
+    var maxPollingRate = 1000
+    /// True for a mouse that keeps one DPI axis and reads Y back as 0 (the Basilisk
+    /// Essential). The device test then confirms a DPI write on X alone. Only from a report.
+    var singleAxisDPI = false
+    /// True when the stage table the mouse answers with isn't the one its DPI button steps
+    /// through (the Basilisk Essential). The chips still show the table, but the popover
+    /// doesn't offer to edit it, since an edit wouldn't change what the button does.
+    var buttonIgnoresStageTable = false
+    /// True on a link whose reports show it acknowledging a polling write and keeping its old
+    /// rate. The popover hides the picker there and a profile doesn't write the rate. The
+    /// device test still tries it, so a report can lift this. No row sets it right now.
+    var ignoresPollingWrites = false
     /// True for a mouse whose light has one colour of its own (the DeathAdder Essential's is
     /// green): only brightness changes it, so the popover hides colours and effects.
     var fixedColor = false
+    /// The lighting effects the firmware has, like an accessory's (`RazerAccessoryInfo.effects`).
+    /// Every one by default; fewer only from OpenRazer or a report (the Basilisk Mobile has a
+    /// static colour and off). The picker offers these, and any other effect (from a profile,
+    /// or a mouse before) lands as the static colour.
+    var effects: [LightingEffect] = LightingEffect.allCases
     /// What the mouse itself doesn't have: no battery on a wired-only mouse, no lights on an
     /// unlit one. The device test still shows that step, says so, and moves on without
     /// touching the mouse. Only from a report or the vendor spec, never from `hasBattery` or
@@ -142,6 +204,14 @@ struct RazerDeviceInfo {
     /// the other's dongle. Nil means the name without its link in brackets. Only for pairing
     /// rows; usage stats and the UI still use `name`.
     var model: String? = nil
+    /// True for a mouse whose side keypad plates type keyboard keys (1, 2, 3 and on), not
+    /// mouse buttons. One Naga Trinity report read ids 80-86 of its button table (on slot 1,
+    /// not the slot in use) as keyboard keys 1-7, likely the 7 button ring. The event tap
+    /// can't tell those keys from the real keyboard, so the Buttons page never hears them and
+    /// says so instead. Remapping them needs a write to the mouse's own button table over
+    /// USB, which no report has confirmed. Its device test also reads those entries on the
+    /// slot in use (`DeviceTestSteps.readSideKeypad`), to find out where a write would go.
+    var sideKeysTypeNumbers = false
 }
 
 enum RazerDevices {
@@ -155,11 +225,21 @@ enum RazerDevices {
         // Over Bluetooth (vendor 0x068E). Hardware-verified with this app: battery, serial,
         // DPI stages and brightness on LOGO_LED, the same LED as over USB. Transaction ids
         // don't apply: BLE frames carry their own request id.
-        .init(pid: 0x00DC, name: "Razer Cobra HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobraPro, dischargeCurveModelKey: "cobra-hyperspeed"),
+        // The DPI button binding: the function table answers here (entries 0x04 and 0x05,
+        // `SideButtonReset`), and entry 0x60 took the F20 binding on a Cobra, whose DPI button
+        // then typed F20. Every write reads 0x60 first and goes ahead only when it reads as
+        // the DPI button (`BLEProtocol.parseDpiButtonBinding`, `BluetoothDevice.writeDpiCycleBinding`).
+        // Its firmware only ever fires 0x60 when a short press is released, so actions MacRazer
+        // carries out (a gesture held and swiped among them) use driver mode and the private
+        // keys it reports instead of F20 (`dpiButtonPrivateKeys`).
+        .init(pid: 0x00DC, name: "Razer Cobra HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobraPro, dischargeCurveModelKey: "cobra-hyperspeed", supportsDpiButtonBinding: true, dpiButtonPrivateKeys: .cobraHyperSpeed, detectsOnboardSideButtonRemaps: true),
         // Basilisk V3 X HyperSpeed over Bluetooth. The shared BLE layer covers battery, DPI,
         // stages and static lighting; the DPI Cycle assignment is handled by BluetoothDevice.
         // Its only lit zone is the scroll wheel, so brightness must target SCROLL_LED.
-        .init(pid: 0x00BA, name: "Razer Basilisk V3 X HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: "basilisk-v3-x-hyperspeed", usesModelSpecificDischargeCurve: true, supportsDpiButtonBinding: true, supportsSleepTimeout: true, supportsStageEditing: true, verifiesBrightnessWrite: true),
+        // Its DPI button keeps the F20 bridge (no `dpiButtonPrivateKeys`): nobody has checked
+        // on this mouse whether driver mode is safe to write over its link, and another project
+        // saw its Bluetooth link fail when the device mode was written.
+        .init(pid: 0x00BA, name: "Razer Basilisk V3 X HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: "basilisk-v3-x-hyperspeed", usesModelSpecificDischargeCurve: true, supportsDpiButtonBinding: true, hasMultiFunctionTrigger: true, supportsSleepTimeout: true, supportsStageEditing: true, verifiesBrightnessWrite: true),
         // Basilisk V3 Pro 35K over Bluetooth (two in-app reports on 0.7.0, no credit given). The
         // Bluetooth test is read-only: battery answered (99%), and so did the DPI stages read
         // (five stages from 400), sleep timeout, low battery level, button table and lighting
@@ -167,13 +247,22 @@ enum RazerDevices {
         // lighting over Bluetooth yet, so both stay unverified, lighting stays hidden as on the
         // cable, and stage editing stays off. Bluetooth has no polling command.
         .init(pid: 0x00CE, name: "Razer Basilisk V3 Pro 35K (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Basilisk V4 HyperSpeed over Bluetooth (in-app report on 0.8.0, no credit given). It
+        // advertises as "BSK V4 HS". The read-only test passed battery (47%), and the DPI stages,
+        // sleep timeout, low battery level and button table answered over the shared BLE layer.
+        // Brightness answered on 0x0A only, and the zone effect on 0x00 and 0x0A. As with the
+        // V3 Pro 35K, nobody has set DPI or lighting over Bluetooth yet, so both stay unverified
+        // and lighting stays hidden, as it is on the cable. 26000 is the vendor spec.
+        .init(pid: 0x00EC, name: "Razer Basilisk V4 HyperSpeed (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Plain Cobra per razermouse_driver.c: 0xFF for standard/misc (serial :1509,
         // polling :2011/:2193, DPI :2600/:2781) but 0x1f for every extended-matrix
         // command (brightness :4202/:4312, spectrum :4622, static :5085, none :5301).
-        // Not yet re-verified on hardware with this app.
-        .init(pid: 0x00A3, name: "Razer Cobra", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 8500, transactionId: 0xff, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
-        .init(pid: 0x00AF, name: "Razer Cobra Pro (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobraPro, dischargeCurveModelKey: nil),
-        .init(pid: 0x00B0, name: "Razer Cobra Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobraPro, dischargeCurveModelKey: nil),
+        // Not yet verified on hardware with this app: no report has come in, so everything it
+        // has stays unverified and the support prompt asks for a test.
+        .init(pid: 0x00A3, name: "Razer Cobra", unverified: [.dpi, .polling, .lighting], hasBattery: false, hasLighting: true, maxDPI: 8500, transactionId: 0xff, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Cobra Pro: OpenRazer's values, the Cobra HyperSpeed's ids. No report yet on either link.
+        .init(pid: 0x00AF, name: "Razer Cobra Pro (Wired)", unverified: [.battery, .dpi, .polling, .lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobraPro, dischargeCurveModelKey: nil),
+        .init(pid: 0x00B0, name: "Razer Cobra Pro (Wireless)", unverified: [.battery, .dpi, .polling, .lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobraPro, dischargeCurveModelKey: nil),
         // OpenRazer uses 0xFF for the Atheris, but 0x1f is what this app was hardware-tested
         // with (README) — verified behavior wins over the reference here.
         .init(pid: 0x0062, name: "Razer Atheris", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 7200, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .atheris, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false),
@@ -186,6 +275,17 @@ enum RazerDevices {
         // vendor spec — the reporter exercised DPI at 6400, so the top of the range is the
         // one field here not demonstrated on a device.
         .init(pid: 0x00B9, name: "Razer Basilisk V3 X HyperSpeed", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: "basilisk-v3-x-hyperspeed", usesModelSpecificDischargeCurve: true, hasCableLink: false, canCharge: false),
+        // Basilisk Mobile over the dongle (#83, from oss3, firmware v1.0): battery, DPI and its
+        // five stages (counted from 1), polling, a static colour (on ZERO_LED, as every effect
+        // is sent) and brightness on LOGO_LED all passed with 0x1f (0x3f and 0x08 answer too; 0xFF and 0x80 time out). It answers
+        // the charging read, so it charges, by its USB-C cable (0x00D3, below). The firmware
+        // echoed a 45000 DPI write, so the echo can't bound it: 18000 is its Focus X 18K
+        // sensor's ceiling, as OpenRazer has it. OpenRazer gives it static and off only, no
+        // other effects. It also connects over Bluetooth, which has no row yet.
+        .init(pid: 0x00D4, name: "Razer Basilisk Mobile (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, effects: [.staticColor, .off]),
+        // Its cable, from OpenRazer's ids alone (0x00D3): nothing tried on it yet, so the device
+        // test asks for every step.
+        .init(pid: 0x00D3, name: "Razer Basilisk Mobile (Wired)", unverified: [.battery, .dpi, .polling, .lighting], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, effects: [.staticColor, .off]),
         // Basilisk X HyperSpeed: the older AA-cell sibling — no lighting at all, and
         // razermouse_driver.c gives it 0xFF for every command it supports. An in-app report
         // (credit MagnetTileMan) passed battery, DPI, stages and polling with 0xFF; every
@@ -197,12 +297,78 @@ enum RazerDevices {
         // lighting: every group answers 0x05. 18000 is the vendor spec. Its Bluetooth mode has
         // no row yet.
         .init(pid: 0x00E0, name: "Razer Orochi V2", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // Orochi V2 on its other dongle id, 0x0094 (OpenRazer's receiver id). Two 0.10.0 reports
+        // (2026-11-27, firmware v1.3 and v1.1, no credit given) passed battery, DPI and stages
+        // (400 to 6400), and polling with 0x1f, the same as 0x00E0. No lighting: every group
+        // answers 0x05.
+        .init(pid: 0x0094, name: "Razer Orochi V2", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
         // Basilisk V3 on the cable (in-app report by SuperSpacer54376): DPI, the stage table,
         // polling, static color and brightness all passed. It takes 0x1f everywhere except the
         // DPI-stages pair, which answers on 0xFF as razermouse_driver.c says. Battery answers
         // 0x05, as a wired-only mouse should. LOGO and SCROLL answer brightness; ZERO and
         // BACKLIGHT return 0x03. The firmware echoed a 45000 DPI write; 26000 is its sensor's.
         .init(pid: 0x0099, name: "Razer Basilisk V3", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, transactionOverrides: [0x0406: 0xff, 0x0486: 0xff], extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Basilisk V3 35K (in-app report on 0.10.0, firmware v1.0, no credit given): wired only,
+        // so no battery (0x05). DPI and stages, polling and lighting passed with 0x1f, and every
+        // id answers. Unlike the Basilisk V3, its stage table answers on 0x1f too. LOGO and
+        // SCROLL answer brightness, both dimmed and came back, and the red showed. The zone
+        // effect read answers on 0x00, 0x01, 0x04 and 0x0A, as on the V3 Pro 35K, so it gets
+        // the same zones. 35000 is the vendor spec (its Focus Pro 35K sensor).
+        .init(pid: 0x00CB, name: "Razer Basilisk V3 35K", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Basilisk V2 (in-app report on firmware v1.4, no credit given): DPI and stages, polling
+        // and lighting all passed with 0x1f, and every id answers. LOGO and SCROLL answer
+        // brightness, and both dimmed and went back. The battery read answers 0x05. 20000 is the
+        // vendor spec, and the top stage it shipped with.
+        .init(pid: 0x0085, name: "Razer Basilisk V2", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Basilisk Ultimate over its dongle (two in-app reports, no credit given): battery, DPI
+        // and stages, and polling passed with 0x1f on firmware v1.6 and v1.2. LOGO and SCROLL
+        // answer brightness. On v1.6 every write read back as sent (0, then 255, then the
+        // original 53), but the owner saw neither the dim nor the red. On v1.2 lighting passed.
+        // One report each way, so lighting stays hidden and unverified until a third settles
+        // it. 20000 is the vendor spec.
+        // Five more reports on 0.9.0 (2026-11-13 and 11-14, firmware v1.3 to v1.8) left it
+        // unsettled. Brightness dims every time, but the static red showed only once, and that
+        // owner wrote that the lights went dark at the start and turned red only when the mouse
+        // was lifted off the desk, so the mouse dims itself while it rests. Another owner wrote
+        // that the mouse kept cycling colours while the effect read said static green. The zone
+        // effect read answers on 0x00, 0x01, 0x04, 0x0A, 0x10 and 0x11, and the effect goes to
+        // ZERO_LED, which may not reach every zone (see the cable row below).
+        // A 0.10.0 report (firmware v1.8, through a Mouse Dock) dimmed LOGO and SCROLL and
+        // brought them back, but the red didn't show, though every zone took the static
+        // write. So brightness works and colour doesn't yet, and lighting stays hidden.
+        // Another 0.10.0 report (firmware v1.7, 2026-11-23, also through a Mouse Dock) passed:
+        // every zone took the red and the owner saw it. One each way on 0.10.0, so it still
+        // waits.
+        .init(pid: 0x0088, name: "Razer Basilisk Ultimate (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Its cable (two in-app reports on 0.9.0, firmware v1.3 and v1.8, no credit given):
+        // battery (charging), DPI and stages, and polling passed with 0x1f, and every id
+        // answers. Lighting passed on both: LOGO and SCROLL dimmed, turned red and came back. On
+        // v1.3 the owner added that only the scroll wheel changed, not every zone. The effect
+        // goes to ZERO_LED, and the zone effect read answers on 0x01, 0x04, 0x10 and 0x11 (the
+        // scroll wheel, the logo and the two side strips), so the lighting controls stay hidden
+        // until the effect reaches them all. 20000 is the vendor spec, as on the dongle.
+        // A 0.10.0 report (firmware v1.7, 2026-11-25), with red sent to each zone, passed
+        // lighting: LOGO and SCROLL dimmed, every zone took the red and the owner saw it. So
+        // the effect reaches them all now, and the lighting controls show. SCROLL answered
+        // brightness in every report, so it's recorded for the slider.
+        .init(pid: 0x0086, name: "Razer Basilisk Ultimate (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Basilisk (in-app report on 0.9.0, firmware v1.0, no credit given): DPI and polling
+        // passed with 0x1f, and every id answers. The battery read answers 0x05. LOGO and SCROLL
+        // answer brightness, but both read 0 (the lights were off), and the owner saw no red, so
+        // lighting stays hidden until a test shows it. Its zones read as spectrum. The vendor spec
+        // is 16000, but it was running at 26000 and took a 25950 write, so the slider goes to
+        // 26000. It holds two DPI stages.
+        // Two 0.10.0 reports (firmware v1.0, 2026-11-23, four minutes apart, likely one owner),
+        // with red sent to each zone, passed lighting: LOGO and SCROLL dimmed, turned red and
+        // came back. The one fail came before 0.10.0's per-zone writes, with the lights off.
+        .init(pid: 0x0064, name: "Razer Basilisk", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Naga Hex V2 (in-app report on firmware v1.0, credited to foivos92): DPI and polling
+        // passed with 0x1f. It has no battery: the read answers with zeros. Every LED group
+        // answers brightness with 0 and ignores writes: OpenRazer drives this model with the
+        // older standard-matrix commands, which nothing here builds, so lighting stays hidden
+        // and unverified, as on the Naga Chroma. The stage table read returns 0x03, so the
+        // popover shows no stages. 16000 is the vendor spec; it took 45000 without clamping.
+        .init(pid: 0x0050, name: "Razer Naga Hex V2", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // DeathAdder Essential (two in-app reports, no credit given): wired only, battery 0x05.
         // DPI, the stage table and polling passed with 0x1f (every id answers on the cable);
         // it ships at 125 Hz. Its one light is green only (vendor spec): brightness on LOGO
@@ -210,22 +376,58 @@ enum RazerDevices {
         // so lighting counts as verified rather than asking every owner for a test that can't
         // pass. 6400 is the vendor spec.
         .init(pid: 0x0098, name: "Razer DeathAdder Essential", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 6400, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, fixedColor: true, notOnMouse: [.battery]),
-        // The older DeathAdder Essential and its White Edition (no reports yet): wired only,
-        // 6400 DPI. razermouse_driver.c gives them 0xFF for DPI and polling. Their light uses
-        // the older single-LED commands, not the extended matrix this app sends, so no
-        // lighting here until someone tries it. The 2018 one reports the same product string
+        // The older DeathAdder Essential and its White Edition: wired only, 6400 DPI.
+        // razermouse_driver.c gives them 0xFF for DPI and polling, and OpenRazer drives their
+        // light with the older single-LED commands. The White Edition has no report yet, so
+        // it has no lighting here. The 2018 one reports the same product string
         // as the 0x0098 row; its name here says the year so the two read apart in lists.
         // Nothing matches rows by name across the same link, so the difference is harmless,
         // but tell them apart by product id, not by name.
-        .init(pid: 0x006E, name: "Razer DeathAdder Essential (2018)", unverified: [.dpi, .polling], hasBattery: false, hasLighting: false, maxDPI: 6400, transactionId: 0xff, matrixTransactionId: 0xff, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
-        .init(pid: 0x0071, name: "Razer DeathAdder Essential White Edition", unverified: [.dpi, .polling], hasBattery: false, hasLighting: false, maxDPI: 6400, transactionId: 0xff, matrixTransactionId: 0xff, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
-        // Orochi2013
-        .init(pid: 0x0039, name: "Razer Orochi 2013", unverified: [.polling], hasBattery: false, hasLighting: false, maxDPI: 6400, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
-        // Viper Ultimate (Wireless)
+        // A 0.9.0 report on the 2018 one (firmware v1.1) passed DPI and polling with 0xff, and
+        // the extended-matrix brightness this app sends dimmed LOGO and SCROLL and came back.
+        // The red didn't show, and the owner says its one light is green only, so it gets
+        // brightness and no colours, like the 0x0098 row.
+        .init(pid: 0x006E, name: "Razer DeathAdder Essential (2018)", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 6400, transactionId: 0xff, matrixTransactionId: 0xff, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, fixedColor: true, notOnMouse: [.battery]),
+        // DeathAdder Essential White Edition (in-app report on 0.9.0, firmware v1.0, no credit
+        // given): DPI and polling passed with 0xff. LOGO and SCROLL answer brightness, and
+        // both dimmed and came back. The red didn't show, and the owner says its light is
+        // white only, so it gets brightness and no colours, like the 2018 row above.
+        .init(pid: 0x0071, name: "Razer DeathAdder Essential White Edition", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 6400, transactionId: 0xff, matrixTransactionId: 0xff, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, fixedColor: true, notOnMouse: [.battery]),
+        // Orochi 2013. A second in-app report (0.9.0, firmware v1.2, on the cable, no credit
+        // given) passed polling with 0x1f: it read 125 Hz, set 500 Hz and went back. DPI passed
+        // again; the stages read answers 0x03. The battery read answers with zeros and every
+        // lighting group refuses, as before.
+        .init(pid: 0x0039, name: "Razer Orochi 2013", unverified: [], hasBattery: false, hasLighting: false, maxDPI: 6400, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Viper Ultimate (Wireless). A report on 0.9.0 (firmware v1.6, 2026-11-09) passed
+        // battery, DPI and polling, and LOGO dimmed, but the owner saw no red. Its zone effect
+        // read answers on LOGO (0x04) only, not on ZERO_LED, where the effect goes. One report
+        // against the earlier passes, so the row stays as it is.
         .init(pid: 0x007b, name: "Razer Viper Ultimate (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Viper Ultimate (Wired): an in-app report over the cable passed battery, DPI, polling
         // and lighting with the same ids as the wireless side.
         .init(pid: 0x007a, name: "Razer Viper Ultimate (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Pro Click V2 Vertical Edition on the cable (#35, from k6n7frbrtc-hub): battery and a
+        // static color (status 0x02, the mouse visibly changed) worked with 0x1f. DPI, polling
+        // and brightness weren't tried here. OpenRazer drives its brightness, static, spectrum
+        // and wave on ZERO_LED, but breathing on BACKLIGHT_LED, which this app doesn't do per
+        // effect yet: lighting stays unverified until a device test shows what answers. 30000
+        // DPI is the vendor spec (Focus Pro 30K sensor). ZERO_LED for brightness is OpenRazer's
+        // word only, but no group answers it, so the slider is hidden. Two later reports on the
+        // cable (credited to tekumara) passed DPI and stages. Their polling read answered 0x04,
+        // which is 250 Hz. No LED group answers brightness, on the cable or the dongle, but the
+        // zone effect read answers on 0x00 and 0x0A, and the dongle's owner can switch effects:
+        // its lighting is effects only. Lighting stays unverified until a test shows that.
+        // A 0.10.0 report on the cable (2026-11-22, sent twice) passed polling: it read
+        // 250 Hz, set 500 Hz and went back. Its lighting step marked lighting as not on this
+        // mouse, because the test only runs when some group answers brightness.
+        .init(pid: 0x00C7, name: "Razer Pro Click V2 Vertical Edition (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false, model: RazerDevices.proClickV2Vertical),
+        // Its HyperSpeed dongle (in-app report on firmware v1.0, no credit given): battery, DPI
+        // and stages, and polling passed with 0x1f. 0xFF and 0x80 time out, which is why the
+        // first tries over it found nothing. Lighting as on the cable: effects, no brightness.
+        // Three 0.11.0 reports (2026-11-30, three owners) with red sent to 0x00 only: it
+        // showed over breathing, not over spectrum (one fail, one owner couldn't tell). The
+        // zone read answers on 0x0A too, so effects now go there as well. Still unverified.
+        .init(pid: 0x00C8, name: "Razer Pro Click V2 Vertical Edition", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false, model: RazerDevices.proClickV2Vertical),
         // Naga Pro over the dongle (#69): battery, DPI and stages, polling, static color and
         // brightness all passed the in-app test with 0x1f. 0xFF and 0x80 time out. It has
         // three lit zones and LOGO, SCROLL and BACKLIGHT all answer brightness (ZERO refuses),
@@ -247,8 +449,22 @@ enum RazerDevices {
         // DPI, polling, static color and brightness passed with 0x1f. LOGO and SCROLL answer
         // brightness, ZERO and BACKLIGHT return 0x03. 16000 is OpenRazer's DPI_MAX. A second
         // report from another owner saw neither the dim nor the red, though every write
-        // succeeded; kept verified until a third report says which one is right.
-        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // succeeded; kept verified until a third report says which one is right. The third
+        // (0.11.0, firmware v1.2, 2026-11-28, no credit given) saw neither either, again with
+        // every write acked: two misses to one pass. Its zone reads answer on LOGO, SCROLL and
+        // the side (0x11), all on spectrum, and ZERO answers as LOGO. That owner's mouse has
+        // three onboard slots with slot 2 active, while every write names slot 1 (the first
+        // argument, OpenRazer's VARSTORE). On the Basilisk V4 Pro (PR #55) a write to a slot
+        // that isn't active is acked and changes nothing, which would explain both misses.
+        // Lighting is hidden until a report shows it working. Its effects also go to each
+        // zone (`effectZones`), in case ZERO_LED is the problem instead.
+        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery], sideKeysTypeNumbers: true),
+        // Naga Classic Edition (in-app report on 0.10.0, firmware v1.0, credit spellbook):
+        // wired only, so no battery (0x05). DPI and stages, polling and lighting passed with
+        // 0x1f. LOGO and SCROLL answer brightness, both dimmed and came back, and the red
+        // showed. The zone effect read also answers on 0x04, 0x0A and 0x11. Its 12-key side
+        // grid types 1 to 0, minus and equals. 16000 is the vendor spec, as on the Trinity.
+        .init(pid: 0x0093, name: "Razer Naga Classic Edition", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Naga Chroma (in-app report, no credit given): an older wired-only Naga. DPI and
         // polling passed with 0x1f. Its battery read answers zeros. The extended-matrix
         // brightness commands are acknowledged but every zone reads back 0 and nothing
@@ -260,38 +476,68 @@ enum RazerDevices {
         // it: battery, DPI, static color and brightness passed with 0x1f. The classic polling
         // command answers "not supported" (0x05). Brightness stays on LOGO_LED alone, since
         // other mice the dock pairs with may lack the Naga's side panel. The dock's own
-        // lighting is not reachable here.
-        .init(pid: 0x00A4, name: "Razer Mouse Dock Pro", unverified: [.polling], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, acceptsClassicPolling: false),
+        // lighting is not reachable here. Its cable is the mouse's own link, under the mouse's
+        // own product id, so the test doesn't ask for one.
+        // A 0.10.0 report (credit maesta2), with a Basilisk V4 HyperSpeed on the dock, passed
+        // polling with polling_rate2: it read 8000 Hz, set 500 Hz and put 8000 back, so the top
+        // rate is 8000. Identify failed there only because that mouse has no lights: the
+        // dock's lighting is the mouse's, and this row's comes from a Naga V3 Pro.
+        // A second 0.10.0 report (firmware v1.1, credit Kartas), with a Naga V3 Pro on it,
+        // passed everything: polling 8000 Hz to 500 and back, and LOGO, SCROLL and BACKLIGHT
+        // dimmed and turned red.
+        .init(pid: 0x00A4, name: "Razer Mouse Dock Pro", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, usesPollingRate2: true, maxPollingRate: 8000),
+        // Mouse Dock V2 Pro: like the Mouse Dock Pro, a charging dock that is the receiver for
+        // the mouse on it. One report (credited to cparedes) with a Basilisk V4 Pro on it:
+        // battery, DPI and stages, and lighting passed with 0x1f. The classic polling command
+        // answers 0x05, as on the V4 Pro itself. Brightness on LOGO_LED alone, as on the first
+        // dock. 35000 covers the V4 Pro. The dock doesn't say which mouse is on it, so the
+        // slider goes that high for any mouse, and one with a lower ceiling holds its own top.
+        // No cable test, as on the first dock.
+        // A 0.10.0 report (2026-11-24) passed polling with polling_rate2: it read 8000 Hz, set
+        // 500 Hz and went back, so the picker goes to 8000 as on the first dock.
+        // Another (2026-11-25) passed polling again, 2000 Hz to 500 and back. Identify failed:
+        // the firmware read 0.0 on most ids, likely the dock answering with no mouse awake on
+        // it. The row stands.
+        .init(pid: 0x00F1, name: "Razer Mouse Dock V2 Pro", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, usesPollingRate2: true, maxPollingRate: 8000),
         // HyperFlux V2 charging mat: like the Mouse Dock Pro, the mat is the receiver for the
         // mouse on it, so what answers is that mouse. The one report (no credit given) passed
         // battery, DPI and stages, and polling with 0x1f. 0x80 times out, and 0xFF answers with
         // a different firmware (v1.0.16, likely the mat itself) and times out on every lighting
         // read, so 0xFF reaches another device than 0x1f does. The mouse behind it
         // has a tilt wheel and answers Smart Reel, but the report doesn't name it. LOGO and
-        // SCROLL answer brightness and the static red showed, but the tester skipped the
-        // lighting check, so lighting stays unverified. Brightness stays on LOGO_LED alone, as
-        // on the dock. The firmware echoed a 45000 DPI write; 30000 matches the dock's row.
+        // SCROLL answer brightness and the static red showed. A second report, on 0.8.0 with
+        // mat firmware v2.50, passed everything again and confirmed the lights went dark and
+        // then red, so lighting is verified too. It also read charging as on, which is why
+        // `canCharge` stays true here. Brightness stays on LOGO_LED alone, as on the dock.
+        // The firmware echoed a 45000 DPI write; 30000 matches the dock's row.
         // The mat has no cable mode for the mouse, so no cable link is asked about.
-        .init(pid: 0x00CF, name: "Razer HyperFlux V2", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false),
+        .init(pid: 0x00CF, name: "Razer HyperFlux V2", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false),
         // Basilisk V4 HyperSpeed over the dongle (in-app report, no credit given): battery and
         // DPI answered with 0x1f. 0xFF and 0x80 time out. Every LED group refuses brightness,
-        // so no lighting. The classic polling command answers "not supported" (0x05); it likely
-        // needs OpenRazer's polling_rate2 pair, as the V4 Pro does in #55. Until that is tried,
-        // the popover hides the polling picker and the row stays unverified. The 26000 DPI
+        // so no lighting. The classic polling command answers "not supported" (0x05), so it
+        // takes polling_rate2, as the V4 Pro does in #55. Polling stays unverified until a
+        // test passes it, and 1000 Hz is its top rate (HyperSpeed). The 26000 DPI
         // ceiling is the app's default for unknown models, not a measured value. The name has
         // no "(Wireless)": usage stats count models by it, and 0.6 already sent it this way.
-        .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, acceptsClassicPolling: false),
+        .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true),
         // Basilisk V4 Pro over the dongle (in-app report, no credit given): battery, DPI and
         // stages, static color and brightness passed with 0x1f. LOGO and SCROLL answer
         // brightness, ZERO and BACKLIGHT return 0x03. The classic polling command answers
         // "not supported" (0x05), the same gap as the V4 HyperSpeed, so the row stays
         // unverified. 35000 is the vendor spec (its Focus Pro 35K sensor).
-        .init(pid: 0x00E3, name: "Razer Basilisk V4 Pro (Wireless)", unverified: [.polling], hasBattery: true, hasLighting: true, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, acceptsClassicPolling: false),
+        // A 0.10.0 report (firmware v1.2) passed polling with polling_rate2, 1000 Hz to 500
+        // and back. 8000 Hz is from fn-milans's work on this mouse (#55).
+        // A later one (firmware v1.1, 2026-11-23) saw the red but not the dim. The dim reaches
+        // LOGO and SCROLL only, and the zone read lists 0x0A too, so the underglow may have
+        // stayed lit. One report against earlier passes: the row stands.
+        .init(pid: 0x00E3, name: "Razer Basilisk V4 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000),
         // Basilisk V4 Pro on the cable (in-app report on firmware v1.1 from by_hlz): battery,
         // DPI and stages, static color and brightness passed with 0x1f, and every id answers.
         // LOGO and SCROLL answer brightness. The classic polling command answers 0x05, as over
         // the dongle. Its control interface is the fourth one. Same 35000 ceiling as the dongle.
-        .init(pid: 0x00E2, name: "Razer Basilisk V4 Pro (Wired)", unverified: [.polling], hasBattery: true, hasLighting: true, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, acceptsClassicPolling: false),
+        // A 0.10.0 report (firmware v1.2, credit Maude) passed polling with polling_rate2,
+        // 1000 Hz to 500 and back. 8000 Hz is from fn-milans's work on this mouse (#55).
+        .init(pid: 0x00E2, name: "Razer Basilisk V4 Pro (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000),
         // DeathAdder V3 HyperSpeed over the dongle (in-app report, no credit given): DPI and
         // stages and polling passed with 0x1f. It has no lighting (every group answers 0x05).
         // The battery read timed out in the first report and in a 0.7.0 run on firmware v1.10,
@@ -309,6 +555,16 @@ enum RazerDevices {
         // passed DPI, polling and lighting. Only LOGO answers brightness; the rest return
         // 0x03. 20000 is the vendor spec.
         .init(pid: 0x007D, name: "Razer DeathAdder V2 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // DeathAdder V2 Pro on the cable (in-app report on firmware v2.1, no credit given):
+        // battery (charging), DPI and stages, and polling passed with 0x1f. Only LOGO answers
+        // brightness, as over the dongle. Taking it to 0 worked, but every command after that
+        // failed at the USB level, the restore included, so the logo may have been left dark.
+        // A second report (0.9.0, firmware v2.5) then passed lighting on the cable: LOGO went
+        // dark, turned red and came back, with every command answering. The zone effect read
+        // answers on 0x00, 0x04 and 0x0A. The failure was on firmware v2.1 and the pass on
+        // v2.5, and the table can't tell them apart, so lighting is on for both. If a v2.1
+        // owner reports the logo stuck dark again, a firmware gate is the fix.
+        .init(pid: 0x007C, name: "Razer DeathAdder V2 Pro (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Viper V3 HyperSpeed over the dongle (in-app report, no credit given): battery, DPI and
         // stages, and polling all passed with 0x1f (0x3f and 0x08 answer too; 0xFF and 0x80 time
         // out). It has no lighting: every group answers 0x05. The firmware echoed a 45000 DPI
@@ -318,25 +574,47 @@ enum RazerDevices {
         // Viper V4 Pro on the cable (in-app report, no credit given): battery and DPI and stages
         // passed with 0x1f (every id tried answers on the cable). It has no lighting: every group
         // answers 0x05. The classic polling command answers "not supported" (0x05), as on the
-        // Basilisk V4 models, so it likely needs the polling_rate2 pair and the row stays
-        // unverified. Its control interface is the fourth one. Its sensor is the Focus Pro 50K,
-        // but 45000 is as high as the app writes (the driver's clamp), and the firmware echoed it.
-        .init(pid: 0x00E5, name: "Razer Viper V4 Pro (Wired)", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, acceptsClassicPolling: false, notOnMouse: [.lighting]),
+        // Basilisk V4 models, so it takes polling_rate2. Its read answered `00 01`, 8000 Hz,
+        // Its control interface is the fourth one. Its sensor is the Focus Pro 50K, but 45000
+        // is as high as the app writes (the driver's clamp), and the firmware echoed it.
+        // A 0.10.0 report (firmware v1.4, credit Kartas) passed polling with polling_rate2: it
+        // read 8000 Hz, set 500 Hz and put 8000 back.
+        .init(pid: 0x00E5, name: "Razer Viper V4 Pro (Wired)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000, notOnMouse: [.lighting]),
         // Viper V4 Pro over the dongle (in-app report from Robotxm): battery and DPI and stages
         // passed with 0x1f, and every id tried answers. No lighting (every group answers 0x05),
         // and the classic polling command answers 0x05, as on its cable. Same 45000 ceiling.
-        .init(pid: 0x00E6, name: "Razer Viper V4 Pro (Wireless)", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, acceptsClassicPolling: false, notOnMouse: [.lighting]),
+        // 8000 Hz is the vendor spec for its HyperPolling dongle.
+        // Two 0.10.0 runs over the dongle (firmware v1.4, the same day the cable passed) failed
+        // polling: both polling_rate2 writes for 500 Hz answered 0x02, but the read stayed at
+        // 8000 Hz. So the picker was hidden (`ignoresPollingWrites`) until a report showed a
+        // rate landing. A 0.11.0 report (firmware v1.2, 2026-12-01) did: polling_rate2 read
+        // 1000 Hz, set 500 Hz, read 500 back and put 1000 back. One pass to two fails, and the
+        // fails differ in firmware and starting rate, so the picker shows again but polling
+        // stays unverified: the device test keeps asking until more reports confirm it.
+        .init(pid: 0x00E6, name: "Razer Viper V4 Pro (Wireless)", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000, notOnMouse: [.lighting]),
         // Basilisk V4 HyperSpeed on the cable (two in-app reports, no credit given): battery and
         // DPI and stages passed with 0x1f, and every id answers. As over the dongle, every LED
         // group refuses brightness and the classic polling command answers 0x05. Its control
         // interface is the fourth one. The owner found 2 of its 4 thumb buttons and one wheel
         // tilt unusable for remapping: the tilt sends horizontal scroll (consumer page 0x238),
         // and the other two thumb buttons sent nothing standard during the button step.
-        .init(pid: 0x00EB, name: "Razer Basilisk V4 HyperSpeed (Wired)", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, acceptsClassicPolling: false),
+        // Two 0.10.0 reports (firmware v1.0, 2026-11-23) passed polling with polling_rate2:
+        // 1000 Hz to 500 and back. Lighting stays off: no group answers brightness, though the
+        // zone effect read answers on 0x00 and 0x0A.
+        .init(pid: 0x00EB, name: "Razer Basilisk V4 HyperSpeed (Wired)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true),
         // Pro Click V2 over the dongle (in-app report, no credit given): battery, DPI and stages,
         // and polling passed with 0x1f. 0xFF and 0x80 time out. No lighting (every group
-        // returns 0x03). 30000 is the vendor spec, as for the Vertical Edition.
-        .init(pid: 0x00D1, name: "Razer Pro Click V2", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
+        // returns 0x03). 30000 is the vendor spec, as for the Vertical Edition. Its zone effect
+        // read answers on 0x00 and 0x0A, though, and a cable report's owner wrote "Lighting no
+        // longer working": it may take effects without brightness, like the Vertical. A 0.11.0
+        // report over the dongle (firmware v1.0, 2026-11-28, no credit given) says the same:
+        // brightness 0x03 on every group, zone reads on 0x00 and 0x0A, and the owner wrote that
+        // the mouse does have lights. So it is set up as the Vertical is: effects on ZERO_LED
+        // and 0x0A (`effectZones`), no slider, lighting unverified until the test's red step lands.
+        .init(pid: 0x00D1, name: "Razer Pro Click V2", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false),
+        // Its cable (in-app report on firmware v1.0, no credit given): battery, DPI and stages,
+        // and polling passed with 0x1f. Lighting as over the dongle.
+        .init(pid: 0x00D0, name: "Razer Pro Click V2 (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false),
         // Pro Click over the dongle and on the cable (in-app reports on firmware v1.2, no credit
         // given): battery, DPI and stages, and polling passed with 0x1f, and every id answers.
         // No lighting: every group answers 0x05. The firmware echoed a 45000 DPI write; 16000
@@ -349,13 +627,34 @@ enum RazerDevices {
         // The battery read answers 0x05. Only LOGO answers brightness. 16000 is the vendor
         // spec. The owner found the two left side buttons not detected for remapping.
         .init(pid: 0x0078, name: "Razer Viper", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Viper Mini (in-app report on firmware v1.1, no credit given): DPI, polling and
+        // lighting passed with 0x1f, and every id answers. LOGO dimmed, turned red and came
+        // back. No battery (0x05). It holds a single DPI stage. 8500 is the vendor spec.
+        .init(pid: 0x008A, name: "Razer Viper Mini", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 8500, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Viper Mini Signature Edition on its cable (in-app report on 0.9.0, firmware v1.5, no
+        // credit given): battery (charging), DPI and polling passed with 0x1f, and every id
+        // answers. No lighting: every group answers 0x05. It holds a single DPI stage. 30000 is
+        // the vendor spec. Its dongle (0x009F) has no row yet.
+        .init(pid: 0x009E, name: "Razer Viper Mini Signature Edition (Wired)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
+        // DeathAdder V2 Mini (two in-app reports on 0.9.0, no credit given): DPI and stages, and
+        // polling passed with 0x1f on firmware v1.0 and v1.2, and every id answers. The battery
+        // read answers 0x05. Only LOGO answers brightness, and it dimmed both times, but the red
+        // showed on v1.2 only. One each way, so lighting stays hidden until a third report
+        // settles it. 8500 is the vendor spec.
+        // Third report (0.11.0, firmware v1.2, 2026-11-29, no credit given): with per-zone
+        // effects the logo dimmed and turned red. Two passes to one, so lighting is on.
+        .init(pid: 0x008C, name: "Razer DeathAdder V2 Mini", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 8500, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // DeathAdder V3 Pro over its first dongle (in-app report on firmware v2.1, no credit
         // given): battery, DPI and stages, and polling passed with 0x1f. 0xFF and 0x80 time
         // out. No lighting: every group returns 0x03. It also answers the polling_rate2 read,
-        // but the classic command works. 30000 is the vendor spec. Its cable (0x00B6 in
-        // OpenRazer) has no row yet. The later generation reports the same name, so each row
-        // names its model to keep one's cable from pairing with the other's dongle.
+        // but the classic command works. 30000 is the vendor spec. The later generation reports
+        // the same name, so each row names its model to keep one's cable from pairing with the
+        // other's dongle.
         .init(pid: 0x00B7, name: "Razer DeathAdder V3 Pro", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting], model: RazerDevices.deathAdderV3Pro),
+        // Its cable (in-app report on firmware v2.2, no credit given): battery (charging), DPI,
+        // and polling passed with 0x1f, and every id answers. No lighting: every group returns
+        // 0x03. It holds a single DPI stage, and took a 45000 write without clamping.
+        .init(pid: 0x00B6, name: "Razer DeathAdder V3 Pro", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting], model: RazerDevices.deathAdderV3Pro),
         // DeathAdder V3 Pro over its later dongle (in-app report on firmware v2.0, no credit
         // given): the same results as the first one. Its cable (0x00C2) has no row yet.
         .init(pid: 0x00C3, name: "Razer DeathAdder V3 Pro", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting], model: RazerDevices.deathAdderV3ProLater),
@@ -367,8 +666,11 @@ enum RazerDevices {
         // DPI and stages, static color and brightness passed with 0x1f, and every id answers.
         // Only LOGO answers brightness. The battery read answers 0x05. The classic polling
         // command answers 0x05 too, while the polling_rate2 read answers, so like the Basilisk
-        // V4 models it needs that pair and polling stays unverified. 20000 is the vendor spec.
-        .init(pid: 0x0091, name: "Razer Viper 8KHz", unverified: [.polling], hasBattery: false, hasLighting: true, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, acceptsClassicPolling: false, notOnMouse: [.battery]),
+        // V4 models it takes that pair, and polling stays unverified until a test passes it.
+        // 20000 is the vendor spec.
+        // A 0.10.0 report (firmware v1.3) passed polling with polling_rate2: it read 8000 Hz,
+        // set 500 Hz and put 8000 back.
+        .init(pid: 0x0091, name: "Razer Viper 8KHz", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000, notOnMouse: [.battery]),
         // Naga V2 HyperSpeed over the dongle (two in-app reports on firmware v1.1, no credit
         // given): battery, DPI and stages, and polling passed with 0x1f. 0xFF and 0x80 time out.
         // No lighting: every group answers 0x05. The charging read answers 0x05 too: it runs on
@@ -387,12 +689,181 @@ enum RazerDevices {
         // 8200 is its sensor's ceiling and the DPI it reported. The owner found only the two
         // left side buttons detected for remapping, of six extra buttons.
         .init(pid: 0x0034, name: "Razer Taipan", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 8200, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
-        // Basilisk V3 Pro 35K on the cable (in-app report, no credit given): battery, DPI and
-        // stages, and polling passed with 0x1f. LOGO and SCROLL answer brightness and every
-        // lighting write is acknowledged, but the owner saw neither the dim nor the red, so the
-        // lighting controls stay hidden until a report shows them working. Both zones are
-        // recorded for the slider for when they are. 35000 is the spec.
-        .init(pid: 0x00CC, name: "Razer Basilisk V3 Pro 35K (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Basilisk V3 Pro 35K on the cable (two in-app reports, no credit given): battery, DPI
+        // and stages, and polling passed with 0x1f. LOGO and SCROLL answer brightness and every
+        // lighting write is acknowledged. In the first report the owner saw neither the dim
+        // nor the red; in the second, on firmware v2.50, lighting passed, while the same
+        // mouse's dongle failed it minutes earlier. One each way, as on the Basilisk Ultimate,
+        // so the lighting controls stay hidden until a third report settles it. Both zones are
+        // recorded for the slider for when they are. 35000 is the spec. Two more reports on
+        // 0.9.0 and firmware v3.0 (2026-11-13) split the same way, one pass and one fail.
+        // A 0.10.0 report (firmware v3.0, 2026-11-22), the first with red sent to each zone:
+        // the red showed, the dim didn't. The dim only reaches LOGO and SCROLL, the groups the
+        // sweep asks; the underglow (0x0A) took the red but may have stayed lit. Still hidden.
+        // Four more 0.10.0 reports (firmware v3.0, 2026-11-24 to 11-25, likely one owner) split
+        // two and two. The red showed every time; each fail was the dim. That fits the
+        // underglow staying lit, which the next release's test dims too, so a report on it
+        // settles this. A 0.11.0 report (firmware v3.0, 2026-11-29), the first to dim the
+        // underglow too, passed: the lights dimmed and turned red. Three passes to two, and
+        // the fails all came before the underglow was dimmed, so lighting is on.
+        .init(pid: 0x00CC, name: "Razer Basilisk V3 Pro 35K (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Its dongle (in-app report on firmware v2.50, no credit given): battery, DPI and
+        // stages, and polling passed. Lighting failed, as on the cable's first report. A
+        // second report (0.9.0, 2026-11-13) passed lighting, so it stood one each way.
+        // A third (0.10.0, firmware v2.52, 2026-11-23), with red sent to each zone, passed:
+        // the lights dimmed and turned red, and LOGO and SCROLL answered brightness, so
+        // SCROLL is recorded now. Two passes to one, and the fail came before 0.10.0's
+        // per-zone writes.
+        .init(pid: 0x00CD, name: "Razer Basilisk V3 Pro 35K (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Basilisk V3 Pro 35K Phantom Green Edition (in-app report on 0.10.0, firmware v2.53,
+        // no credit given): battery, DPI and stages, and polling passed with 0x1f. Lighting
+        // was skipped. The owner picked "dongle", but OpenRazer (PR 2583) lists 0x00D6 as the
+        // cable and 0x00D7 as the dongle. Both were attached and the battery read said
+        // charging, so this row follows OpenRazer. 0x00D7 has no row until a report.
+        .init(pid: 0x00D6, name: "Razer Basilisk V3 Pro 35K Phantom Green Edition (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Basilisk V3 Pro over its dongle (in-app report on firmware v1.1, no credit given):
+        // battery, DPI and stages, polling and lighting all passed with 0x1f. LOGO and SCROLL
+        // answer brightness, and both dimmed and came back. 30000 is the vendor spec.
+        .init(pid: 0x00AB, name: "Razer Basilisk V3 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Its cable (in-app report on firmware v1.1, no credit given): battery (charging), DPI
+        // and stages, polling and lighting all passed with 0x1f, as over the dongle. LOGO and
+        // SCROLL dimmed and came back. It took a 45000 write; 30000 stays as the vendor spec.
+        .init(pid: 0x00AA, name: "Razer Basilisk V3 Pro (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // DeathAdder V3 on the cable (two in-app reports on firmware v1.1, no credit given): DPI
+        // and stages passed. No battery and no lighting. Like the Basilisk V4 models
+        // it refuses the classic polling command (0x05) and answers polling_rate2 (`00 08`,
+        // 1000 Hz), which it now gets. 30000 is the vendor spec.
+        // 8000 Hz is the vendor spec. Its read answered 1000 Hz; no report has set more.
+        // A third report (0.10.0, 2026-11-22) passed polling_rate2: 1000 Hz to 500 Hz and back.
+        .init(pid: 0x00B2, name: "Razer DeathAdder V3", unverified: [], hasBattery: false, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000, notOnMouse: [.battery, .lighting]),
+        // DeathAdder V2 X HyperSpeed over its dongle (in-app report on firmware v1.2, no credit
+        // given): battery, DPI and stages, and polling passed. It runs on an AA cell,
+        // so there's no cable and no charging read. No lighting. 14000 is the vendor spec.
+        .init(pid: 0x009C, name: "Razer DeathAdder V2 X HyperSpeed", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 14000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // Pro Click Mini over its dongle (in-app report on firmware v1.0, no credit given):
+        // battery, DPI and stages, and polling passed with 0x1f. It runs on AA cells: the
+        // charging read answers 0x05, and there's no cable. No lighting. 12000 is the vendor
+        // spec.
+        .init(pid: 0x009A, name: "Razer Pro Click Mini (Wireless)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 12000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // DeathAdder V4 Pro on the cable (in-app report on firmware v1.20, no credit given):
+        // battery (charging), DPI and stages, and polling passed with 0x1f, and every id
+        // answers. No lighting: every group answers 0x05. The polling_rate2 read answered
+        // `00 04`, 2000 Hz, while the classic one read 1000 Hz and set 500 Hz and back. OpenRazer
+        // drives this mouse with polling_rate2, which reaches 8000 Hz, but no report has
+        // written it, so the row keeps the classic command that passed for now. 45000 is as
+        // high as the app writes; it took a 45000 write.
+        .init(pid: 0x00BE, name: "Razer DeathAdder V4 Pro (Wired)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
+        // Its dongle (in-app report on 0.9.0, firmware v1.20, no credit given): battery, DPI
+        // and stages, and the classic polling command passed with 0x1f (0x08 answers too; 0x3f,
+        // 0xFF and 0x80 don't). The polling_rate2 read answered `00 08`, 1000 Hz. It has no
+        // lighting: every LED reads brightness 0 and an empty effect, and nothing lit up.
+        .init(pid: 0x00BF, name: "Razer DeathAdder V4 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
+        // Viper V3 Pro over its dongle (in-app report on firmware v1.12, no credit given):
+        // battery, DPI and stages, and polling passed. No lighting. 35000 is the
+        // vendor spec. Its cable has no row yet.
+        .init(pid: 0x00C1, name: "Razer Viper V3 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
+        // DeathAdder Elite (in-app report on firmware v1.6, no credit given): DPI and polling
+        // passed. No battery. Lighting was skipped, so it stays hidden until a test
+        // runs it. 16000 is the vendor spec. A second report (0.10.0, 2026-11-22) passed
+        // lighting with 0x1f: LOGO and SCROLL answer brightness, both dimmed and came back,
+        // and the red showed. Synapse was running on that Mac and didn't get in the way.
+        .init(pid: 0x005C, name: "Razer DeathAdder Elite", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // DeathAdder V2 (two in-app reports on firmware v1.4, no credit given): DPI and stages,
+        // and polling passed with 0x1f. No battery. The first report skipped lighting. In the
+        // second, LOGO and SCROLL answered brightness, both dimmed and came back, and a static
+        // color landed, so the slider writes both. 20000 is the vendor spec.
+        .init(pid: 0x0084, name: "Razer DeathAdder V2", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Naga X (in-app report on firmware v1.0, no credit given): DPI and stages, and polling
+        // passed with 0x1f. No battery (0x05). Its control interface is the fourth one. Only
+        // SCROLL answers brightness, and it reads back what was written, but the owner saw
+        // neither the dim nor the red, so lighting stays hidden until a test shows it working.
+        // The zone effect read answers on 0x00, 0x01 and 0x11, which a working report should
+        // pick the zones from. A second report (0.9.0, 2026-11-12) saw the red, but left the
+        // dim unanswered, so lighting still waits. Its side grid types 1 to 0, minus and
+        // equals, and it has no button table: the read fails. 18000 is the vendor spec.
+        // A third report (0.10.0, 2026-11-21) went the same way: red shown, dim not.
+        // A fourth (0.10.0, 2026-11-23) went the other way: SCROLL dimmed, but the red, sent to
+        // ZERO_LED alone, didn't show. Its zones are recorded below, so the next test sends the
+        // red to each and dims the side grid too.
+        .init(pid: 0x0096, name: "Razer Naga X", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Mamba 2015 Wireless on its charging dock (in-app report on 0.10.0, firmware v1.0,
+        // 2026-11-27, no credit given; the device calls itself "Razer Mamba Dock"): battery
+        // (charging read included), DPI and polling passed with 0x1f, and every id answers.
+        // The stage table read fails (0x03), so the popover shows no stages. Lighting failed:
+        // every group acks brightness but reads back 0, and neither the dim nor the red showed.
+        // Like the Mamba Tournament Edition, OpenRazer drives it with the older standard-matrix
+        // commands, so lighting stays hidden. Its cable mode (0x0044) has no row yet. 16000 is
+        // the vendor spec.
+        .init(pid: 0x0045, name: "Razer Mamba 2015 (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Mamba Tournament Edition (in-app report on firmware v1.3, no credit given): DPI and
+        // polling passed with 0x1f. It's wired only: the battery read answers with zeros. Every
+        // LED group answers brightness with 0 and ignores writes, as on the Naga Hex V2:
+        // OpenRazer drives it with the older standard-matrix commands, which nothing here
+        // builds, so lighting stays hidden. The stage table read returns 0x03, so the popover
+        // shows no stages. 16000 is the vendor spec.
+        .init(pid: 0x0046, name: "Razer Mamba Tournament Edition", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Mamba Elite (in-app report on firmware v1.1, no credit given): DPI and stages, and
+        // polling passed with 0x1f. No battery. LOGO and SCROLL answer brightness, but the
+        // lighting step was skipped, so lighting waits. 16000 is the vendor spec.
+        // Two 0.10.0 reports (firmware v1.0, 2026-11-23, one credited to mikey-vivedia) saw the
+        // red but not the dim: once "not sure", once "no". The zone effect read answers on
+        // 0x10 and 0x11 too, the side strips the dim doesn't reach, so its zones are recorded
+        // below and the next test dims them. Its side buttons are set on the mouse to type
+        // Alt+Left and Alt+Right, so the button step saw keys, not buttons 4 and 5.
+        // 2026-11-27/28, firmware v1.1: one more red-but-no-dim (its logo was already off,
+        // so only the scroll wheel went dark) and the first full pass, logo and scroll both
+        // dimming and turning red. Three dim misses to one pass, all on 0.10.0, which dims
+        // neither side strip: lighting stays hidden until a report from the release that does.
+        .init(pid: 0x006C, name: "Razer Mamba Elite", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Mamba Wireless on its cable (one 0.11.0 report on firmware v1.12, 2026-11-28, no
+        // credit given): battery, DPI and stages, and polling passed with 0x1f. LOGO and SCROLL
+        // answer brightness and every write was acked, but neither the dim nor the red showed.
+        // Its onboard slot 2 was active, as on the Naga Trinity whose writes all went to
+        // slot 1, so its device test now uses the active slot too. Lighting waits on that.
+        // Not proven, though: its DPI read naming slot 1 returned 3000, the DPI the button
+        // step saw live on slot 2, so for DPI that byte reached the profile in use. If the
+        // lighting misses again on slot 2, the slot isn't the cause. 16000 is the vendor spec.
+        .init(pid: 0x0073, name: "Razer Mamba Wireless (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Its receiver, from OpenRazer's ids alone (0x0072): nothing tried on it yet, so the
+        // device test asks for every step. 0x3f is OpenRazer's id for both its links; the
+        // test tries the others too. Lighting hidden, as on its cable.
+        .init(pid: 0x0072, name: "Razer Mamba Wireless (Wireless)", unverified: [.battery, .dpi, .polling, .lighting], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x3f, matrixTransactionId: 0x3f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Mamba HyperFlux (one 0.10.0 report on firmware v1.0, 2026-11-28, no credit given):
+        // the mouse has no battery, it runs on power from its Firefly HyperFlux mat, and the
+        // mat is the USB device, so it shows up like a wired mouse. Battery reads answer 0%
+        // and charging, which is the mat, not a cell, so battery is "not on this mouse". DPI,
+        // polling and lighting passed with 0x1f, LOGO and SCROLL dimming and turning red.
+        // 16000 is the vendor spec. Its DPI buttons change the stage on the mouse.
+        .init(pid: 0x0068, name: "Razer Mamba HyperFlux", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Basilisk Essential (two 0.10.0 reports on firmware v1.2, no credit given): polling
+        // and lighting passed with 0x1f, LOGO and SCROLL dimming and turning red. No battery.
+        // Its DPI read answers X with Y always 0. X read back every write, so DPI counts as
+        // verified, and `singleAxisDPI` lets the test confirm on X. Its stage table read
+        // [800, 4100] while the button step saw the DPI button cycle 6400, 800, 1800 and
+        // 3600: the table it answers with isn't the one its button uses, so the popover
+        // doesn't offer to edit it. 6400 is the vendor spec.
+        .init(pid: 0x0065, name: "Razer Basilisk Essential", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 6400, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, singleAxisDPI: true, buttonIgnoresStageTable: true, notOnMouse: [.battery]),
+        // Naga Left Handed Edition (0.10.0 report on firmware v1.0, no credit given): DPI,
+        // stages, polling and lighting all passed with 0x1f, LOGO and SCROLL dimming and
+        // turning red. No battery, and no polling_rate2. Its twelve side keys type 1 to 0, -
+        // and =, like the other Nagas. 20000 is OpenRazer's DPI_MAX.
+        .init(pid: 0x008D, name: "Razer Naga Left Handed Edition", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Lancehead Tournament Edition (#139): wired only. The first row came from OpenRazer
+        // alone, with 0x3f and 0xFF for the DPI-stages pair. Then an in-app report (0.9.0,
+        // firmware v1.1, no credit given) ran it as an unknown mouse on 0x1f, and DPI, the stages
+        // read, polling and lighting all passed there; every id answers identify. LOGO and SCROLL
+        // answer brightness, and both dimmed, turned red and came back. No battery (0x05).
+        // That unit held a single DPI stage; the second read five. 16000 is the daemon's DPI_MAX. The zone effect read also
+        // answers on 0x10 and 0x11, its side strips, which the effect on ZERO_LED may not reach
+        // (on the Basilisk Ultimate's cable only the scroll wheel changed), and brightness was
+        // tried on LOGO and SCROLL only, so lighting stayed hidden. A second report (0.10.0,
+        // firmware v1.2, @fortinmike) passed everything again on 0x1f. The effect went to all
+        // five zones (`effectZones`) and every write answered, and the colour put back at the
+        // end turned the whole mouse, side strips too. So lighting is on. Brightness is
+        // confirmed on LOGO and SCROLL; the side strips get it best effort.
+        // OpenRazer drives it with 0x3f, so a unit that stays silent on 0x1f still gets the
+        // search for the id it answers.
+        .init(pid: 0x0060, name: "Razer Lancehead Tournament Edition", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, idMayDiffer: true, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
     ]
 
     static func info(pid: Int) -> RazerDeviceInfo? { known.first { $0.pid == pid } }
@@ -418,12 +889,13 @@ enum RazerDevices {
         modelNames[row.pid] ?? row.model ?? modelName(row.name)
     }
     /// The model of a product id with no row yet whose name another generation shares, from
-    /// OpenRazer's ids: the DeathAdder V3 Pro's first cable and its later one.
+    /// OpenRazer's ids: the DeathAdder V3 Pro's later cable.
     private static let unlistedModels: [Int: String] = [
-        0x00B6: deathAdderV3Pro, 0x00C2: deathAdderV3ProLater,
+        0x00C2: deathAdderV3ProLater,
     ]
     static let deathAdderV3Pro = "Razer DeathAdder V3 Pro"
     static let deathAdderV3ProLater = "Razer DeathAdder V3 Pro (later)"
+    static let proClickV2Vertical = "Razer Pro Click V2 Vertical Edition"
     /// An unlisted mouse's model from its name, or nil when generations share the name, so it
     /// can't say which one the mouse is.
     private static func unlistedModel(named name: String) -> String? {
@@ -445,6 +917,92 @@ enum RazerDevices {
     }
     /// What the row for `pid` still needs a report for, or nil when the model isn't known.
     static func unverified(pid: Int) -> [RazerFeature]? { info(pid: pid).map(unverified(_:)) }
+
+    // MARK: - Ids found at run time
+
+    /// Whether the registry's transaction id for `pid` is a guess: a model not on record, or
+    /// one on record with nothing shown working on hardware yet. Only for these does
+    /// `HIDDevice.findAnsweringLink` try other ids and interfaces when the mouse is silent.
+    /// A verified row's id is known to work, so silence there means asleep or unplugged.
+    static func guessesProtocol(pid: Int) -> Bool {
+        guard let info = info(pid: pid) else { return true }
+        return info.idMayDiffer || verified(pid: pid).isEmpty
+    }
+
+    /// An id a mouse answered to, and the registry id (or the 0x1f default) it stands in for.
+    struct LearnedId: Equatable, Sendable {
+        /// The id that went unheard. Only commands that would go out on it change.
+        let replacing: UInt8
+        let id: UInt8
+    }
+
+    /// Per interface (by registry ID, new on every replug), the id a mouse answered to
+    /// after its registry id didn't. Per interface, not per pid, so two mice of one model
+    /// each keep their own, and a replug starts from the row again. In memory only: probing
+    /// again on the next launch is cheap, and a stale id saved to disk could outlive a fix
+    /// to the row. Locked: HID traffic reads it off the main thread.
+    private static let learned = OSAllocatedUnfairLock<[UInt64: LearnedId]>(initialState: [:])
+
+    /// From now on, every command over `link` that would go out on `replacing` goes out on
+    /// `id` instead. The row's other ids (a per-command override, the matrix id) stay as
+    /// they are: only the id shown unheard is replaced.
+    static func learnTransactionId(_ id: UInt8, replacing: UInt8, link: UInt64) {
+        learned.withLock { $0[link] = LearnedId(replacing: replacing, id: id) }
+    }
+    static func learnedTransactionId(link: UInt64) -> LearnedId? { learned.withLock { $0[link] } }
+    /// Drops what was learned on interfaces not in `attached`, the ones unplugged since.
+    static func forgetLearnedTransactionIds(keeping attached: Set<UInt64>) {
+        learned.withLock { $0 = $0.filter { attached.contains($0.key) } }
+    }
+    /// For tests.
+    static func forgetLearnedTransactionIds() { learned.withLock { $0 = [:] } }
+
+    // MARK: - Lighting of the mouse on a dock
+
+    /// Receivers whose lighting is the lighting of the mouse on them. The dock doesn't say
+    /// which mouse that is, so its row can't know. The Mouse Dock Pro's row came from a Naga
+    /// V3 Pro report. A later one with a Basilisk V4 HyperSpeed on it, which has no lights,
+    /// refused every brightness read. So the app asks the mouse (`DeviceProbe.dockedLighting`)
+    /// and what it answers decides `hasLighting` and the brightness zones.
+    static let lightingFollowsDockedMouse: Set<Int> = [0x00A4]
+
+    /// Per pid, the groups the docked mouse answered on. Empty: it has no lights. Missing: not
+    /// asked yet, or nothing heard, so the row's values stand. Per pid, since one dock at a
+    /// time is what anyone has. In memory only: the mouse on the dock can change.
+    private static let dockedLighting = OSAllocatedUnfairLock<[Int: [UInt8]]>(initialState: [:])
+
+    /// Records what the mouse on dock `pid` answered. nil forgets it. Ignored on other pids.
+    static func learnDockedLighting(_ found: DeviceProbe.DockedLighting, pid: Int) {
+        guard lightingFollowsDockedMouse.contains(pid) else { return }
+        dockedLighting.withLock {
+            switch found {
+            case .lit(let leds): $0[pid] = leds
+            case .unlit: $0[pid] = []
+            case .unknown: $0[pid] = nil
+            }
+        }
+    }
+    /// The groups the mouse on dock `pid` answered on, nil when not known.
+    static func dockedLightingLeds(pid: Int?) -> [UInt8]? {
+        guard let pid, lightingFollowsDockedMouse.contains(pid) else { return nil }
+        return dockedLighting.withLock { $0[pid] }
+    }
+    /// For tests.
+    static func forgetDockedLighting() { dockedLighting.withLock { $0 = [:] } }
+
+    /// Polls between re-asks of an unlit mouse on a dock: about two minutes while it answers.
+    static let dockUnlitReprobePolls = 8
+
+    /// Whether a poll should ask the mouse on a dock for its lights again. Always while
+    /// nothing is known. A lit mouse when the brightness read failed, since an unlit one may
+    /// be there now. An unlit mouse when the read answered, and every
+    /// `dockUnlitReprobePolls` polls besides: the read asks one group, and a lit mouse put on
+    /// the dock may light only others.
+    static func shouldReprobeDock(known: [UInt8]?, brightnessAnswered: Bool, pollsSinceProbe: Int) -> Bool {
+        guard let known else { return true }
+        if !known.isEmpty { return !brightnessAnswered }
+        return brightnessAnswered || pollsSinceProbe >= dockUnlitReprobePolls
+    }
 
     // MARK: - The online support list
 
@@ -604,32 +1162,61 @@ enum RazerDevices {
 
     /// Defaults assume a full-featured mouse for unknown models (so we still attempt controls).
     static func hasBattery(pid: Int) -> Bool { info(pid: pid)?.hasBattery ?? true }
-    static func hasLighting(pid: Int) -> Bool { info(pid: pid)?.hasLighting ?? true }
+    /// On a dock, what the mouse on it answered, once known (`dockedLightingLeds`).
+    static func hasLighting(pid: Int) -> Bool {
+        if let docked = dockedLightingLeds(pid: pid) { return !docked.isEmpty }
+        return info(pid: pid)?.hasLighting ?? true
+    }
     /// False for an AA-cell mouse, which has nothing to charge.
     static func canCharge(pid: Int) -> Bool { info(pid: pid)?.canCharge ?? true }
     static func maxDPI(pid: Int) -> Int { info(pid: pid)?.maxDPI ?? 26000 }
     static func supportsDpiButtonBinding(pid: Int) -> Bool { info(pid: pid)?.supportsDpiButtonBinding ?? false }
+    /// Nil for an unknown mouse: driver mode is written only where it was seen working.
+    static func dpiButtonPrivateKeys(pid: Int) -> DpiButtonPrivateKeys? { info(pid: pid)?.dpiButtonPrivateKeys }
+    static func hasMultiFunctionTrigger(pid: Int) -> Bool { info(pid: pid)?.hasMultiFunctionTrigger ?? false }
+    static func sideKeysTypeNumbers(pid: Int) -> Bool { info(pid: pid)?.sideKeysTypeNumbers ?? false }
     static func supportsSleepTimeout(pid: Int) -> Bool { info(pid: pid)?.supportsSleepTimeout ?? false }
+    static func detectsOnboardSideButtonRemaps(pid: Int) -> Bool { info(pid: pid)?.detectsOnboardSideButtonRemaps ?? false }
     static func supportsStageEditing(pid: Int) -> Bool { info(pid: pid)?.supportsStageEditing ?? false }
     /// Editing a stage over the dongle or cable: any USB row whose DPI is verified. The stage
     /// write itself isn't covered by the device test yet, so the controller reads the table
     /// back after every write and reports a mismatch.
     static func supportsUSBStageEditing(pid: Int) -> Bool {
         guard let info = info(pid: pid) else { return false }
-        return info.connection != .bluetooth && !info.unverified.contains(.dpi)
+        return info.connection != .bluetooth && !info.unverified.contains(.dpi) && !info.buttonIgnoresStageTable
     }
+    static func singleAxisDPI(pid: Int) -> Bool { info(pid: pid)?.singleAxisDPI ?? false }
+    static func ignoresPollingWrites(pid: Int) -> Bool { info(pid: pid)?.ignoresPollingWrites ?? false }
     static func verifiesBrightnessWrite(pid: Int) -> Bool { info(pid: pid)?.verifiesBrightnessWrite ?? false }
     static func usesModelSpecificDischargeCurve(pid: Int) -> Bool {
         info(pid: pid)?.usesModelSpecificDischargeCurve ?? false
     }
-    static func acceptsClassicPolling(pid: Int) -> Bool { info(pid: pid)?.acceptsClassicPolling ?? true }
+    static func usesPollingRate2(pid: Int) -> Bool { info(pid: pid)?.usesPollingRate2 ?? false }
+    static func maxPollingRate(pid: Int) -> Int { info(pid: pid)?.maxPollingRate ?? 1000 }
+    /// The rates the picker offers, lowest first. The classic command's three for most mice,
+    /// and every polling_rate2 rate up to the row's `maxPollingRate` for the newer ones.
+    static func pollingRates(pid: Int?) -> [Int] {
+        guard let pid, let row = info(pid: pid), row.usesPollingRate2 else { return RazerCommands.supportedPollingRates }
+        return RazerCommands.pollingRate2Codes.map(\.hz).filter { $0 <= row.maxPollingRate }.sorted()
+    }
     static func fixedColor(pid: Int) -> Bool { info(pid: pid)?.fixedColor ?? false }
+    static func hasBrightness(pid: Int) -> Bool { info(pid: pid)?.hasBrightness ?? true }
+    static func effects(pid: Int) -> [LightingEffect] { info(pid: pid)?.effects ?? LightingEffect.allCases }
     /// Empty for a model not on record: the test is how anyone finds out.
     static func notOnMouse(pid: Int) -> Set<RazerFeature> { info(pid: pid)?.notOnMouse ?? [] }
-    /// Per-command transaction id: explicit per-command override, else the class split
-    /// (see `RazerDeviceInfo.matrixTransactionId`). 0x1f default for unknown models — the
-    /// Cobra-family id this app has hardware verified.
-    static func transactionId(pid: Int, commandClass: UInt8, commandId: UInt8) -> UInt8 {
+    /// Per-command transaction id: explicit per-command override, else the class split (see
+    /// `RazerDeviceInfo.matrixTransactionId`). 0x1f default for unknown models — the
+    /// Cobra-family id this app has hardware verified. Then, while the row is still a guess,
+    /// an id learned on `link` (`learnTransactionId`) stands in for the one it replaced.
+    static func transactionId(pid: Int, commandClass: UInt8, commandId: UInt8, link: UInt64? = nil) -> UInt8 {
+        let id = registryTransactionId(pid: pid, commandClass: commandClass, commandId: commandId)
+        if let link, let learned = learnedTransactionId(link: link), learned.replacing == id, guessesProtocol(pid: pid) {
+            return learned.id
+        }
+        return id
+    }
+
+    private static func registryTransactionId(pid: Int, commandClass: UInt8, commandId: UInt8) -> UInt8 {
         guard let info = info(pid: pid) else { return 0x1f }
         if let override = info.transactionOverrides[UInt16(commandClass) << 8 | UInt16(commandId)] {
             return override
@@ -654,11 +1241,94 @@ enum RazerDevices {
     static func dischargeCurveModelKey(pid: Int) -> String? { info(pid: pid)?.dischargeCurveModelKey }
     /// LED group for brightness get/set. Unknown models fall back to LOGO_LED, the id the
     /// Cobra family answers on.
+    /// On a dock, the first group the mouse on it answered on.
     static func brightnessLed(pid: Int?) -> UInt8 {
-        pid.flatMap { info(pid: $0)?.brightnessLed } ?? Razer.logoLed
+        if let first = dockedLightingLeds(pid: pid)?.first { return first }
+        return pid.flatMap { info(pid: $0)?.brightnessLed } ?? Razer.logoLed
     }
-    /// Every LED group a brightness write goes to, `brightnessLed` first.
+    /// The zones the row confirms for brightness: `brightnessLed`, then `extraBrightnessLeds`.
+    /// On a dock, the first answering group alone. The others are best effort
+    /// (`brightnessLeds`), since a zone can answer a read and still not be a light.
+    static func confirmedBrightnessLeds(pid: Int?) -> [UInt8] {
+        if let first = dockedLightingLeds(pid: pid)?.first { return [first] }
+        return [brightnessLed(pid: pid)] + (pid.flatMap { info(pid: $0)?.extraBrightnessLeds } ?? [])
+    }
+    /// Every LED group a brightness write goes to, `brightnessLed` first. The confirmed
+    /// zones, then each effect zone (`effectZones`) not already listed, so the slider dims
+    /// every zone an effect lights. ZERO_LED is left out: it is the all-zones id for
+    /// effects, not a zone of its own. Unlisted mice keep their confirmed zones alone. On a
+    /// dock, every other group the mouse on it answered on comes before the effect zones.
+    /// None on a model without brightness (`hasBrightness`): its row's zone is only a
+    /// placeholder, and its effect zones take colour, not brightness.
     static func brightnessLeds(pid: Int?) -> [UInt8] {
-        [brightnessLed(pid: pid)] + (pid.flatMap { info(pid: $0)?.extraBrightnessLeds } ?? [])
+        if let pid, !hasBrightness(pid: pid) { return [] }
+        var leds = confirmedBrightnessLeds(pid: pid)
+        for led in (dockedLightingLeds(pid: pid) ?? []) + effectLeds(pid: pid) where led != Razer.zeroLed && !leds.contains(led) {
+            leds.append(led)
+        }
+        return leds
+    }
+
+    /// The LED groups an effect goes to, one write each, for mice that acknowledge an
+    /// effect on ZERO_LED without showing it. Device test reports showed this on the
+    /// Viper Ultimate, Basilisk Ultimate, Basilisk, DeathAdder V2 Mini and Basilisk V3 Pro
+    /// 35K: status 0x02, brightness dims, but the colour stays. OpenRazer drives these per
+    /// zone (`logo_`, `scroll_`, `left_`, `right_matrix_effect_*`), so the zones come from
+    /// razermouse_driver.c, and 0x0A on the 35K from its reports' zone reads. ZERO_LED stays
+    /// first, so a unit whose firmware does show it keeps working.
+    /// USB only: Bluetooth pids keep ZERO_LED.
+    static let effectZones: [Int: [UInt8]] = [
+        // Viper Ultimate: logo only (OpenRazer has logo_matrix_effect_* and nothing else).
+        0x007A: [Razer.zeroLed, Razer.logoLed],
+        0x007B: [Razer.zeroLed, Razer.logoLed],
+        // Basilisk Ultimate: logo, scroll wheel and both side strips. The dongle's report
+        // also answered its zone read on 0x0A, so the dongle gets it too. The cable's
+        // report answered on 0x01, 0x04, 0x10 and 0x11 only, and OpenRazer has no 0x0A or
+        // backlight zone for this mouse, so the cable leaves it out.
+        0x0086: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed, Razer.rightSideLed],
+        0x0088: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed, Razer.rightSideLed, Razer.underglowLed],
+        // Basilisk (2018): logo and scroll wheel.
+        0x0064: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed],
+        // DeathAdder V2 Mini: logo only.
+        0x008C: [Razer.zeroLed, Razer.logoLed],
+        // Basilisk V3 Pro 35K: logo and scroll wheel per OpenRazer, and 0x0A answers too.
+        0x00CC: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.underglowLed],
+        0x00CD: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.underglowLed],
+        // Its Phantom Green Edition, taken to have the same zones until a report says.
+        0x00D6: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.underglowLed],
+        // Lancehead Tournament Edition: logo, scroll wheel and both sides.
+        0x0060: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed, Razer.rightSideLed],
+        // Basilisk V3 35K: as the V3 Pro 35K, from its report's zone read.
+        0x00CB: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.underglowLed],
+        // Mamba Elite: logo, scroll wheel and both side strips, from its reports' zone reads.
+        0x006C: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed, Razer.rightSideLed],
+        // Naga X: scroll wheel and side grid (0x01 and 0x11 answer; 0x00 answers as 0x01).
+        0x0096: [Razer.zeroLed, Razer.scrollLed, Razer.leftSideLed],
+        // Naga Trinity: logo, scroll wheel and side grid, from its third report's zone reads.
+        0x0067: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed],
+        // Pro Click V2: its zone read on 0x00 answers as 0x0A, so the effects go there too.
+        0x00D0: [Razer.zeroLed, Razer.underglowLed],
+        0x00D1: [Razer.zeroLed, Razer.underglowLed],
+        // Pro Click V2 Vertical: the same two zones answer, cable and dongle.
+        0x00C7: [Razer.zeroLed, Razer.underglowLed],
+        0x00C8: [Razer.zeroLed, Razer.underglowLed],
+        // Mamba Wireless: logo and scroll wheel, as OpenRazer has it. Its cable's zone read
+        // also answered on 0x0A, but in a different shape ([1, 10] against [0, 1] and
+        // [0, 4]), so that isn't taken as a light.
+        0x0072: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed],
+        0x0073: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed],
+    ]
+
+    /// Models whose device test sends lighting and DPI to the active onboard slot
+    /// (`ActiveSlotChannel`), not slot 1. Naga Trinity: its third report had slot 2 of 3
+    /// active and saw neither the dim nor the red, though every write was acked and read back.
+    /// Mamba Wireless (cable): the same miss, on slot 2. The app's own traffic still uses
+    /// slot 1 until a report shows this is the cause.
+    static let testsInActiveSlot: Set<Int> = [0x0067, 0x0073]
+
+    /// Every LED group an effect write goes to. ZERO_LED alone unless `effectZones` lists
+    /// the model, which is how every mouse here was driven before.
+    static func effectLeds(pid: Int?) -> [UInt8] {
+        pid.flatMap { effectZones[$0] } ?? [Razer.zeroLed]
     }
 }

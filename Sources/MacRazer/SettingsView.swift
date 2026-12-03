@@ -2,6 +2,7 @@
 // Part of MacRazer, a control app for Razer mice on macOS. See LICENSE and NOTICE.md.
 
 import SwiftUI
+import MacRazerHoliday
 
 /// One page of the Settings window, picked in its sidebar.
 enum SettingsPane: String, CaseIterable, Identifiable {
@@ -60,8 +61,13 @@ struct SettingsView: View {
     /// The crash window's "Don't Ask Again" writes the same key, so this is how to undo it.
     @AppStorage(CrashLogScanner.offerKey) private var offerCrashReports = true
     @ObservedObject var appearance: AppearanceSettings = .shared
+    @ObservedObject var scrolling: ScrollSettings = .shared
     @ObservedObject var usageStats: UsageStats = .shared
     @ObservedObject var supportPrompt: SupportPrompt = .shared
+    /// The December decorations' switch, shown in Appearance only in season.
+    @ObservedObject private var holiday: Holiday = .shared
+    /// The Santa leaderboard, for its row in Privacy once joined.
+    @ObservedObject private var leaderboard: HolidayLeaderboard = .shared
     @State var pane: SettingsPane = .general
     @State private var confirmingDelete = false
     @State private var hoveredPane: SettingsPane?
@@ -84,9 +90,14 @@ struct SettingsView: View {
         .frame(width: Self.size.width, height: Self.size.height)
         .ignoresSafeArea()
         .background(closeShortcuts)
+        // The elves' game runs while this window is on screen.
+        .holidayGameSurface(.settings)
         // The login switch mirrors the system's registration, which the user can change in
         // System Settings while this window sits open in the background.
-        .onAppear { launchAtLogin.refresh() }
+        .onAppear {
+            launchAtLogin.refresh()
+            scrolling.refreshAccessibility()
+        }
     }
 
     /// Privacy only exists in a build that can send stats: see `WorkerEndpoint`.
@@ -132,6 +143,9 @@ struct SettingsView: View {
         .frame(width: Self.sidebarWidth)
         .frame(maxHeight: .infinity)
         .background(Color.primary.opacity(0.04))
+        // Elves peek out of the sidebar too: by the divider or along the bottom, never the
+        // top, where the traffic lights are.
+        .holidayPeekSpot(.settings, cornerRadius: 0, edges: [.trailing, .bottom])
         // The window is kept when closed, and closing it under the pointer never sends the
         // hover's end: without this the item would still be lit when Settings reopens.
         .onDisappear { hoveredPane = nil; tipHovered = false }
@@ -317,6 +331,9 @@ struct SettingsView: View {
         settingsGroup("Startup") {
             launchAtLoginRow
         }
+        settingsGroup("Scrolling") {
+            reverseScrollingRow
+        }
         settingsGroup("Menu bar and sounds") {
             // Hidden rather than disabled for a mouse with no battery: there is no
             // percentage to show, so the switch would be a promise about nothing.
@@ -343,6 +360,15 @@ struct SettingsView: View {
         settingsGroup {
             deleteDataRow
         }
+        // Once joined: the leaderboard's name, and leaving it. Through January too, and with
+        // the decorations switched off remotely: leaving must always be possible.
+        if leaderboard.canLeave {
+            settingsGroup("Santa leaderboard") {
+                HolidayPrivacyRow()
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+            }
+        }
     }
 
     @ViewBuilder private var appearancePage: some View {
@@ -352,6 +378,14 @@ struct SettingsView: View {
             glassRow
             rowDivider
             twoColumnsRow
+        }
+        // Only in season: the switch for the December decorations.
+        if holiday.showsSettingsRow {
+            settingsGroup("Holidays") {
+                HolidaySettingsRow()
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+            }
         }
     }
 
@@ -364,6 +398,32 @@ struct SettingsView: View {
     }
 
     // MARK: Rows
+
+    private var reverseScrollingRow: some View {
+        settingRow(
+            symbol: "arrow.up.arrow.down", tint: .teal,
+            title: "Reverse scrolling on Razer mice",
+            detail: "Reverse wheel and tilt scrolling on Razer mice. Trackpads and other mice keep their direction. MacRazer must be running.",
+            isOn: Binding(get: { scrolling.enabled }, set: { scrolling.setEnabled($0) }),
+            enabled: scrolling.sourceIdentificationAvailable
+        ) {
+            if !scrolling.sourceIdentificationAvailable {
+                sectionNote("Scroll reversal is unavailable on this version of macOS.", color: .batteryMid)
+            } else if scrolling.enabled && !scrolling.accessibilityGranted {
+                sectionNote("Allow Accessibility to reverse scrolling.", color: .batteryMid)
+                HStack {
+                    Button("Open Settings") { SystemSettingsPanes.openAccessibility() }
+                    Button("Re-check") { scrolling.refreshAccessibility(prompt: true) }
+                }
+                .font(.system(size: 11))
+                .buttonStyle(.bordered)
+            } else if scrolling.enabled && controller.connected && !scrolling.eventTapAvailable {
+                sectionNote("Scroll reversal could not start. Re-check Accessibility and try again.", color: .batteryMid)
+                Button("Re-check") { scrolling.refreshAccessibility() }
+                    .font(.system(size: 11))
+            }
+        }
+    }
 
     private var launchAtLoginRow: some View {
         settingRow(
@@ -464,7 +524,7 @@ struct SettingsView: View {
             symbol: "rectangle.split.2x1", tint: Color(nsColor: .systemIndigo),
             title: "Two-column popover",
             detail: "A wider, shorter popover: battery and DPI on the left, settings on the right. "
-                + "Always on while a Razer keyboard or mousepad is connected too.",
+                + "On by default on a smaller screen. Always on while a Razer keyboard, mousepad or dock is connected too.",
             isOn: $appearance.twoColumns
         )
     }
@@ -641,6 +701,8 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.08)))
+                // Elves and Little Krampus peek out of the groups in December.
+                .holidayPeekSpot(.settings, cornerRadius: 10)
         }
     }
 

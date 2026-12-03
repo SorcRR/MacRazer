@@ -9,9 +9,11 @@ import Foundation
 /// exactly what leaves their Mac.
 ///
 /// Never in here: the serial number (the app keys a mouse by it, and it names one physical
-/// unit), USB locations, or anything about the Mac beyond its OS version.
+/// unit), USB locations, or anything about the Mac beyond its OS version and the few apps
+/// that can take over the mouse's buttons (`software`). Keys the person pressed are only here
+/// when they turned on recording them, and then only as key codes (`ButtonsData.keys`).
 struct DeviceReport: Codable, Equatable {
-    static let currentSchema = 4
+    static let currentSchema = 7
 
     var schemaVersion = DeviceReport.currentSchema
     var appVersion: String
@@ -32,6 +34,13 @@ struct DeviceReport: Codable, Equatable {
     /// (`DeviceTestSteps.bluetoothReport`). Schema 4. Its reads are in `capabilities`, with
     /// the Bluetooth key's class and command in place of the USB ones.
     var bluetooth: BluetoothData?
+    /// Set for a keyboard or mousepad's lighting test (`AccessoryTestModel`), which runs only
+    /// Identify and Lighting. Schema 5. Nil for a mouse.
+    var accessory: AccessoryData?
+    /// Razer's software and other button-grabbing apps running when the button step or Review
+    /// last looked (`RemapSoftware`). Schema 6. Empty lists mean it looked and found none; nil
+    /// in earlier reports and an accessory's.
+    var software: SoftwareData?
     var verdict: DeviceTestVerdict?
     var comment: String?
     /// How the person would like to be credited in the README, if at all.
@@ -150,6 +159,10 @@ struct DeviceReport: Codable, Equatable {
         /// Optional, run only when asked: what the mouse kept when asked for the protocol's
         /// ceiling. A mouse that clamps reads back its real maximum.
         var maxProbe: Int?
+        /// The onboard slot the step wrote to, on a model in `RazerDevices.testsInActiveSlot`
+        /// whose slot read answered. Nil everywhere else, including such a model whose slot
+        /// read didn't answer: the step then wrote to slot 1, as the app does.
+        var onboardSlot: Int?
     }
 
     struct PollingData: Codable, Equatable {
@@ -173,12 +186,78 @@ struct DeviceReport: Codable, Equatable {
         var dimmed: Bool?
         var turnedRed: Bool?
         var restored: Bool = false
+        /// The onboard slot the step wrote to, as for `DPIData.onboardSlot`.
+        var onboardSlot: Int?
+        /// True when some zone was left out of the red because its own effect couldn't be
+        /// read back on an onboard slot other than 1. Nil otherwise. A `redShown` of false
+        /// with this set means the red wasn't tried there, not that the mouse refused it.
+        var redSkipped: Bool?
+
+        /// Something was shown, so there are questions to ask. Red alone on a light without
+        /// brightness (`colourOnly`).
+        var anyShown: Bool { dimShown || redShown }
     }
 
     struct ButtonsData: Codable, Equatable {
         /// Each distinct input seen, as "page:usage" in hex, e.g. "09:04" for button 4 or
         /// "07:1e" for a key that types 1.
         var seen: [String] = []
+        /// Schema 6. The keys macOS saw while the person had "record keyboard keys" on, each
+        /// once, sorted. Nil when they never turned it on; empty when they did and nothing came.
+        var keys: [KeyPress]?
+        /// Schema 7. How many pressed buttons never showed up, by the person's own answer: 0
+        /// when every one did. Nil when they didn't answer. A button that does a job inside
+        /// the mouse (DPI, profile) sends the Mac nothing, so only the person can say it was
+        /// pressed.
+        var unheard: Int?
+        /// Schema 7. What happened during the step, in order: each input the mouse sent, and
+        /// each change of its DPI or active profile slot, which the step reads twice a second.
+        /// The first entry is the state it started from. A DPI change with no input next to it
+        /// points at a button that changes DPI inside the mouse. Nil on Bluetooth, where the
+        /// step reads nothing, and when the mouse's inputs couldn't be heard, where every
+        /// change would look silent. At most `maxButtonEvents`.
+        var events: [ButtonEvent]?
+    }
+
+    static let maxButtonEvents = 128
+
+    /// One moment in the button step: an input (`seen`'s form) or the mouse's DPI and active
+    /// profile slot, each only when it changed. `ms` counts from the step opening.
+    struct ButtonEvent: Codable, Equatable, Sendable {
+        var ms: Int
+        var input: String?
+        var dpi: Int?
+        var slot: Int?
+    }
+
+    /// One distinct key press: a macOS virtual key code (not a HID usage like `seen`'s) and
+    /// the modifiers held with it. A modifier pressed alone is its own key code with itself
+    /// as the modifier.
+    struct KeyPress: Codable, Hashable, Comparable {
+        var keyCode: Int
+        /// Of "control", "option", "shift", "command", in that order.
+        var modifiers: [String]
+        /// The app that posted the key, for one that didn't come from hardware: a remapper
+        /// turning a button into a shortcut. "unknown" when macOS doesn't say which.
+        var postedBy: String?
+
+        static func < (a: KeyPress, b: KeyPress) -> Bool {
+            (a.keyCode, a.modifiers.joined(separator: "+"), a.postedBy ?? "")
+                < (b.keyCode, b.modifiers.joined(separator: "+"), b.postedBy ?? "")
+        }
+    }
+
+    struct SoftwareData: Codable, Equatable {
+        /// Razer processes, by app or executable name (`RemapSoftware.razerName`).
+        var razer: [String] = []
+        /// Other apps whose event tap can drop an extra-button click
+        /// (`ButtonRemapper.competingTapPIDs`).
+        var mouseTaps: [String] = []
+        /// How many of `mouseTaps` a public copy left out (`DeviceReportOutput.publicCopy`).
+        /// Nil in the report Send emails, which names them all.
+        var otherApps: Int?
+
+        var isEmpty: Bool { razer.isEmpty && mouseTaps.isEmpty && (otherApps ?? 0) == 0 }
     }
 
     /// One answer per read in `DeviceTestSteps.capabilityReads`, in that order.
@@ -214,6 +293,25 @@ struct DeviceReport: Codable, Equatable {
         var error: String?
     }
 
+    /// What MacRazer drives a keyboard or mousepad with (`RazerAccessoryInfo`), so the report
+    /// says what the app had, the way `registry` does for a mouse.
+    struct AccessoryData: Codable, Equatable {
+        var kind: AccessoryKind
+        /// Tried on real hardware before this report.
+        var verified: Bool
+        var transactionId: UInt8
+        var effectLed: UInt8
+        var brightnessLed: UInt8
+
+        init(_ info: RazerAccessoryInfo) {
+            kind = info.kind
+            verified = info.verified
+            transactionId = info.transactionId
+            effectLed = info.effectLed
+            brightnessLed = info.brightnessLed
+        }
+    }
+
     struct CapabilityRead: Codable, Equatable {
         /// Which read, e.g. "pollingRate2" or "zoneEffect" (with `led`).
         var name: String
@@ -242,8 +340,14 @@ struct DeviceReport: Codable, Equatable {
 extension DeviceReport {
     /// The verdict for the steps as they stand. Buttons are left out: there is nothing a mouse
     /// can get wrong by having a particular set of them.
+    /// A keyboard or mousepad is tested on Identify and Lighting alone: it has none of the rest.
     func currentVerdict() -> DeviceTestVerdict {
-        DeviceTestVerdict.make(knownFullySupported: registry?.fullySupported ?? false, steps: [
+        if let accessory {
+            return DeviceTestVerdict.make(knownFullySupported: accessory.verified, steps: [
+                ("Identify", identify.outcome), ("Lighting", lighting.outcome),
+            ])
+        }
+        return DeviceTestVerdict.make(knownFullySupported: registry?.fullySupported ?? false, steps: [
             ("Identify", identify.outcome), ("Battery", battery.outcome), ("DPI", dpi.outcome),
             ("Polling rate", polling.outcome), ("Lighting", lighting.outcome),
         ])
@@ -290,12 +394,15 @@ struct DeviceTestVerdict: Codable, Equatable {
                                  notSupported: notSupported, skipped: skipped)
     }
 
+    /// "A", "A and B", "A, B and C", for a sentence.
+    static func names(_ items: [String]) -> String {
+        items.count < 2 ? items.joined() : items.dropLast().joined(separator: ", ") + " and " + items.last!
+    }
+
     /// What the window says once Send worked. A known model that passed everything is told
     /// it is already supported: the report is what lets the supported list say so.
     func thankYou(firmware: String?) -> String {
-        func names(_ steps: [String]) -> String {
-            steps.count < 2 ? steps.joined() : steps.dropLast().joined(separator: ", ") + " and " + steps.last!
-        }
+        let names = Self.names
         switch kind {
         case .confirmed:
             return "Your mouse is already fully supported, and your report confirms it"
@@ -314,9 +421,6 @@ struct DeviceTestVerdict: Codable, Equatable {
     /// `thankYou` for a run limited to what was still missing. `leftOut` are the steps it
     /// passed over as already verified, which don't make the report partial.
     static func focusedThankYou(_ verdict: DeviceTestVerdict, leftOut: [String]) -> String {
-        func names(_ steps: [String]) -> String {
-            steps.count < 2 ? steps.joined() : steps.dropLast().joined(separator: ", ") + " and " + steps.last!
-        }
         if !verdict.failed.isEmpty {
             return "\(names(verdict.failed)) still didn't work, so your report shows us exactly what to fix."
         }
@@ -327,13 +431,16 @@ struct DeviceTestVerdict: Codable, Equatable {
     }
 
     /// The email subject's prefix, so the maintainer's inbox sorts itself.
-    var subjectPrefix: String {
+    var subjectPrefix: String { subjectPrefix(noun: "mouse") }
+
+    /// `subjectPrefix` for a device that isn't a mouse: "New keyboard: all passed".
+    func subjectPrefix(noun: String) -> String {
         let ran = passed.count + failed.count
         switch kind {
         case .confirmed: return "Confirmation"
         case .possibleRegression: return "Possible regression"
-        case .newAllPassed: return "New mouse: all passed"
-        case .newPartlyPassed: return "New mouse: \(passed.count) of \(ran) passed"
+        case .newAllPassed: return "New \(noun): all passed"
+        case .newPartlyPassed: return "New \(noun): \(passed.count) of \(ran) passed"
         case .partlyTested: return "Partly tested"
         }
     }
@@ -347,15 +454,42 @@ struct DeviceTestVerdict: Codable, Equatable {
 enum DeviceTestSteps {
     /// Runs a step over the ids Identify found, keeping the evidence of every command it sent.
     /// Identify is the exception: it chooses ids itself, and records its own exchanges.
+    /// With `activeSlot`, the step's lighting and DPI commands go to the mouse's active
+    /// onboard slot (`ActiveSlotChannel`). The slot read is recorded with the rest.
     static func recorded<T>(_ device: TransactionChannel, standard: UInt8, matrix: UInt8,
-                            overrides: [UInt16: UInt8] = [:],
+                            overrides: [UInt16: UInt8] = [:], activeSlot: Bool = false,
                             _ step: (DeviceProbeChannel) -> DeviceReport.StepRecord<T>) -> DeviceReport.StepRecord<T> {
         let recording = RecordingChannel(base: device)
-        var record = step(FixedTransactionChannel(base: recording, standard: standard, matrix: matrix,
-                                                  overrides: overrides))
+        let fixed = FixedTransactionChannel(base: recording, standard: standard, matrix: matrix,
+                                            overrides: overrides)
+        var record = step(activeSlot ? ActiveSlotChannel.wrapping(fixed) : fixed)
         record.exchanges = recording.exchanges
         return record
     }
+
+    /// The mouse's DPI and active profile slot, for the button step's watch (`ButtonEvent`).
+    /// One attempt each: it runs twice a second, and a miss is only a gap. Nil for a read the
+    /// mouse refuses or doesn't answer. With `activeSlot` (`RazerDevices.testsInActiveSlot`),
+    /// the DPI is read from the slot just read, as the DPI step reads it, so a DPI button
+    /// pressed on slot 2 shows as a change.
+    static func mouseState(_ channel: DeviceProbeChannel, activeSlot: Bool = false) -> (dpi: Int?, slot: Int?) {
+        let slotReply = try? channel.send(activeSlotRead)
+        let slot = slotReply.map { Int($0.arguments[0]) }
+        var dpiChannel = channel
+        if activeSlot {
+            // No slot answer this round: slot 1's DPI would read as a change on a mouse in
+            // another slot, so the DPI is a gap too.
+            guard let slotReply else { return (nil, nil) }
+            if let active = ActiveSlotChannel.slot(from: slotReply) {
+                dpiChannel = ActiveSlotChannel(base: channel, slot: active)
+            }
+        }
+        let dpi = (try? dpiChannel.send(RazerCommands.getDPI())).map { Int(RazerCommands.parseDPI($0).x) }
+        return (dpi, slot)
+    }
+
+    /// The active profile slot (05/84), as `capabilityReads` sends it.
+    static let activeSlotRead = RazerReport(commandClass: 0x05, commandId: 0x84, dataSize: 0x0A)
 
     /// `identify` on a real mouse, which can also try its other interfaces
     /// (`tryInterfaces`) when no id answers on the one MacRazer picked.
@@ -371,16 +505,62 @@ enum DeviceTestSteps {
     static func identify(_ device: TransactionChannel, registry: RazerDeviceInfo?,
                          others: () -> [DeviceReport.InterfaceAttempt] = { [] })
         -> (record: DeviceReport.StepRecord<DeviceReport.IdentifyData>, sweep: [DeviceProbe.LEDAnswer]?) {
+        let found = identify(device, preferredStandard: registry?.transactionId,
+                             preferredMatrix: registry?.matrixTransactionId, others: others)
+        var record = found.record
+        // On a known model, the ids on record must be ones the mouse answers to: that is the
+        // regression a confirmation exists to catch, and lighting's id counts only where the
+        // model has lighting at all.
+        if let registry, let data = record.data {
+            let standard = data.standardAttempts + (data.dpiAttempts ?? [])
+            if !standard.contains(where: { $0.id == registry.transactionId && $0.answered }) { record.outcome = .failed }
+            // Not on a light that takes effects but has no brightness (the Pro Click V2
+            // Vertical Edition): it answers no brightness read, and that says nothing about
+            // the id.
+            // Nor on a dock whose mouse answers no lighting read at all: its lighting is that
+            // mouse's, and one without lights is the right answer (a Basilisk V4 HyperSpeed
+            // on the Mouse Dock Pro). It must have heard and refused: a mouse asleep on the
+            // dock times out on every id and still fails, and so does one that refuses some
+            // other id while its own stays silent. An answer on another id fails too.
+            let dockedMouseUnlit = RazerDevices.lightingFollowsDockedMouse.contains(registry.pid)
+                && !data.lightingAttempts.contains(where: \.answered)
+                && data.lightingAttempts.contains(where: { $0.id == registry.matrixTransactionId && $0.refused })
+            if registry.hasLighting, registry.hasBrightness, !dockedMouseUnlit,
+               !data.lightingAttempts.contains(where: { $0.id == registry.matrixTransactionId && $0.answered }) {
+                record.outcome = .failed
+            }
+        }
+        return (record, found.sweep)
+    }
+
+    /// `identify` on a keyboard or mousepad. It fails when the id MacRazer stamps on its
+    /// lighting commands gets no brightness answer: that id is what the card uses.
+    static func identifyAccessory(_ device: TransactionChannel, info: RazerAccessoryInfo)
+        -> (record: DeviceReport.StepRecord<DeviceReport.IdentifyData>, sweep: [DeviceProbe.LEDAnswer]?) {
+        let found = identify(device, preferredStandard: info.transactionId,
+                             preferredMatrix: info.transactionId, others: { [] })
+        var record = found.record
+        if record.data?.lightingAttempts.contains(where: { $0.id == info.transactionId && $0.answered }) != true {
+            record.outcome = .failed
+        }
+        return (record, found.sweep)
+    }
+
+    /// Tries every transaction id, preferred ones first, then reads the firmware with the one
+    /// chosen. Passed when some read got a real answer.
+    private static func identify(_ device: TransactionChannel, preferredStandard: UInt8?, preferredMatrix: UInt8?,
+                                 others: () -> [DeviceReport.InterfaceAttempt])
+        -> (record: DeviceReport.StepRecord<DeviceReport.IdentifyData>, sweep: [DeviceProbe.LEDAnswer]?) {
         let recording = RecordingChannel(base: device)
         let firmware = DeviceProbe.discoverTransactionIds(recording, read: RazerCommands.getFirmwareVersion(),
-                                                          preferred: registry?.transactionId)
+                                                          preferred: preferredStandard)
         let dpi = firmware.contains(where: \.answered) ? nil
-            : DeviceProbe.discoverTransactionIds(recording, read: RazerCommands.getDPI(), preferred: registry?.transactionId)
+            : DeviceProbe.discoverTransactionIds(recording, read: RazerCommands.getDPI(), preferred: preferredStandard)
         let standard = firmware + (dpi ?? [])
         // An answer to either read beats a refusal of either, and the firmware read's come first.
         let standardId = DeviceProbe.chosenId(standard)
         let lighting = DeviceProbe.discoverMatrixTransactionIds(recording, standard: standardId ?? 0x1F,
-                                                                preferred: registry?.matrixTransactionId)
+                                                                preferred: preferredMatrix)
         let lightingId = DeviceProbe.chosenId(lighting)
 
         var data = DeviceReport.IdentifyData(
@@ -398,16 +578,7 @@ enum DeviceTestSteps {
             if !tried.isEmpty { data.otherInterfaces = tried }
         }
 
-        // Passed only when some read got a real answer. On a known model, the ids on record
-        // must be ones the mouse answers to: that is the regression a confirmation exists to
-        // catch, and lighting's id counts only where the model has lighting at all.
-        var outcome: DeviceReport.Outcome = standard.contains(where: \.answered) ? .passed : .failed
-        if let registry {
-            if !standard.contains(where: { $0.id == registry.transactionId && $0.answered }) { outcome = .failed }
-            if registry.hasLighting, !lighting.contains(where: { $0.id == registry.matrixTransactionId && $0.answered }) {
-                outcome = .failed
-            }
-        }
+        let outcome: DeviceReport.Outcome = standard.contains(where: \.answered) ? .passed : .failed
         let sweep = lighting.first(where: { $0.id == lightingId })?.sweep
         return (.init(outcome: outcome, data: data, exchanges: recording.exchanges), sweep)
     }
@@ -461,7 +632,7 @@ enum DeviceTestSteps {
             ("smartReelSensitivity", read(0x02, 0xA3, 0x02, [Razer.varstore])),
             ("wheelMode", read(0x02, 0xB0, 0x02, [Razer.varstore])),
             ("profileSlots", read(0x05, 0x81, 0x0A)),
-            ("activeProfileSlot", read(0x05, 0x84, 0x0A)),
+            ("activeProfileSlot", activeSlotRead),
             ("buttonFunction", buttonFunctionRead(0x04)),
             ("buttonFunction", buttonFunctionRead(0x05)),
         ]
@@ -486,11 +657,63 @@ enum DeviceTestSteps {
         let channel = FixedTransactionChannel(base: device, standard: ids.standard, matrix: ids.matrix,
                                               overrides: registry?.transactionOverrides ?? [:])
         var data = readCapabilities(channel)
+        // Before the table sweep: it sends the same command, so a late reply from its last
+        // id could pass for a keypad answer. The read before this one is a different command.
+        if registry?.sideKeysTypeNumbers == true {
+            data.reads += readSideKeypad(channel, activeSlot: activeSlot(in: data.reads))
+        }
         let probes = data.reads.filter { $0.name == "buttonFunction" && $0.answer == .answered }
         if !probes.isEmpty {
             data.buttonTable = readButtonTable(channel, answered: probes.compactMap(\.response))
         }
         return data
+    }
+
+    /// The Naga Trinity's 7 button ring (ids 80-86, 0x50-0x56) and five ids past it, where a
+    /// 12 button plate's entries would likely be. One report read the ring as keys 1-7, but
+    /// `readButtonTable` sends VARSTORE (slot 1) and that owner was on slot 2. These reads ask
+    /// the other slots, so a report can show whether 02/8C's first argument picks the slot,
+    /// before anything writes to the table.
+    static let sideKeypadIds = UInt8(0x50)...0x5B
+
+    /// Slot 0, which over Bluetooth on the Basilisk V4 Pro means the slot in use, then the
+    /// active slot, or slot 1 when the mouse didn't say. Slot 1 is asked here too, though the
+    /// table sweep reads it: the sweep may not run, may stop before 0x50, and drops empty
+    /// entries.
+    static func sideKeypadSlots(activeSlot: UInt8?) -> [UInt8] {
+        [0x00, activeSlot ?? 0x01]
+    }
+
+    /// The slot the `activeProfileSlot` read answered with, when it's one a mouse can have.
+    static func activeSlot(in reads: [DeviceReport.CapabilityRead]) -> UInt8? {
+        guard let read = reads.first(where: { $0.name == "activeProfileSlot" }), read.answer == .answered,
+              let slot = read.response?.first, ActiveSlotChannel.slots.contains(slot) else { return nil }
+        return slot
+    }
+
+    /// `buttonFunctionRead` on each of `sideKeypadSlots`, for each of `sideKeypadIds`. Reads
+    /// only. Each is named for the slot it asked ("buttonFunctionSlot2"), since the answer's
+    /// first byte may echo another one. Every read is the same command, so a reply that
+    /// doesn't echo the id asked is a leftover from the last one and counts as no answer, as
+    /// in `readButtonTable`. A slot stops after three of those or timeouts in a row.
+    static func readSideKeypad(_ channel: DeviceProbeChannel, activeSlot: UInt8?) -> [DeviceReport.CapabilityRead] {
+        var reads: [DeviceReport.CapabilityRead] = []
+        for slot in sideKeypadSlots(activeSlot: activeSlot) {
+            var silent = 0
+            for id in sideKeypadIds {
+                var report = buttonFunctionRead(id)
+                report.arguments[0] = slot
+                var read = capabilityRead("buttonFunctionSlot\(slot)", report, channel)
+                if read.answer == .answered, read.response.map({ $0.count < 2 || $0[1] != id }) ?? true {
+                    read.answer = .noAnswer
+                    read.response = nil
+                }
+                silent = read.answer == .noAnswer ? silent + 1 : 0
+                reads.append(read)
+                if silent == 3 { break }
+            }
+        }
+        return reads
     }
 
     /// A button function table entry on the base layer: args [VARSTORE, id, layer 0], and
@@ -547,23 +770,26 @@ enum DeviceTestSteps {
     /// didn't come back. The answers are the evidence, so no exchanges are kept: they would
     /// only repeat them.
     static func readCapabilities(_ channel: DeviceProbeChannel) -> DeviceReport.CapabilitiesData {
-        DeviceReport.CapabilitiesData(reads: capabilityReads.map { name, report in
-            var read = DeviceReport.CapabilityRead(
-                name: name, commandClass: report.commandClass, commandId: report.commandId,
-                led: report.commandClass == 0x0F ? report.arguments[1] : nil, answer: .noAnswer)
-            do {
-                let answer = try channel.sendWithRetry(report, attempts: 1)
-                read.answer = .answered
-                read.response = Array(answer.arguments.prefix(capabilityResponseBytes))
-            } catch HIDDevice.HIDError.commandFailed {
-                read.answer = .failed
-            } catch HIDDevice.HIDError.notSupported {
-                read.answer = .notSupported
-            } catch {
-                read.answer = .noAnswer
-            }
-            return read
-        })
+        DeviceReport.CapabilitiesData(reads: capabilityReads.map { name, report in capabilityRead(name, report, channel) })
+    }
+
+    /// One read, asked once, with its answer sorted by what came back.
+    static func capabilityRead(_ name: String, _ report: RazerReport, _ channel: DeviceProbeChannel) -> DeviceReport.CapabilityRead {
+        var read = DeviceReport.CapabilityRead(
+            name: name, commandClass: report.commandClass, commandId: report.commandId,
+            led: report.commandClass == 0x0F ? report.arguments[1] : nil, answer: .noAnswer)
+        do {
+            let answer = try channel.sendWithRetry(report, attempts: 1)
+            read.answer = .answered
+            read.response = Array(answer.arguments.prefix(capabilityResponseBytes))
+        } catch HIDDevice.HIDError.commandFailed {
+            read.answer = .failed
+        } catch HIDDevice.HIDError.notSupported {
+            read.answer = .notSupported
+        } catch {
+            read.answer = .noAnswer
+        }
+        return read
     }
 
     // MARK: Bluetooth
@@ -659,12 +885,12 @@ enum DeviceTestSteps {
 
     /// The report for a mouse on Bluetooth, from what `BluetoothProbe` found and the reads
     /// it ran. Identify passes when Razer's service answered a read; with no such service it's
-    /// not on this mouse (#35's Pro Click V2 has none). With no services seen at all the probe
-    /// never got that far (Bluetooth off or not allowed, a slow setup), which says nothing
-    /// about the mouse, so it fails rather than counting as not there. Battery comes from
-    /// Razer's battery read, on the USB scale, else the standard service. The other steps need the USB
-    /// protocol and stay skipped. The ids are IOHID's, else the PnP ID's: the Worker takes
-    /// only Razer's vendor ids, so a report must not go out with none.
+    /// not on this mouse (#35's Pro Click V2 Vertical Edition has none). With no services seen
+    /// at all the probe never got that far (Bluetooth off or not allowed, a slow setup), which
+    /// says nothing about the mouse, so it fails rather than counting as not there. Battery
+    /// comes from Razer's battery read, on the USB scale, else the standard service. The other
+    /// steps need the USB protocol and stay skipped. The ids are IOHID's, else the PnP ID's:
+    /// the Worker takes only Razer's vendor ids, so a report must not go out with none.
     static func bluetoothReport(name: String, hid: HIDDevice.BluetoothHID, probe: DeviceReport.BluetoothData,
                                 capabilities: DeviceReport.CapabilitiesData?) -> DeviceReport {
         var identify = DeviceReport.StepRecord<DeviceReport.IdentifyData>()
@@ -726,9 +952,11 @@ enum DeviceTestSteps {
     /// Writes a test DPI 50 away from the current one, reads it back, and restores. Reads the
     /// stage table. `maxProbe` also asks for the protocol's ceiling to see what the mouse
     /// keeps, then restores again.
-    static func dpi(_ channel: DeviceProbeChannel, maxProbe: Bool) -> DeviceReport.StepRecord<DeviceReport.DPIData> {
+    /// `singleAxis` confirms the writes on X alone (`RazerDeviceInfo.singleAxisDPI`).
+    static func dpi(_ channel: DeviceProbeChannel, maxProbe: Bool, singleAxis: Bool = false) -> DeviceReport.StepRecord<DeviceReport.DPIData> {
         var record = DeviceReport.StepRecord<DeviceReport.DPIData>()
         var data = DeviceReport.DPIData()
+        data.onboardSlot = (channel as? ActiveSlotChannel).map { Int($0.slot) }
         do {
             let original = try DeviceProbe.readDPI(channel).value
             data.original = Int(original.x)
@@ -737,7 +965,7 @@ enum DeviceTestSteps {
             var wrote = false
             defer {
                 // On every path, including a failed read-back: the user's DPI goes back.
-                if wrote { data.restored = (try? DeviceProbe.writeDPI(channel, original).confirmed) ?? false }
+                if wrote { data.restored = (try? DeviceProbe.writeDPI(channel, original).confirmed(singleAxis: singleAxis)) ?? false }
             }
             wrote = true
             let check = try DeviceProbe.writeDPI(channel, .init(x: test, y: test))
@@ -751,7 +979,7 @@ enum DeviceTestSteps {
                 data.activeStageByte = table.value.activeByte
                 if !table.value.stages.isEmpty { data.firstStageNumber = Int(table.response.arguments[3]) }
             }
-            record.outcome = check.confirmed ? .passed : .failed
+            record.outcome = check.confirmed(singleAxis: singleAxis) ? .passed : .failed
         } catch {
             record.error = String(describing: error)
             record.outcome = .failed
@@ -762,12 +990,13 @@ enum DeviceTestSteps {
         return record
     }
 
-    /// Writes another supported rate, reads it back, and restores.
-    static func polling(_ channel: DeviceProbeChannel) -> DeviceReport.StepRecord<DeviceReport.PollingData> {
+    /// Writes another supported rate, reads it back, and restores. `usesPollingRate2` picks the
+    /// newer command, for the mice that refuse the classic one.
+    static func polling(_ channel: DeviceProbeChannel, usesPollingRate2: Bool = false) -> DeviceReport.StepRecord<DeviceReport.PollingData> {
         var record = DeviceReport.StepRecord<DeviceReport.PollingData>()
         var data = DeviceReport.PollingData()
         do {
-            let original = try DeviceProbe.readPollingRate(channel).value
+            let original = try DeviceProbe.readPollingRate(channel, usesPollingRate2: usesPollingRate2).value
             data.original = original
             // A rate the table doesn't name (0) can't be written back, so don't change it.
             guard original != 0 else {
@@ -779,9 +1008,14 @@ enum DeviceTestSteps {
             let test = original == 500 ? 1000 : 500
             data.test = test
             var wrote = false
-            defer { if wrote { data.restored = (try? DeviceProbe.writePollingRate(channel, hz: original).confirmed) ?? false } }
+            defer {
+                if wrote {
+                    data.restored = (try? DeviceProbe.writePollingRate(channel, hz: original,
+                                                                       usesPollingRate2: usesPollingRate2).confirmed) ?? false
+                }
+            }
             wrote = true
-            let check = try DeviceProbe.writePollingRate(channel, hz: test)
+            let check = try DeviceProbe.writePollingRate(channel, hz: test, usesPollingRate2: usesPollingRate2)
             data.readBack = check.readBack.value
             record.outcome = check.confirmed ? .passed : .failed
         } catch {
@@ -795,42 +1029,149 @@ enum DeviceTestSteps {
 
     /// Two checks a person can see. First every group that answered goes dark for `seconds`
     /// and comes back to its exact brightness. Then, if `restoreEffect` is given, the mouse
-    /// turns red at full brightness for `seconds` and goes back to `restoreEffect` (the app's
-    /// own setting: an effect can't be read back) and to each group's brightness. The
-    /// questions come afterwards, so nothing is held waiting on the person.
+    /// turns red at full brightness for `seconds` and goes back to the effect each zone had,
+    /// read before anything changes (`RazerCommands.effectRestore`), and to each group's
+    /// brightness. A zone that doesn't answer that read, or refuses its own effect back, gets
+    /// its `restoreEffect` report instead (the app's own setting). The questions come
+    /// afterwards, so nothing is held waiting on the person.
+    /// `red` and `restoreEffect` hold one report per effect zone (`RazerDevices.effectLeds`).
+    /// Red counts as shown when any zone took it, as in `MouseController.writeLighting`.
+    /// `colourOnly` is for a light that takes effects but has no brightness
+    /// (`RazerDeviceInfo.hasBrightness`): no group answers the sweep, so there is nothing to
+    /// dim, and the red check runs alone. Without it a sweep nobody answered means no lights,
+    /// and nothing is sent.
+    /// `zoneGroups` are the model's effect zones past the sweep's four
+    /// (`DeviceProbe.effectZoneGroups(effectLeds:)`). Once the sweep found a group, each is
+    /// asked for its brightness and, if it answers, dimmed and restored with the rest, though
+    /// only the sweep's groups count toward `restored`. A zero
+    /// answer is left alone: the Lancehead's 0x0A echoes a read back as zero, and a restore to
+    /// that would turn a lit underglow off.
     static func lighting(_ channel: DeviceProbeChannel, sweep: [DeviceProbe.LEDAnswer]?,
-                         restoreEffect: RazerReport?, seconds: Double,
+                         restoreEffect: [RazerReport]?,
+                         red: [RazerReport] = [RazerCommands.setStatic(rgb: RGB(r: 255, g: 0, b: 0))],
+                         zoneGroups: [(name: String, led: UInt8)] = [],
+                         colourOnly: Bool = false,
+                         seconds: Double,
                          wait: (Double) -> Void = { Thread.sleep(forTimeInterval: $0) })
         -> DeviceReport.StepRecord<DeviceReport.LightingData> {
         var record = DeviceReport.StepRecord<DeviceReport.LightingData>()
         var data = DeviceReport.LightingData()
-        let answering = (sweep ?? []).compactMap { answer -> (String, UInt8, UInt8)? in
+        var answering = (sweep ?? []).compactMap { answer -> (String, UInt8, UInt8)? in
             guard let reading = try? answer.result.get() else { return nil }
             return (answer.name, answer.led, reading.value)
         }
+        data.onboardSlot = (channel as? ActiveSlotChannel).map { Int($0.slot) }
+        // A slot other than 1. Slot 1 is where Identify's sweep read and where the app keeps
+        // its own setting, so there the step runs as on any other model.
+        let slotted = (channel as? ActiveSlotChannel).flatMap { $0.slot == Razer.varstore ? nil : $0 }
+        // Identify's sweep read slot 1. On the active slot, each light is read again there,
+        // so the restore puts back what the owner had. A light that doesn't answer there is
+        // left out: restoring slot 1's value would change the owner's profile.
+        if let slotted {
+            let found = answering.count
+            answering = answering.compactMap { group in
+                guard let reply = try? channel.sendWithRetry(RazerCommands.getBrightness(led: group.1), attempts: 2),
+                      reply.arguments[1] == group.1 else { return nil }
+                return (group.0, group.1, reply.arguments[2])
+            }
+            // Lights Identify found (on slot 1) that none answer on the active slot: a failure,
+            // not "no lights", and nothing has been written yet.
+            if found > 0, answering.isEmpty {
+                record.outcome = .failed
+                record.error = "No light answered brightness on onboard slot \(slotted.slot) when asked again, though \(found) answered during Identify."
+                record.data = data
+                return record
+            }
+        }
+        // Only past a sweep that found a light: an effects-only mouse keeps the red alone. The
+        // answer must name the zone asked, as a ZERO read can answer for another.
+        let swept = Set(answering.map(\.1))
+        let zones = answering.isEmpty ? [] : zoneGroups.filter { !swept.contains($0.led) }.compactMap { group -> (String, UInt8, UInt8)? in
+            guard let reply = try? channel.send(RazerCommands.getBrightness(led: group.led)),
+                  reply.arguments[1] == group.led, reply.arguments[2] > 0 else { return nil }
+            return (group.name, group.led, reply.arguments[2])
+        }
+        // Everything dimmed. Only the sweep's groups decide `restored`: a zone added here
+        // that reads back differently is put back as well as it can be, but can't fail a
+        // check that passed without it.
+        let lit = answering + zones
+        // Each zone's own effect, read before anything is written. ZERO answering as another
+        // zone counts only when that zone is the one light found: on a mouse with more, it is
+        // one zone's effect, and writing it to ZERO would copy it to all of them.
+        let litLeds = lit.map(\.1)
+        func readOwnEffects() -> [UInt8: RazerReport] {
+            Dictionary((restoreEffect ?? []).compactMap { fallback -> (UInt8, RazerReport)? in
+                let led = fallback.arguments[1]
+                guard let reply = try? channel.send(RazerCommands.getEffect(led: led)),
+                      reply.arguments[1] == led || litLeds == [reply.arguments[1]],
+                      let own = RazerCommands.effectRestore(from: reply, led: led) else { return nil }
+                return (led, own)
+            }, uniquingKeysWith: { first, _ in first })
+        }
+        // On a model tested on its active slot, `restoreEffect` (the app's own setting) is
+        // what the app keeps on slot 1. Written to the slot in use it would replace the
+        // owner's effect there, so a zone whose own effect can't be read back isn't turned
+        // red at all, and nothing falls back to the app's setting.
+        func redFor(_ own: [UInt8: RazerReport]) -> [RazerReport] {
+            guard slotted != nil else { return red }
+            let kept = red.filter { own[$0.arguments[1]] != nil }
+            if kept.count < red.count { data.redSkipped = true }
+            return kept
+        }
+        let fallbacks = slotted == nil
         guard !answering.isEmpty else {
+            // Red alone, then back to each zone's own effect. A light that refuses red is
+            // still "not on this mouse", as before.
+            if colourOnly, let restoreEffect {
+                let ownEffect = readOwnEffects()
+                let turnedRed = applyLighting(channel, redFor(ownEffect))
+                data.redShown = !turnedRed.isEmpty
+                if data.redShown {
+                    wait(seconds)
+                    data.restored = restoreEffects(channel, restoreEffect, own: ownEffect, turnedRed: turnedRed,
+                                                   fallbacks: fallbacks)
+                    record.outcome = .skipped
+                    record.data = data
+                    return record
+                }
+                // Nothing was sent because no zone's own effect could be read back: that
+                // says nothing about whether the mouse has lights.
+                if let slotted, data.redSkipped == true, turnedRed.isEmpty {
+                    record.outcome = .failed
+                    record.error = "No light's own effect could be read on onboard slot \(slotted.slot), so the red was left out."
+                    record.data = data
+                    return record
+                }
+            }
             record.outcome = .notSupported
             record.data = data
             return record
         }
-        for (name, _, raw) in answering { data.groups[name] = raw }
+        for (name, _, raw) in lit { data.groups[name] = raw }
+        let ownEffect = readOwnEffects()
 
         // Nothing from here to the restore can leave early (every call is `try?`), so the
         // restore always runs once anything has been changed.
         var dimmedAny = false
-        for (_, led, _) in answering {
+        for (_, led, _) in lit {
             dimmedAny = (try? DeviceProbe.writeBrightness(channel, raw: 0, led: led)) != nil || dimmedAny
         }
         data.dimShown = dimmedAny
         if dimmedAny { wait(seconds) }
         var allBack = restoreBrightness(channel, answering)
+        _ = restoreBrightness(channel, zones)
 
         if let restoreEffect {
-            for (_, led, _) in answering { _ = try? DeviceProbe.writeBrightness(channel, raw: 255, led: led) }
-            data.redShown = (try? DeviceProbe.applyLighting(channel, RazerCommands.setStatic(rgb: RGB(r: 255, g: 0, b: 0)))) != nil
+            for (_, led, _) in lit { _ = try? DeviceProbe.writeBrightness(channel, raw: 255, led: led) }
+            let turnedRed = applyLighting(channel, redFor(ownEffect))
+            data.redShown = !turnedRed.isEmpty
             if data.redShown { wait(seconds) }
-            let effectBack = (try? DeviceProbe.applyLighting(channel, restoreEffect)) != nil
+            // On the active slot with no zone's own effect read, nothing was turned red, so
+            // there is nothing to put back.
+            let effectBack = (!fallbacks && turnedRed.isEmpty)
+                || restoreEffects(channel, restoreEffect, own: ownEffect, turnedRed: turnedRed, fallbacks: fallbacks)
             allBack = restoreBrightness(channel, answering) && effectBack && allBack
+            _ = restoreBrightness(channel, zones)
         }
         data.restored = allBack
 
@@ -838,6 +1179,33 @@ enum DeviceTestSteps {
         record.outcome = data.dimShown ? .skipped : .failed
         record.data = data
         return record
+    }
+
+    /// Puts each zone's own effect back, or the app's setting where the zone didn't say or
+    /// refuses its own. True when some zone took one and every zone in `turnedRed` did: a
+    /// zone that refused the red was never changed, but one that took it and refuses both
+    /// restores is left red. Without `fallbacks` (the active slot), only the zones' own
+    /// effects go back, and a zone with none is left as it was.
+    private static func restoreEffects(_ channel: DeviceProbeChannel, _ settings: [RazerReport],
+                                       own: [UInt8: RazerReport], turnedRed: Set<UInt8>,
+                                       fallbacks: Bool = true) -> Bool {
+        var anyBack = false, redAllBack = true
+        for fallback in settings {
+            let led = fallback.arguments[1]
+            guard fallbacks || own[led] != nil else { continue }
+            let back = own[led].flatMap { try? DeviceProbe.applyLighting(channel, $0) } != nil
+                || (fallbacks && (try? DeviceProbe.applyLighting(channel, fallback)) != nil)
+            anyBack = anyBack || back
+            if turnedRed.contains(led), !back { redAllBack = false }
+        }
+        return anyBack && redAllBack
+    }
+
+    /// Sends every zone's report, all of them even after a refusal. The zones that took it.
+    private static func applyLighting(_ channel: DeviceProbeChannel, _ reports: [RazerReport]) -> Set<UInt8> {
+        Set(reports.compactMap { report in
+            (try? DeviceProbe.applyLighting(channel, report)) != nil ? report.arguments[1] : nil
+        })
     }
 
     private static func restoreBrightness(_ channel: DeviceProbeChannel, _ groups: [(String, UInt8, UInt8)]) -> Bool {
@@ -853,11 +1221,11 @@ enum DeviceTestSteps {
     /// untested, which is never a confirmation.
     static func answered(dimmed: Bool?, turnedRed: Bool?,
                          _ record: inout DeviceReport.StepRecord<DeviceReport.LightingData>) {
-        guard var data = record.data, data.dimShown else { return }
-        data.dimmed = dimmed
+        guard var data = record.data, data.anyShown else { return }
+        data.dimmed = data.dimShown ? dimmed : nil
         data.turnedRed = data.redShown ? turnedRed : nil
         record.data = data
-        let answers = data.redShown ? [dimmed, turnedRed] : [dimmed]
+        let answers = (data.dimShown ? [dimmed] : []) + (data.redShown ? [turnedRed] : [])
         if answers.contains(false) { record.outcome = .failed }
         else if answers.contains(where: { $0 == nil }) { record.outcome = .skipped }
         else { record.outcome = data.restored ? .passed : .failed }
@@ -865,4 +1233,38 @@ enum DeviceTestSteps {
 
     /// A refusal (0x03) or not-supported (0x05) is the mouse saying no, as opposed to a
     /// timeout or a garbled answer, which say nothing about what it has.
+}
+
+// MARK: - Accessories
+
+extension DeviceTestSteps {
+    /// The lighting test for a keyboard or mousepad (`AccessoryTestModel`), in one go on its
+    /// queue: Identify, then the mouse's own lighting step with this model's red. Everything
+    /// it changes is back before it returns.
+    static func accessoryLighting(_ device: TransactionChannel, info: RazerAccessoryInfo, restoreEffect: RazerReport?,
+                                  seconds: Double, wait: (Double) -> Void = { Thread.sleep(forTimeInterval: $0) })
+        -> (identify: DeviceReport.StepRecord<DeviceReport.IdentifyData>,
+            lighting: DeviceReport.StepRecord<DeviceReport.LightingData>) {
+        let (identify, sweep) = identifyAccessory(device, info: info)
+        let standard = identify.data?.standardId ?? info.transactionId
+        let matrix = identify.data?.lightingId ?? info.transactionId
+        let red = RazerCommands.effect(.staticColor, color: RGB(r: 255, g: 0, b: 0), led: info.effectLed)
+        let lighting = recorded(device, standard: standard, matrix: matrix) {
+            Self.lighting($0, sweep: sweep, restoreEffect: restoreEffect.map { [$0] }, red: [red],
+                          seconds: seconds, wait: wait)
+        }
+        return (identify, lighting)
+    }
+
+    /// The report for an accessory's lighting test. Battery, DPI, polling and buttons stay
+    /// skipped and out of the verdict (`DeviceReport.currentVerdict`): an accessory has none.
+    static func accessoryReport(info: RazerAccessoryInfo, name: String, interfaces: [DeviceProbe.Interface],
+                                control: Int?, identify: DeviceReport.StepRecord<DeviceReport.IdentifyData>,
+                                lighting: DeviceReport.StepRecord<DeviceReport.LightingData>) -> DeviceReport {
+        var report = DeviceTestModel.emptyReport(pid: info.pid, name: name, interfaces: interfaces,
+                                                 control: control, identify: identify)
+        report.lighting = lighting
+        report.accessory = .init(info)
+        return report
+    }
 }

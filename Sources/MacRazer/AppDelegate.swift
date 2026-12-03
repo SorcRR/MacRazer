@@ -4,6 +4,7 @@
 import AppKit
 import SwiftUI
 import Combine
+import MacRazerHoliday
 import Network
 import UserNotifications
 
@@ -19,11 +20,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private var monitor: HIDMonitor?
     private var bluetoothMonitor: HIDMonitor?
     private let remapper = ButtonRemapper()
+    private let scrolling = ScrollSettings.shared
     private lazy var remapWindow = RemapWindowController(remapper: remapper, controller: controller)
     private lazy var permissions = PermissionsModel(remapper: remapper, controller: controller)
     private lazy var permissionsWindow = PermissionsWindowController(model: permissions, controller: controller)
     private lazy var deviceTestWindow = DeviceTestWindowController(
         model: DeviceTestModel(controller: controller, permissions: permissions))
+    private lazy var accessoryTestWindow = AccessoryTestWindowController(model: AccessoryTestModel())
     private let updateChecker = UpdateChecker()
     private let launchAtLogin = LaunchAtLogin()
     private let appearance = AppearanceSettings.shared
@@ -41,6 +44,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private lazy var crashReportWindow = CrashReportWindowController(
         onClosed: { [weak self] in self?.autoInstallIfEnabled() })
     private let usageStats = UsageStats.shared
+    /// The details it offers are the mice the usage stats see, which they know whether or
+    /// not stats are on.
+    private lazy var issueReportWindow = IssueReportWindowController(model: IssueReportModel(details: {
+        IssueReport.Details(appVersion: AppInfo.displayVersion, macOS: DeviceReport.currentMacOSVersion,
+                            mice: UsageStats.shared.connectedMice.map {
+                                .init(name: $0.name, productID: $0.pid, link: $0.link, supported: $0.supported)
+                            })
+    }))
     /// The connected mouse models and the usage stats answer for the reports page, anonymous
     /// and in the background.
     private let countReporter = AnonymousCountReporter()
@@ -74,8 +85,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// Closing it re-asks the auto-install gate, for the same reason as `updatedWindow`.
     private lazy var supportPromptWindow = SupportPromptWindowController(
         prompt: supportPrompt,
-        onRunTest: { [weak self] in
+        onRunTest: { [weak self] checkup in
             guard let self else { return }
+            // Set before it opens: the intro reads it to invite the test.
+            self.deviceTestWindow.model.checkup = checkup
             self.present(self.deviceTestWindow)
         },
         onClosed: { [weak self] in self?.autoInstallIfEnabled() })
@@ -112,6 +125,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // Button remapping additionally needs Accessibility (optional; surfaced in the same window).
         // A mouse MacRazer controls over Bluetooth needs neither, so it doesn't trigger the window.
         permissions.recheck()
+        // Before anything records that the app has run: the check-up is for new installs only.
+        supportPrompt.noteLaunch(firstRun: UpdateChecker.isFirstRun())
         // Before any mouse is read, so the first prompt decision already has the kept list.
         startSupportList()
         // Explicit, not a side effect of constructing the model — see the doc comment there.
@@ -180,6 +195,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                 guard let self else { return }
                 self.popover.performClose(nil)
                 self.present(self.deviceTestWindow)
+            },
+            onTestAccessory: { [weak self] accessory in
+                guard let self else { return }
+                self.popover.performClose(nil)
+                self.windowRequested = true
+                self.accessoryTestWindow.show(accessory)
             }))
         hosting.sizingOptions = [.preferredContentSize] // popover auto-fits the SwiftUI content
         popover.contentViewController = hosting
@@ -223,6 +244,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                 self?.statusItem.button?.alphaValue = connected ? 1.0 : 0.6
             }
             .store(in: &cancellables)
+
+        // December's tree in the menu bar, in the normal state only (`menuBarIcon`). Follows
+        // the decorations switching on or off, the star going up, and the mouse coming and
+        // going, since a disconnected mouse keeps the real icon.
+        Publishers.CombineLatest4(Holiday.shared.$isFestive, Holiday.shared.$phase,
+                                  controller.$charging, controller.$connected)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _, _, charging, _ in
+                self?.statusItem.button?.image = self?.menuBarIcon(charging: charging)
+            }
+            .store(in: &cancellables)
+        HolidayReporter.shared.configure(base: WorkerEndpoint.base, appVersion: AppInfo.version,
+                                         fetch: { try await WorkerSession.shared.data(from: $0) })
+        // The Santa leaderboard: nothing about this Mac goes to the Worker until someone joins.
+        // Before that, opening its page only fetches the board.
+        HolidayLeaderboard.shared.configure(base: WorkerEndpoint.base, hardwareUUID: UsageMachineID.hardwareUUID(),
+                                            send: { try await WorkerSession.shared.data(for: $0) })
 
         controller.start()
 
@@ -297,6 +335,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
 
         remapper.start()
         remapper.observeDpiCycle(controller: controller)
+        controller.$connected.combineLatest(remapper.$accessibilityGranted)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] connected, _ in
+                self?.scrolling.update(connected: connected, accessibilityGranted: AXIsProcessTrusted())
+            }.store(in: &cancellables)
 
         // Load the connected mouse's own button mappings when the device changes (per-unit key).
         controller.$deviceKey
@@ -356,6 +399,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // Unthrottled: a launch is rare, and it is when someone who just installed or reopened
         // the app most expects it to know about the latest release.
         Task { await updateChecker.checkForUpdatesNow() }
+        // The Santa leaderboard's score goes with it, once joined: at launch, every three
+        // hours on the same tick, and at quit.
+        HolidayLeaderboard.shared.syncAtLaunch()
         startUpdateTriggers()
     }
 
@@ -375,8 +421,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// or answer that hasn't gone out today.
     private func checkOnlineIfDue() {
         Task { await updateChecker.checkForUpdatesIfDue() }
+        HolidayLeaderboard.shared.syncIfDue()
         Task { await supportList.refreshIfDue() }
         Task { await countReporter.reportIfNeeded() }
+        // December only: the anonymous holiday count, whose reply can switch the decorations off.
+        Task { await HolidayReporter.shared.reportIfNeeded() }
     }
 
     /// Everything that asks "is a check due?" after launch. Each only asks: the throttle in
@@ -556,6 +605,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         update.target = self
         menu.addItem(update)
 
+        // Always there: a problem worth reporting is often that no mouse shows up.
+        let report = NSMenuItem(title: "Report an Issue…", action: #selector(openIssueReport), keyEquivalent: "")
+        report.target = self
+        menu.addItem(report)
+
         menu.addItem(.separator())
 
         let tip = NSMenuItem(title: "Leave a Tip…", action: #selector(openTip), keyEquivalent: "")
@@ -616,8 +670,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // The device test in particular: an install ends in a relaunch, and that must never
         // happen while a step has a test value on someone's mouse.
         let windows: [AppWindowPresenter] = [remapWindow, permissionsWindow, aboutWindow, settingsWindow,
-                                             updatedWindow, deviceTestWindow, crashReportWindow,
-                                             usageStatsWindow, supportPromptWindow]
+                                             updatedWindow, deviceTestWindow, accessoryTestWindow, crashReportWindow,
+                                             usageStatsWindow, supportPromptWindow, issueReportWindow]
         return windows.contains { $0.isVisible }
     }
 
@@ -806,17 +860,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private var needsRazerMiceList: Bool { supportPrompt.isEnabled && !DeviceTestModel.inputMonitoringGranted }
 
     private func askForDeviceTestIfClear() {
+        // A day with the mouse connected counts toward the check-up (`CheckupPolicy`).
+        if controller.connected { supportPrompt.noteUse() }
         guard supportPrompt.isEnabled else { return }
         // The same mouse on two ticks in a row. The controller publishes a new mouse's fields
         // one at a time, and a tick between them could pair its id with the last one's name
         // or link, and spend the ask on that. Read on every tick, clear or not, so the last
         // reading is never one from before a window was open.
-        let mouse = unsupportedMouse
+        let mouse = unsupportedMouse ?? supportedMouse
         defer { lastUnsupportedMouse = mouse }
         guard let mouse, mouse == lastUnsupportedMouse,
-              !isShowingAWindow, !popover.isShown, !appMenuOpen,
-              supportPrompt.shouldAsk(pid: mouse.pid) else { return }
-        supportPromptWindow.show(for: mouse)
+              !isShowingAWindow, !popover.isShown, !appMenuOpen else { return }
+        if supportPrompt.shouldAsk(pid: mouse.pid) {
+            supportPromptWindow.show(for: mouse)
+        } else if supportPrompt.shouldAskCheckup(pid: mouse.pid) {
+            supportPromptWindow.show(for: mouse, checkup: true)
+        }
+    }
+
+    /// The connected mouse when no report would help, for the one check-up ask
+    /// (`CheckupPolicy`).
+    private var supportedMouse: UnsupportedMouse? {
+        guard controller.connected, let pid = controller.deviceID, !RazerDevices.needsReport(pid: pid) else { return nil }
+        return UnsupportedMouse(pid: pid, name: controller.deviceName ?? "Razer Mouse", canControl: true)
     }
 
     /// The connected mouse if a report would still help, else one plugged in that the app can't
@@ -837,6 +903,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private func autoInstallSettingChanged() { autoInstallIfEnabled() }
     @objc private func openPermissions() { present(permissionsWindow) }
     @objc private func openDeviceTest() { present(deviceTestWindow) }
+    @objc private func openIssueReport() { present(issueReportWindow) }
     @objc private func openTip() { NSWorkspace.shared.open(ProjectLinks.tip) }
     @objc private func quit() { NSApplication.shared.terminate(nil) }
 
@@ -865,11 +932,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
 
     func popoverDidShow(_ notification: Notification) {
         controller.setPopoverVisible(true)
+        HolidayPopover.didShow()
         // Re-reads each accessory's brightness: a keyboard's own keys change it behind the app's back.
         accessories.rescan()
+        // A permission granted since the last look, which macOS doesn't announce, takes effect
+        // now: the event tap, and the DPI button's driver mode. Opening the popover doesn't
+        // always make the app active (it may already be), so this doesn't wait for that.
+        remapper.refreshAccessibility(prompt: false)
     }
     func popoverDidClose(_ notification: Notification) {
         controller.setPopoverVisible(false)
+        HolidayPopover.didClose()
         // An update found while the popover was open was deliberately left alone; now that
         // it's closed, the restart is no longer disruptive — unless the close was on the way
         // to opening Settings, in which case relaunching would take that window with it.
@@ -942,7 +1015,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             // any window the app has open, because an install ends in a relaunch. Asked of
             // every window rather than a named one — enumerating them here is what left the
             // About window exposed the moment it was added.
-            popoverVisible: popover.isShown || isShowingAWindow)
+            popoverVisible: popover.isShown || isShowingAWindow,
+            dismissedVersion: updateChecker.dismissedVersion)
         // The policy returns the version it approved rather than a Bool: it records the
         // attempt as part of deciding, so a caller that had to re-unwrap afterwards could
         // silently drop a version already marked as spent.
@@ -981,17 +1055,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// A device test step may have the mouse dark, red, or at a test DPI, and puts it back when
     /// it finishes, a few seconds at most. Quitting first would leave it that way: the history
     /// flush below only waits two seconds for the device queue, less than the lighting step.
+    /// A keyboard or mousepad's lighting test is the same.
+    ///
+    /// A Santa leaderboard score not sent yet gets two seconds to go, at most.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let model = deviceTestWindow.model
-        guard model.running else { return .terminateNow }
-        model.whenIdle { NSApp.reply(toApplicationShouldTerminate: true) }
+        let mouse = deviceTestWindow.model, accessory = accessoryTestWindow.model
+        let leaderboard = HolidayLeaderboard.shared
+        // Known to be offline, the score can't go: it waits for the next launch rather than
+        // holding the quit for the full time limit.
+        let sendFirst = leaderboard.hasSomethingToSend && wasOnline != false
+        guard mouse.running || accessory.running || sendFirst else { return .terminateNow }
+        mouse.whenIdle {
+            accessory.whenIdle {
+                if sendFirst {
+                    leaderboard.syncBeforeQuit { NSApp.reply(toApplicationShouldTerminate: true) }
+                } else {
+                    NSApp.reply(toApplicationShouldTerminate: true)
+                }
+            }
+        }
         return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // A quit or an update's relaunch during a gesture hold: cancel its open swipe, or the
+        // Dock stays halfway between two Spaces until the next swipe. Posted at once; the
+        // repeats of an end (`DockSwipePoster.endRepeats`) won't come after the app is gone.
+        remapper.cancelGesture()
+        scrolling.stop()
         monitor?.invalidate()
         updateTimer?.invalidate()
         updatePathMonitor?.cancel()
+        // Puts the DPI button back to normal mode, so it cycles DPI with MacRazer closed. Only
+        // acts when this run may have switched a mouse's DPI button to driver mode.
+        controller.restoreDpiDriverModeForQuit()
         controller.flushHistoryToDisk()
     }
 
@@ -1008,7 +1105,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private static let chargingIcon = MenuBarIcon.mouse(pointSize: 21, razerCutout: false, charging: true)
 
     private func menuBarIcon(charging: Bool) -> NSImage {
-        charging ? Self.chargingIcon : Self.idleIcon
+        if charging { return Self.chargingIcon }
+        // The tree only stands in for the plain icon: charging and a disconnected mouse keep
+        // the marks they mean.
+        let holiday = Holiday.shared
+        if holiday.isFestive, controller.connected {
+            return HolidayMenuBarIcon.tree(pointSize: 21, star: holiday.phase?.hasStar ?? false)
+        }
+        return Self.idleIcon
     }
 
     // MARK: - Notifications

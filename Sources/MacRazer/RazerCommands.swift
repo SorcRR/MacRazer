@@ -28,6 +28,11 @@ enum Razer {
     static let backlightLed: UInt8 = 0x05
     static let logoLed: UInt8 = 0x04
     static let scrollLed: UInt8 = 0x01
+    static let rightSideLed: UInt8 = 0x10
+    static let leftSideLed: UInt8 = 0x11
+    /// Not in razercommon.h. The Basilisk V3 Pro 35K and V4 HyperSpeed answer effect reads
+    /// on it, beside ZERO, SCROLL and LOGO. Taken to be the underglow, the lit part left over.
+    static let underglowLed: UInt8 = 0x0A
     /// "All zones as one" for the effect commands — and, on no model yet seen, for
     /// brightness. Named so the `brightness` probe's sweep reads as a set of constants
     /// rather than three names and a literal.
@@ -261,6 +266,7 @@ enum RazerCommands {
         switch hz {
         case 1000: r.arguments[0] = 0x01
         case 500:  r.arguments[0] = 0x02
+        case 250:  r.arguments[0] = 0x04
         case 125:  r.arguments[0] = 0x08
         default:   r.arguments[0] = 0x02 // driver default is 500Hz
         }
@@ -278,6 +284,9 @@ enum RazerCommands {
         switch resp.arguments[0] {
         case 0x01: return 1000
         case 0x02: return 500
+        // Not in OpenRazer's table, but the byte is 1000 divided by the rate, and a Pro Click V2
+        // Vertical Edition left at 250 Hz answers it.
+        case 0x04: return 250
         case 0x08: return 125
         default:   return 0
         }
@@ -285,6 +294,55 @@ enum RazerCommands {
 
     /// Supported polling rates for this device (basic command set).
     static let supportedPollingRates = [125, 500, 1000]
+
+    // --- Polling rate, newer command (polling_rate2) ---
+    //
+    // The mice that answer the classic pair with "not supported" (0x05) take this one
+    // (`RazerDeviceInfo.usesPollingRate2`). Taken from fn-milans's Basilisk V4 Pro work
+    // (#55), where it was written and read back on the mouse, and checked against OpenRazer's
+    // razer_chroma_misc_{get,set}_polling_rate2.
+
+    /// razer_chroma_misc_get_polling_rate2() -> get_razer_report(0x00, 0xC0, 0x01).
+    /// Response arg[1] is the rate code (`pollingRate2Codes`). The Basilisk V4 Pro, V4
+    /// HyperSpeed, Mouse Dock V2 Pro and DeathAdder V3 answered `00 08` (1000 Hz) in test
+    /// reports, and a Viper V4 Pro on its cable `00 01` (8000 Hz).
+    static func getPollingRate2() -> RazerReport {
+        RazerReport(commandClass: 0x00, commandId: 0xC0, dataSize: 0x01)
+    }
+
+    /// razer_chroma_misc_set_polling_rate2(rate, argument) -> get_razer_report(0x00, 0x40, 0x02),
+    /// args [argument, code]. An unknown rate falls back to 1000 Hz.
+    static func setPollingRate2(_ hz: Int, argument: UInt8) -> RazerReport {
+        var r = RazerReport(commandClass: 0x00, commandId: 0x40, dataSize: 0x02)
+        r.arguments[0] = argument
+        r.arguments[1] = pollingRate2Codes.first { $0.hz == hz }?.code ?? 0x08
+        return r
+    }
+
+    /// Decode a polling_rate2 answer to Hz (0 if unrecognised).
+    static func parsePollingRate2(_ resp: RazerReport) -> Int {
+        pollingRate2Codes.first { $0.code == resp.arguments[1] }?.hz ?? 0
+    }
+
+    /// OpenRazer's polling_rate2 codes, one bit per rate.
+    static let pollingRate2Codes: [(hz: Int, code: UInt8)] = [
+        (8000, 0x01), (4000, 0x02), (2000, 0x04), (1000, 0x08), (500, 0x10), (250, 0x20), (125, 0x40),
+    ]
+
+    /// The reports that set the rate, in order. OpenRazer sends every polling_rate2 mouse the
+    /// write twice, with argument 0x00 and then 0x01 ("maybe varstore"), on the cable too. The
+    /// second one's status isn't what counts: the caller reads the rate back.
+    static func setPollingRateReports(_ hz: Int, usesPollingRate2: Bool) -> [RazerReport] {
+        usesPollingRate2
+            ? [setPollingRate2(hz, argument: 0x00), setPollingRate2(hz, argument: 0x01)]
+            : [setPollingRate(hz)]
+    }
+
+    /// The report that reads the rate, and how to decode its answer.
+    static func pollingRateRead(usesPollingRate2: Bool) -> (report: RazerReport, parse: (RazerReport) -> Int) {
+        if usesPollingRate2 { return (getPollingRate2(), parsePollingRate2) }
+        return (getPollingRate(), parsePollingRate)
+    }
 
     // --- Lighting (extended matrix effect command, class 0x0F / id 0x02) ---
     //
@@ -377,6 +435,46 @@ enum RazerCommands {
         case .wave: return setWave(led: led, speed: waveSpeed)
         case .off: return setNone(led: led)
         }
+    }
+
+    /// razer_chroma_extended_matrix_get_effect-style read: get_razer_report(0x0F, 0x82, 0x0C);
+    /// args: store, led. The answer's args[2...] have the write's layout (effect id, then its
+    /// arguments). Seen on hardware: args[0] comes back 0, and ZERO_LED answers as LOGO.
+    static func getEffect(led: UInt8) -> RazerReport {
+        var r = RazerReport(commandClass: 0x0F, commandId: 0x82, dataSize: 0x0C)
+        r.arguments[0] = Razer.varstore
+        r.arguments[1] = led
+        return r
+    }
+
+    /// The write that puts back the effect `reply` (a `getEffect` answer) describes, on `led`
+    /// (the led asked, not the one the answer names). Built with the builders above, so only
+    /// shapes they make come back. nil for anything else, and for an answer whose args[0]
+    /// isn't 0: a mouse that only echoes the request (args[0] = VARSTORE, the rest 0) has said
+    /// nothing. Off is never put back either: an answer of all zeros looks the same as off,
+    /// and a mouse left dark is worse than one left in the app's colour. The answer must name
+    /// the led asked, except ZERO_LED, which answers as another zone (LOGO on the Lancehead
+    /// TE and the Basilisk V4 Pro). Another zone's effect is not this one's.
+    static func effectRestore(from reply: RazerReport, led: UInt8) -> RazerReport? {
+        let a = reply.arguments
+        guard reply.status == RazerStatus.successful.rawValue, a.count >= 12, a[0] == 0,
+              a[1] == led || led == zeroLed else { return nil }
+        func rgb(_ i: Int) -> RGB { RGB(r: a[i], g: a[i + 1], b: a[i + 2]) }
+        switch (a[2], a[3], a[5]) {
+        case (0x01, _, 0x01): return setStatic(led: led, rgb: rgb(6))
+        case (0x02, 0x01, 0x01): return setBreathingSingle(led: led, rgb: rgb(6))
+        case (0x02, 0x02, 0x02): return setBreathingDual(led: led, rgb1: rgb(6), rgb2: rgb(9))
+        case (0x03, _, _): return setSpectrum(led: led)
+        case (0x04, _, _) where a[3] <= 0x02: return setWave(led: led, direction: a[3], speed: a[4])
+        default: return nil
+        }
+    }
+
+    /// The same effect for each zone in `leds`, in order: one report per zone
+    /// (`RazerDevices.effectLeds`). The bytes per report are exactly `effect(…led:)`'s.
+    static func effect(_ effect: LightingEffect, color: RGB, leds: [UInt8],
+                       waveSpeed: UInt8 = WaveSpeed.standard) -> [RazerReport] {
+        leds.map { self.effect(effect, color: color, led: $0, waveSpeed: waveSpeed) }
     }
 
     // --- LED brightness (extended matrix, class 0x0F) ---

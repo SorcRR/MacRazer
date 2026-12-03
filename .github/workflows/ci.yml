@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Build + unit tests on every push/PR, plus a syntax and lint pass over the packaging
-# scripts. No hardware in CI, so the Swift tests cover what runs without a mouse attached:
+# Build + unit tests, plus a syntax and lint pass over the packaging scripts. It runs only
+# when started by hand (Actions tab, or `gh workflow run ci.yml --ref <branch>`): the same
+# steps run locally with Scripts/ci-local.sh, which is the usual check before merging. Keep
+# the two in step. No hardware in CI, so the Swift tests cover what runs without a mouse attached:
 # the protocol codec, command builders/parsers, battery/discharge models, persistence — and
 # the in-place updater, which builds and mounts its own disk images, so the job is no longer
 # the sub-second pure-layer run this comment used to describe.
 name: CI
 
 on:
-  push:
-    branches: [master]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -56,6 +56,8 @@ jobs:
       - name: Build universal release
         run: |
           swift build -c release --arch arm64 --arch x86_64
-          lipo "$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/MacRazer" -verify_arch arm64 x86_64
+          # One arch per call: newer lipo rejects "-verify_arch arm64 x86_64" as two input files.
+          bin="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/MacRazer"
+          for arch in arm64 x86_64; do lipo "$bin" -verify_arch "$arch"; done
       - name: Test
         run: swift test

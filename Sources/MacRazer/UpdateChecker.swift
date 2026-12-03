@@ -102,6 +102,12 @@ final class UpdateChecker: ObservableObject {
     static let checkInterval: TimeInterval = 3 * 60 * 60
 
     private static let dismissedKey = "dismissedUpdateVersion"
+    /// When `dismissedKey` was set. A dismissal lasts `dismissalLasts`, then the card is back.
+    private static let dismissedAtKey = "dismissedUpdateDate"
+    /// How long "not now" on the update card holds before the same version is offered again.
+    /// A week: long enough not to nag, short enough that a fix still reaches someone who
+    /// waved it away once.
+    nonisolated static let dismissalLasts: TimeInterval = 7 * 24 * 60 * 60
     private static let lastCheckKey = "lastUpdateCheckDate"
     private static let lastFoundKey = "lastFoundUpdateVersion"
     private static let autoInstallKey = "autoInstallUpdates"
@@ -144,6 +150,14 @@ final class UpdateChecker: ObservableObject {
     /// list and counts this Mac as active for the day, by a salted hash of its IP and nothing
     /// else (the homepage's privacy section says so). Any failure there, from a timeout to a
     /// bad answer, falls through to GitHub, so the Worker can never cost anyone an update.
+    /// The update check's request to the Worker: the version and nothing else. The Worker counts
+    /// it as a plain check, not as this Mac's daily count (`AnonymousCountReporter`), so adding
+    /// the mice, the usage stats answer or `count=1` here would count the Mac wrongly. The
+    /// contract test (UpdateCheckContractTests) writes this into the Worker's fixture.
+    static func workerCheck(appVersion: String?, base: URL? = WorkerEndpoint.base) -> URL? {
+        WorkerEndpoint.releases(appVersion: appVersion, base: base)
+    }
+
     static func fetchReleases(worker: URL?, github: URL,
                               viaWorker: Fetch = { try await WorkerSession.shared.data(from: $0) },
                               viaGitHub: Fetch = { try await URLSession.shared.data(from: $0) }) async throws -> [RemoteRelease] {
@@ -257,7 +271,7 @@ final class UpdateChecker: ObservableObject {
         defer { isChecking = false }
         do {
             // The mice go separately, from `AnonymousCountReporter`, once the controller has found them.
-            let releases = try await Self.fetchReleases(worker: WorkerEndpoint.releases(appVersion: AppInfo.version),
+            let releases = try await Self.fetchReleases(worker: Self.workerCheck(appVersion: AppInfo.version),
                                                         github: releaseAPIURL)
             // GitHub's `releases/latest` applied "no drafts, no prereleases" on its side. The
             // list does not, so the rule lives in `ReleaseSpan` now, with tests.
@@ -268,7 +282,10 @@ final class UpdateChecker: ObservableObject {
             // Clearing it up front spent the user's decision even when the request then
             // failed, and `restoreLastFound()` would resurrect the very version they had
             // dismissed, having learned nothing.
-            if userRequested { defaults.removeObject(forKey: Self.dismissedKey) }
+            if userRequested {
+                defaults.removeObject(forKey: Self.dismissedKey)
+                defaults.removeObject(forKey: Self.dismissedAtKey)
+            }
             // Only a *successful* check counts against the throttle: a failed one
             // (offline right after wake is common) should retry on the next opportunity,
             // not silence update notices until the window passes.
@@ -277,8 +294,7 @@ final class UpdateChecker: ObservableObject {
             defaults.set(remote, forKey: Self.lastFoundKey)
             Self.cache(published, in: defaults)
             lastCheckedAt = checkedAt
-            let dismissed = defaults.string(forKey: Self.dismissedKey)
-            if Self.isNewer(remote, than: currentVersion), remote != dismissed {
+            if Self.isNewer(remote, than: currentVersion), !isDismissed(remote) {
                 latestVersion = remote
                 latestNotes = Self.parsed(ReleaseSpan.newer(than: currentVersion, in: published))
             } else {
@@ -304,8 +320,7 @@ final class UpdateChecker: ObservableObject {
     private func restoreLastFound() {
         guard latestVersion == nil,
               let found = defaults.string(forKey: Self.lastFoundKey) else { return }
-        let dismissed = defaults.string(forKey: Self.dismissedKey)
-        if Self.isNewer(found, than: currentVersion), found != dismissed {
+        if Self.isNewer(found, than: currentVersion), !isDismissed(found) {
             latestVersion = found
             latestNotes = Self.parsed(ReleaseSpan.newer(than: currentVersion,
                                                         in: Self.cachedReleases(defaults)))
@@ -314,8 +329,30 @@ final class UpdateChecker: ObservableObject {
 
     func dismiss(_ version: String) {
         defaults.set(version, forKey: Self.dismissedKey)
+        defaults.set(Date(), forKey: Self.dismissedAtKey)
         latestVersion = nil
         latestNotes = []
+    }
+
+    /// The version whose card was last closed, expired or not. Automatic installs skip it
+    /// (`AutoInstallPolicy`): the card comes back after a week, a silent install does not.
+    var dismissedVersion: String? { defaults.string(forKey: Self.dismissedKey) }
+
+    /// Whether the card for `version` was waved away less than `dismissalLasts` ago.
+    private func isDismissed(_ version: String, now: Date = Date()) -> Bool {
+        Self.isDismissed(version, dismissed: defaults.string(forKey: Self.dismissedKey),
+                         dismissedAt: defaults.object(forKey: Self.dismissedAtKey) as? Date, now: now)
+    }
+
+    /// Whether a dismissal still holds for `version`. Only for the version dismissed, and only
+    /// for `dismissalLasts`. A dismissal saved before dates were kept has no date and no
+    /// longer holds: it can only name a version at or below the one now running anyway.
+    nonisolated static func isDismissed(_ version: String, dismissed: String?, dismissedAt: Date?, now: Date,
+                            lasts: TimeInterval = dismissalLasts) -> Bool {
+        guard version == dismissed, let dismissedAt else { return false }
+        // A date ahead of now (the clock was wrong when it was saved) doesn't stretch the week.
+        let age = now.timeIntervalSince(dismissedAt)
+        return age >= 0 && age < lasts
     }
 
     /// Works out whether this launch is the first on a new version, and loads the notes for
@@ -353,6 +390,13 @@ final class UpdateChecker: ObservableObject {
         }
         defaults.set(current, forKey: Self.lastRunVersionKey)
         installedNotes = Self.installedNotes(current: current, defaults: defaults)
+    }
+
+    /// No version of MacRazer has run on this Mac before. Only true until this launch's
+    /// `loadInstalledVersionState` and the login-item default write their keys, so it's read
+    /// first thing at launch (the support prompt's check-up clock).
+    static func isFirstRun(defaults: UserDefaults = .standard) -> Bool {
+        defaults.string(forKey: lastRunVersionKey) == nil && !hasRunBefore(defaults)
     }
 
     /// Evidence that some version of MacRazer has run on this machine before.

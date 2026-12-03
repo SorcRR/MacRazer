@@ -30,10 +30,15 @@ final class DeviceTestFlowTests: XCTestCase {
         XCTAssertNil(DeviceTestFlow.next(from: .intro), "Start, not Next, leaves the intro")
     }
 
-    /// The Bluetooth test is one screen, then Review, with no USB steps behind it.
-    func testTheBluetoothTestGoesStraightToReview() {
-        XCTAssertEqual(DeviceTestFlow.next(from: .bluetooth), .review)
-        XCTAssertNil(DeviceTestFlow.back(from: .bluetooth, identifyRan: false))
+    /// The Bluetooth test is its own screen, then the button step, then Review, with no USB
+    /// steps behind it.
+    func testTheBluetoothTestHasAButtonStep() {
+        XCTAssertEqual(DeviceTestFlow.next(from: .bluetooth), .buttons)
+        XCTAssertEqual(DeviceTestFlow.next(from: .buttons), .review)
+        XCTAssertNil(DeviceTestFlow.back(from: .bluetooth, identifyRan: false, bluetooth: true))
+        XCTAssertEqual(DeviceTestFlow.back(from: .buttons, identifyRan: false, bluetooth: true), .bluetooth)
+        XCTAssertEqual(DeviceTestFlow.back(from: .review, identifyRan: false, bluetooth: true), .buttons)
+        XCTAssertEqual(DeviceTestFlow.back(from: .review, identifyRan: false, bluetooth: true, skipping: []), .buttons)
     }
 
     // MARK: Testing only what's missing
@@ -75,7 +80,7 @@ final class DeviceTestFlowTests: XCTestCase {
         }
         XCTAssertEqual(missing(0x00DB), [], "Cobra HyperSpeed")
         XCTAssertEqual(missing(0x0053), [.lighting], "Naga Chroma")
-        XCTAssertEqual(missing(0x00E3), [], "Basilisk V4 Pro: polling unverified, but it refuses the classic command")
+        XCTAssertEqual(missing(0x00EA), [.polling], "Basilisk V4 HyperSpeed: polling, which the test checks with polling_rate2")
         XCTAssertEqual(missing(0x7FFF), RazerFeature.allCases, "not on record")
         XCTAssertEqual(missing(nil), RazerFeature.allCases, "no mouse connected")
     }
@@ -101,11 +106,11 @@ final class DeviceTestFlowTests: XCTestCase {
             return model.support
         }
         XCTAssertEqual(support(0x00DB), .full, "Cobra HyperSpeed")
-        XCTAssertEqual(support(0x00E3), .partly(works: [.battery, .dpi, .lighting], missing: [.polling]), "Basilisk V4 Pro")
+        XCTAssertEqual(support(0x00EA), .partly(works: [.battery, .dpi], missing: [.polling]), "Basilisk V4 HyperSpeed")
         XCTAssertEqual(support(0x0053), .partly(works: [.dpi, .polling], missing: [.lighting]), "Naga Chroma")
         XCTAssertEqual(support(0x0034), .partly(works: [.dpi, .polling], missing: [.lighting]), "Taipan")
         XCTAssertEqual(support(0x008F), .full, "Naga Pro (Wired)")
-        XCTAssertEqual(support(0x006E), .unknown, "DeathAdder Essential (2018): on record, but nothing shown working yet")
+        XCTAssertEqual(support(0x00D3), .unknown, "Basilisk Mobile (Wired): on record, but nothing shown working yet")
         XCTAssertEqual(support(0x9999), .unknown)
     }
 

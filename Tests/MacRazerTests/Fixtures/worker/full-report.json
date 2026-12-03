@@ -41,12 +41,53 @@
   },
   "buttons" : {
     "data" : {
+      "events" : [
+        {
+          "dpi" : 1600,
+          "ms" : 0,
+          "slot" : 1
+        },
+        {
+          "input" : "09:04",
+          "ms" : 900
+        },
+        {
+          "dpi" : 3200,
+          "ms" : 2100
+        },
+        {
+          "ms" : 3400,
+          "slot" : 2
+        }
+      ],
+      "keys" : [
+        {
+          "keyCode" : 9,
+          "modifiers" : [
+            "control"
+          ]
+        },
+        {
+          "keyCode" : 8,
+          "modifiers" : [
+            "command"
+          ],
+          "postedBy" : "Razer Synapse"
+        },
+        {
+          "keyCode" : 56,
+          "modifiers" : [
+            "shift"
+          ]
+        }
+      ],
       "seen" : [
         "09:04",
         "09:05",
         "07:1e",
         "0c:223"
-      ]
+      ],
+      "unheard" : 2
     },
     "error" : "none",
     "exchanges" : [
@@ -419,6 +460,7 @@
       "activeStageByte" : 4,
       "firstStageNumber" : 1,
       "maxProbe" : 26000,
+      "onboardSlot" : 2,
       "original" : 6400,
       "readBack" : 6350,
       "restored" : true,
@@ -687,9 +729,17 @@
       "dimShown" : true,
       "dimmed" : true,
       "groups" : {
-        "LOGO" : 10
+        "BACKLIGHT" : 13,
+        "LEFT_SIDE" : 16,
+        "LOGO" : 10,
+        "RIGHT_SIDE" : 15,
+        "SCROLL" : 11,
+        "UNDERGLOW" : 14,
+        "ZERO" : 12
       },
+      "onboardSlot" : 2,
       "redShown" : true,
+      "redSkipped" : true,
       "restored" : true,
       "turnedRed" : true
     },
@@ -723,7 +773,16 @@
     "transactionId" : 31
   },
   "replyEmail" : "person@example.com",
-  "schemaVersion" : 4,
+  "schemaVersion" : 7,
+  "software" : {
+    "mouseTaps" : [
+      "BetterTouchTool"
+    ],
+    "razer" : [
+      "Razer Synapse",
+      "RzEngineMonService"
+    ]
+  },
   "verdict" : {
     "failed" : [
 

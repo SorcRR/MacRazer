@@ -44,13 +44,31 @@ final class Accessories: ObservableObject, @unchecked Sendable {
                 self?.refreshSynapse()
             })
         }
-        // Synapse may put its own colours back on a wake; ours go back on after it.
+        // Synapse may put its own colours back on a wake; ours go back on after it. Not for a
+        // wake with the screens still off (a scheduled or Power Nap wake): macOS counts each
+        // write as user activity and would light the display (#142). The screens waking does
+        // it then. The input counters can't tell those wakes apart, since they may not count
+        // the time asleep.
         observers.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                for accessory in self?.connected ?? [] { accessory.reapplyOverSynapse() }
-            }
+            self?.reapplyAfterWakePending = true
+            self?.reapplyAfterWake()
+        })
+        observers.append(center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.reapplyAfterWake()
         })
         rescan()
+    }
+
+    /// Main thread. The Mac woke and our lighting hasn't gone back on over Synapse's yet.
+    private var reapplyAfterWakePending = false
+
+    private func reapplyAfterWake() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, self.reapplyAfterWakePending,
+                  CGDisplayIsAsleep(CGMainDisplayID()) == 0 else { return }
+            self.reapplyAfterWakePending = false
+            for accessory in self.connected { accessory.reapplyOverSynapse() }
+        }
     }
 
     /// Look for accessories again: on launch, after each Razer plug event, and each time the
@@ -417,6 +435,28 @@ final class AccessoryController: ObservableObject, Identifiable, @unchecked Send
                 if !self.isPreview { Self.store(landed, pid: info.pid, defaults: self.defaults) }
             }
         }
+    }
+
+    // MARK: Lighting test
+
+    /// Runs `body` on the accessory's own queue, so none of the card's writes can land in the
+    /// middle of it: they wait their turn. Nil when the accessory isn't open.
+    func runTest<T: Sendable>(_ body: @escaping @Sendable (HIDDevice) -> T) async -> T? {
+        await withCheckedContinuation { continuation in
+            io.async { [weak self] in
+                continuation.resume(returning: self?.device.map(body))
+            }
+        }
+    }
+
+    /// The effect command that puts back what the accessory should show, for the lighting
+    /// test to end on. Nil when MacRazer has set nothing on it, or Synapse has its colours:
+    /// either way the effect showing can't be read, so the test then leaves colours alone.
+    /// Main thread.
+    func lightingRestoreReport() -> RazerReport? {
+        guard canWrite, let intended = intendedLighting, let effect = intended.effect else { return nil }
+        return RazerAccessories.report(for: effect, color: intended.color,
+                                       waveSpeed: intended.waveSpeed ?? WaveSpeed.standard, on: info)
     }
 
     // MARK: Storage

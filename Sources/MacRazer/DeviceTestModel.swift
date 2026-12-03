@@ -35,6 +35,8 @@ final class DeviceTestModel: ObservableObject {
     enum Blocker: Equatable {
         case noMouse
         case bluetoothOnly(String)
+        /// Plugged in, but another app holds it exclusively (#139).
+        case heldByAnotherApp
     }
 
     /// When a relaunch for Input Monitoring was asked for, so the test window reopens after
@@ -81,9 +83,25 @@ final class DeviceTestModel: ObservableObject {
     @Published var dimmed: Answer? { didSet { foldLightingAnswers() } }
     @Published var turnedRed: Answer? { didSet { foldLightingAnswers() } }
     @Published private(set) var buttonsSeen: [String] = []
+    /// What the step shows, one chip per input (`ButtonCapture.chip`). Like `buttonsSeen`,
+    /// but a tilting wheel gets a chip per direction.
+    @Published private(set) var buttonChips: [String] = []
     /// Whether the button step could open the mouse to listen. False means it can't hear
     /// presses (no Input Monitoring, or the mouse went away), and the step says so.
     @Published private(set) var listening = false
+    /// The button step's opt-in: also record ordinary key presses, for side buttons set on
+    /// the mouse (or by software) to send keys. It hears the keyboard too, so it starts off
+    /// on every run, and turning it off clears what it recorded.
+    @Published var recordKeys = false {
+        didSet { if recordKeys != oldValue { updateKeyCapture() } }
+    }
+    @Published private(set) var keysSeen: [DeviceReport.KeyPress] = []
+    /// Why recording keys couldn't start, for the step to show.
+    @Published private(set) var keyCaptureProblem: String?
+    /// Razer's software and other button-grabbing apps, as the button step or Review last saw.
+    @Published private(set) var software = DeviceReport.SoftwareData()
+    /// The run is the Bluetooth test, whose steps are its own screen, then the button step.
+    @Published private(set) var bluetoothRun = false
     @Published var comment = ""
     /// Which mouse sits on the dock or mat under test. Its PID is the dock's, so the report
     /// can't tell otherwise. Sent as the first line of the comment.
@@ -105,10 +123,25 @@ final class DeviceTestModel: ObservableObject {
     let controller: MouseController
     private let permissions: PermissionsModel
     private var capture: ButtonCapture?
+    /// The button step's answer to "Did every button you pressed show up?": 0 for yes, else
+    /// how many didn't. Nil until answered (`ButtonsData.unheard`).
+    @Published var unheard: Int?
+    /// The button step's timeline so far (`ButtonsData.events`), and when the step opened.
+    private var buttonEvents: [DeviceReport.ButtonEvent] = []
+    private var buttonStepOpened = Date()
+    /// Reads DPI and the active slot twice a second while the button step is open, on a
+    /// cable or dongle.
+    private var stateWatch: Task<Void, Never>?
+    /// Whether this visit to the step keeps a timeline (`watchesState(bluetooth:listening:)`).
+    private var watchesState = false
+    private var keyCapture: KeystrokeCapture?
+    private var keyLog = KeystrokeLog()
     private var standardId: UInt8 = 0x1F
     private var matrixId: UInt8 = 0x1F
     /// A known model's per-command ids, used as the app's own traffic would.
     private var overrides: [UInt16: UInt8] = [:]
+    /// The steps write to the mouse's active onboard slot (`RazerDevices.testsInActiveSlot`).
+    private var activeSlot = false
     private var lightSweep: [DeviceProbe.LEDAnswer]?
     private var sessionOpen = false
     /// The Bluetooth test is reading, which `endSession` waits for.
@@ -145,6 +178,10 @@ final class DeviceTestModel: ObservableObject {
         pinned?.elsewhere ?? testedPID.map { RazerDevices.ask(pid: $0).elsewhere } ?? []
     }
 
+    /// Opened from the check-up ask (`CheckupPolicy`): a fully supported mouse's intro invites
+    /// the test instead of saying there's nothing to check. Cleared when the window closes.
+    @Published var checkup = false
+
     /// Whether the connected model is already on the verified list. Decides the window title.
     var isKnownSupported: Bool { support == .full }
     /// The connected mouse's other links still worth a report, for the intro.
@@ -152,12 +189,10 @@ final class DeviceTestModel: ObservableObject {
         pinned?.links ?? testedPID.map { RazerDevices.linksToTest(besides: $0) } ?? []
     }
     /// What no report has shown working on this link yet: everything for a model not on record.
-    /// Polling is left out on a mouse whose row already says it refuses the classic command:
-    /// running it again only records the same refusal.
     var missingFeatures: [RazerFeature] {
         if let pinned { return pinned.missing }
         guard let pid = testedPID, let unverified = RazerDevices.unverified(pid: pid) else { return RazerFeature.allCases }
-        return RazerDevices.acceptsClassicPolling(pid: pid) ? unverified : unverified.filter { $0 != .polling }
+        return unverified
     }
     /// Skipping this step leaves out data the registry still lacks, so Skip asks first.
     var skipNeedsConfirming: Bool { DeviceTestFlow.skipNeedsConfirming(stage, missing: missingFeatures) }
@@ -192,7 +227,9 @@ final class DeviceTestModel: ObservableObject {
     /// The screens a focused run passes over.
     var skippedStages: Set<Stage> { DeviceTestFlow.skipped(focus: focus) }
     /// The stages the progress bar and the step count show for this run.
-    var visibleSteps: [Stage] { Self.steps.filter { !skippedStages.contains($0) } }
+    var visibleSteps: [Stage] {
+        bluetoothRun ? [.bluetooth, .buttons, .review] : Self.steps.filter { !skippedStages.contains($0) }
+    }
     /// What a step left out of a focused run records, so the report doesn't read as if the
     /// person skipped it.
     static let alreadyVerified = "Already verified on this mouse, so this run left it out."
@@ -278,9 +315,12 @@ final class DeviceTestModel: ObservableObject {
     }
 
     /// A dock or charging mat that passes commands to the mouse on it. Its product ID is the
-    /// dock's whatever mouse is on it, so the review asks which one.
+    /// dock's whatever mouse is on it, so the review asks which one. A Mamba is never one:
+    /// the Mamba HyperFlux and the Mamba Wireless on its dock ("Razer Mamba Dock") each
+    /// report as the one mouse they carry, so there is nothing to ask.
     nonisolated static func isDock(name: String) -> Bool {
         let lower = name.lowercased()
+        guard !lower.contains("mamba") else { return false }
         return lower.contains("dock") || lower.contains("hyperflux")
     }
     var testsDock: Bool { report.map { Self.isDock(name: $0.device.name) } ?? false }
@@ -331,6 +371,7 @@ final class DeviceTestModel: ObservableObject {
         // A window closed mid-step and reopened: that step is still finishing on the device.
         guard !running else { return }
         blocker = nil
+        bluetoothRun = false
         if missingOnly, case .partly(_, let missing) = support { focus = missing } else { focus = nil }
         // A mouse on Bluetooth with the dongle still plugged in gets this far. Identify finds
         // that out on the device queue, which knows the link for certain.
@@ -382,6 +423,7 @@ final class DeviceTestModel: ObservableObject {
         lacking = Self.lacking(pid: pid, sweep: nil)
         if var marked = report { Self.markNotOnMouse(&marked, lacking: lacking); report = marked }
         stage = .review
+        noteSoftware()
     }
 
     private func begin() {
@@ -431,6 +473,7 @@ final class DeviceTestModel: ObservableObject {
             sessionOpen = true
         }
         pin()
+        bluetoothRun = true
         stage = .bluetooth
         Task { await runBluetooth(name: mouse.name) }
     }
@@ -472,6 +515,7 @@ final class DeviceTestModel: ObservableObject {
                 return IdentifyResult(pid: device.productID, name: device.productName, record: record,
                                       sweep: sweep, capabilities: capabilities, interfaces: interfaces, control: control)
             }
+            if Self.heldByAnotherApp(result.record.error, result.record.exchanges) { return stopHeldByAnotherApp() }
             let info = RazerDevices.info(pid: result.pid)
             report = Self.emptyReport(pid: result.pid, name: result.name, interfaces: result.interfaces,
                                       control: result.control, identify: result.record)
@@ -479,6 +523,7 @@ final class DeviceTestModel: ObservableObject {
             report?.capabilities = result.capabilities
             (standardId, matrixId) = DeviceTestSteps.chosenIds(result.record, registry: info)
             overrides = info?.transactionOverrides ?? [:]
+            activeSlot = RazerDevices.testsInActiveSlot.contains(result.pid)
             lightSweep = result.sweep
             if let focus {
                 for feature in RazerFeature.allCases where !focus.contains(feature) {
@@ -502,6 +547,8 @@ final class DeviceTestModel: ObservableObject {
             } else {
                 if case MouseController.DeviceTestLinkError.bluetooth(let name) = error {
                     blocker = .bluetoothOnly(name)
+                } else if HIDDevice.isHeldByAnotherApp(error) {
+                    blocker = .heldByAnotherApp
                 } else {
                     blocker = Self.unavailable()
                 }
@@ -521,16 +568,40 @@ final class DeviceTestModel: ObservableObject {
     }
 
     /// Runs one step over the ids Identify found and stores its record in the report.
+    /// `slotted` is for the steps whose commands take the onboard slot (DPI and lighting):
+    /// on a model in `RazerDevices.testsInActiveSlot`, they go to the active one.
     private func run<T>(_ keyPath: WritableKeyPath<DeviceReport, DeviceReport.StepRecord<T>>,
+                        slotted: Bool = false,
                         _ step: @escaping @Sendable (DeviceProbeChannel) -> DeviceReport.StepRecord<T>) async
     where T: Sendable {
         running = true
         defer { running = false }
-        let standard = standardId, matrix = matrixId, overrides = overrides
-        let record = try? await controller.runDeviceTestStep { device in
-            DeviceTestSteps.recorded(device, standard: standard, matrix: matrix, overrides: overrides, step)
+        let standard = standardId, matrix = matrixId, overrides = overrides, activeSlot = activeSlot && slotted
+        let record: DeviceReport.StepRecord<T>?
+        do {
+            record = try await controller.runDeviceTestStep { device in
+                DeviceTestSteps.recorded(device, standard: standard, matrix: matrix, overrides: overrides,
+                                         activeSlot: activeSlot, step)
+            }
+        } catch {
+            if HIDDevice.isHeldByAnotherApp(error) { return stopHeldByAnotherApp() }
+            record = nil
         }
+        if let record, Self.heldByAnotherApp(record.error, record.exchanges) { return stopHeldByAnotherApp() }
         report?[keyPath: keyPath] = record ?? .init(outcome: .failed, error: "The mouse wasn't reachable.")
+    }
+
+    /// Whether a step's failures came from another app taking the mouse mid-test (#139). Its
+    /// answers then say nothing about the mouse, and a report of them would read as features
+    /// it lacks.
+    nonisolated static func heldByAnotherApp(_ error: String?, _ exchanges: [RecordingChannel.Exchange]) -> Bool {
+        ([error] + exchanges.map(\.error)).contains { $0.map(HIDDevice.errorLooksHeldByAnotherApp) ?? false }
+    }
+
+    /// Drops the run, whose answers can't be trusted, and says why on the first screen.
+    private func stopHeldByAnotherApp() {
+        reset()
+        blocker = .heldByAnotherApp
     }
 
     func runBattery() async {
@@ -561,18 +632,35 @@ final class DeviceTestModel: ObservableObject {
 
     func runDPI() async {
         let probe = maxProbe
-        await run(\.dpi) { DeviceTestSteps.dpi($0, maxProbe: probe) }
+        let singleAxis = testedPID.map(RazerDevices.singleAxisDPI(pid:)) ?? false
+        await run(\.dpi, slotted: true) { DeviceTestSteps.dpi($0, maxProbe: probe, singleAxis: singleAxis) }
     }
 
-    func runPolling() async { await run(\.polling) { DeviceTestSteps.polling($0) } }
+    func runPolling() async {
+        let rate2 = testedPID.map(RazerDevices.usesPollingRate2(pid:)) ?? false
+        await run(\.polling) { DeviceTestSteps.polling($0, usesPollingRate2: rate2) }
+    }
+
+    /// A light with effects but no brightness (the Pro Click V2 Vertical Edition) gets the
+    /// red check alone: there is nothing to dim.
+    var colourOnlyLighting: Bool {
+        testedPID.map { RazerDevices.info(pid: $0)?.hasLighting == true && !RazerDevices.hasBrightness(pid: $0) } ?? false
+    }
 
     func runLighting() async {
         let sweep = lightSweep
-        let restore = controller.lightingRestoreReport()
+        let restore = controller.lightingRestoreReports(pid: testedPID)
+        // Red on every zone the tested mouse takes effects on, as the popover sends them.
+        let red = RazerCommands.effect(.staticColor, color: RGB(r: 255, g: 0, b: 0),
+                                       leds: RazerDevices.effectLeds(pid: testedPID))
+        // The dim reaches the same zones: the underglow and side strips the sweep doesn't ask.
+        let zoneGroups = DeviceProbe.effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: testedPID))
+        let colourOnly = colourOnlyLighting
         dimmed = nil
         turnedRed = nil
-        await run(\.lighting) {
-            DeviceTestSteps.lighting($0, sweep: sweep, restoreEffect: restore, seconds: 3)
+        await run(\.lighting, slotted: true) {
+            DeviceTestSteps.lighting($0, sweep: sweep, restoreEffect: restore, red: red,
+                                     zoneGroups: zoneGroups, colourOnly: colourOnly, seconds: 3)
         }
     }
 
@@ -585,8 +673,8 @@ final class DeviceTestModel: ObservableObject {
     /// The lighting step can move on once every check that ran has an answer, "not sure"
     /// included.
     var lightingAnswered: Bool {
-        guard let data = report?.lighting.data, data.dimShown else { return true }
-        return dimmed != nil && (!data.redShown || turnedRed != nil)
+        guard let data = report?.lighting.data, data.anyShown else { return true }
+        return (!data.dimShown || dimmed != nil) && (!data.redShown || turnedRed != nil)
     }
 
     // MARK: - Buttons
@@ -624,24 +712,164 @@ final class DeviceTestModel: ObservableObject {
 
     private func startListening() {
         buttonsSeen = []
-        let capture = ButtonCapture { [weak self] label in
-            Task { @MainActor in self?.saw(label) }
+        buttonChips = []
+        keyLog = KeystrokeLog()
+        keysSeen = []
+        unheard = nil
+        buttonEvents = []
+        buttonStepOpened = Date()
+        noteSoftware()
+        let capture = ButtonCapture { [weak self] label, chip in
+            Task { @MainActor in self?.saw(label, chip: chip) }
         }
         self.capture = capture
-        listening = capture.start(vendorID: Razer.vendorId, productID: report?.device.productID ?? 0)
+        // The report's own vendor: a mouse on Bluetooth enumerates under BLEProtocol's.
+        listening = capture.start(vendorID: report?.device.vendorID ?? Razer.vendorId,
+                                  productID: report?.device.productID ?? 0)
+        watchesState = Self.watchesState(bluetooth: bluetoothRun, listening: listening)
+        if watchesState { startStateWatch() }
+        updateKeyCapture()
     }
 
-    private func saw(_ label: String) {
+    /// Starts or stops the key tap to match `recordKeys` and the screen: it runs only while
+    /// the button step shows with recording on.
+    private func updateKeyCapture() {
+        if !recordKeys {
+            keyCapture?.stop()
+            keyCapture = nil
+            keyLog = KeystrokeLog()
+            keysSeen = []
+            keyCaptureProblem = nil
+            return
+        }
+        guard stage == .buttons, keyCapture == nil else { return }
+        let capture = KeystrokeCapture { [weak self] event in
+            MainActor.assumeIsolated { self?.heard(event) }
+        }
+        switch capture.start() {
+        case .started:
+            keyCapture = capture
+            keyCaptureProblem = nil
+        case .denied, .failed:
+            // Off first: turning it off clears the problem along with the keys.
+            recordKeys = false
+            keyCaptureProblem = Self.keyCaptureRefused
+        }
+    }
+
+    static let keyCaptureRefused = "MacRazer needs Input Monitoring to hear keys. Allow it in System Settings, then reopen MacRazer and this test."
+
+    private func heard(_ event: KeystrokeCapture.Event) {
+        guard recordKeys, stage == .buttons else { return }
+        switch event {
+        case .keyDown(let keyCode, let flags, let autorepeat, let postedBy):
+            keyLog.keyDown(keyCode: keyCode, flags: flags, autorepeat: autorepeat, postedBy: postedBy)
+        case .flagsChanged(let keyCode, let flags, let postedBy):
+            keyLog.flagsChanged(keyCode: keyCode, flags: flags, postedBy: postedBy)
+        }
+        let sorted = keyLog.sorted
+        if sorted != keysSeen { keysSeen = sorted }
+    }
+
+    /// Looks again for software that can take the buttons, and puts what it found in the
+    /// report. On arriving at the button step and Review: the person may have quit it since.
+    private func noteSoftware() {
+        software = RemapSoftware.scan()
+        report?.software = software
+    }
+
+    private func saw(_ label: String, chip: String) {
         if !buttonsSeen.contains(label) { buttonsSeen.append(label) }
+        if !buttonChips.contains(chip) { buttonChips.append(chip) }
+        logButtonEvent(.init(ms: buttonStepMs, input: label))
+    }
+
+    private var buttonStepMs: Int { Int(Date().timeIntervalSince(buttonStepOpened) * 1000) }
+
+    private func logButtonEvent(_ event: DeviceReport.ButtonEvent) {
+        guard buttonEvents.count < DeviceReport.maxButtonEvents else { return }
+        buttonEvents.append(event)
+    }
+
+    /// Whether the button step keeps a timeline. Not on Bluetooth, where the step reads
+    /// nothing. Not when the mouse's own inputs can't be heard either: then every DPI or
+    /// profile change would look like a button that works inside the mouse.
+    nonisolated static func watchesState(bluetooth: Bool, listening: Bool) -> Bool {
+        !bluetooth && listening
+    }
+
+    /// Rounds in a row with neither read answered before the watch stops: a mouse that
+    /// answers neither would otherwise keep the test's queue busy with timeouts.
+    nonisolated static let silentRoundsBeforeStopping = 6
+
+    /// Reads the mouse's DPI and active slot twice a second until the step closes, and logs
+    /// each change. Reads only, through the same queue as the steps, so it never overlaps one.
+    /// Each event is stamped when its read starts: the change came before that, and a slow
+    /// read on a dongle would otherwise push it past the press that caused it.
+    private func startStateWatch() {
+        stateWatch?.cancel()
+        let standard = standardId, matrix = matrixId, overrides = overrides, activeSlot = activeSlot
+        stateWatch = Task { [weak self] in
+            var last: (dpi: Int?, slot: Int?)?
+            var silentRounds = 0
+            while !Task.isCancelled, silentRounds < Self.silentRoundsBeforeStopping {
+                guard let controller = self?.controller, let ms = self?.buttonStepMs else { return }
+                let state = try? await controller.runDeviceTestStep { device in
+                    DeviceTestSteps.mouseState(FixedTransactionChannel(base: device, standard: standard,
+                                                                       matrix: matrix, overrides: overrides),
+                                               activeSlot: activeSlot)
+                }
+                guard !Task.isCancelled, let self else { return }
+                if let state, state.dpi != nil || state.slot != nil {
+                    silentRounds = 0
+                    if let event = Self.stateEvent(ms: ms, state: state, last: last) {
+                        self.logButtonEvent(event)
+                    }
+                    last = (state.dpi ?? last?.dpi, state.slot ?? last?.slot)
+                } else {
+                    silentRounds += 1
+                }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
+    }
+
+    /// The event for a state read: everything read the first time, then only what changed. A
+    /// read the mouse didn't answer is a gap, not a change.
+    nonisolated static func stateEvent(ms: Int, state: (dpi: Int?, slot: Int?),
+                                       last: (dpi: Int?, slot: Int?)?) -> DeviceReport.ButtonEvent? {
+        let dpi = state.dpi.flatMap { $0 == last?.dpi ? nil : $0 }
+        let slot = state.slot.flatMap { $0 == last?.slot ? nil : $0 }
+        guard dpi != nil || slot != nil else { return nil }
+        return .init(ms: ms, dpi: dpi, slot: slot)
     }
 
     private func stopListening() {
         capture?.stop()
         capture = nil
         listening = false
-        report?.buttons = .init(outcome: buttonsSeen.isEmpty ? .skipped : .passed,
-                                data: .init(seen: buttonsSeen))
+        keyCapture?.stop()
+        keyCapture = nil
+        stateWatch?.cancel()
+        stateWatch = nil
+        report?.buttons = Self.buttonsRecord(seen: buttonsSeen, keys: recordKeys ? keysSeen : nil,
+                                             unheard: unheard, events: watchesState ? buttonEvents : nil)
     }
+
+    /// The button step's record. Only the mouse's own buttons pass it. Keys alone may be the
+    /// keyboard, bumped while recording, so they stay in the report but leave the step
+    /// unconfirmed (`skipped`). A side button that types a key on the mouse itself shows up
+    /// in `seen` as a keyboard usage, so that case still passes.
+    nonisolated static func buttonsRecord(seen: [String], keys: [DeviceReport.KeyPress]?,
+                                          unheard: Int? = nil, events: [DeviceReport.ButtonEvent]? = nil)
+        -> DeviceReport.StepRecord<DeviceReport.ButtonsData> {
+        let keysOnly = seen.isEmpty && !(keys ?? []).isEmpty
+        return .init(outcome: seen.isEmpty ? .skipped : .passed,
+                     data: .init(seen: seen, keys: keys, unheard: unheard, events: events),
+                     error: keysOnly ? keysOnlyNote : nil)
+    }
+
+    nonisolated static let keysOnlyNote = "Only keys were heard, no mouse buttons. They may be from the keyboard."
 
     // MARK: - Moving between screens
 
@@ -652,6 +880,7 @@ final class DeviceTestModel: ObservableObject {
 
     func back() {
         guard !running, let target = DeviceTestFlow.back(from: stage, identifyRan: report?.identify.data != nil,
+                                                                 bluetooth: bluetoothRun,
                                                                  skipping: skippedStages)
         else { return }
         move(to: target)
@@ -666,6 +895,7 @@ final class DeviceTestModel: ObservableObject {
         case .battery where report?.battery.data == nil:
             if notOnMouse(.battery) == nil { Task { await runBattery() } } else { Task { await checkBatteryQuietly() } }
         case .buttons: startListening()
+        case .review: noteSoftware()
         default: break
         }
     }
@@ -675,29 +905,17 @@ final class DeviceTestModel: ObservableObject {
     /// The report as it would leave the window now: answers folded in, fields cleaned, and
     /// the verdict worked out.
     func finalReport() -> DeviceReport? {
-        guard var report else { return nil }
-        report.comment = Self.reportComment(comment, dockMouse: testsDock ? dockMouse : nil)
-        report.credit = DeviceReportOutput.cleaned(credit, max: DeviceReportOutput.maxCredit,
-                                                   units: DeviceReportOutput.maxCreditUnits, singleLine: true)
-        report.replyEmail = emailProblem == nil
-            ? DeviceReportOutput.cleaned(replyEmail, max: DeviceReportOutput.maxEmail,
-                                         units: DeviceReportOutput.maxEmail, singleLine: true) : nil
-        report.verdict = report.currentVerdict()
-        // Every way out carries the same report, so the one sized for Send. Fitting encodes it
-        // to measure it, and the review screen asks on every keystroke, so the last fit is kept.
-        if let lastFit, lastFit.input == report { return lastFit.output }
-        let fitted = DeviceReportOutput.fitted(report)
-        lastFit = (report, fitted)
-        return fitted
+        guard let report else { return nil }
+        // Every way out carries the same report, so the one sized for Send.
+        return fit.fitted(DeviceReportOutput.prepared(
+            report, comment: Self.reportComment(comment, dockMouse: testsDock ? dockMouse : nil),
+            credit: credit, replyEmail: replyEmail))
     }
-    private var lastFit: (input: DeviceReport, output: DeviceReport)?
+    private var fit = DeviceReportOutput.FitCache()
 
-    /// Copies the report without the reply email: a clipboard tends to end up pasted somewhere
-    /// public, and the address is only for the maintainer.
     func copyReport() {
         guard let report = finalReport() else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(DeviceReportOutput.json(report, forPublic: true), forType: .string)
+        ReportShare.copy(report)
         copied = true
     }
 
@@ -716,10 +934,8 @@ final class DeviceTestModel: ObservableObject {
 
     func openGitHubIssue() {
         guard let report = finalReport() else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(DeviceReportOutput.issueClipboard(report), forType: .string)
+        ReportShare.openIssue(report)
         issueOpened = true
-        NSWorkspace.shared.open(DeviceReportOutput.githubIssue(report))
     }
 
     // MARK: - Ending
@@ -729,7 +945,11 @@ final class DeviceTestModel: ObservableObject {
     func endSession() {
         capture?.stop()
         capture = nil
+        stateWatch?.cancel()
+        stateWatch = nil
         listening = false
+        keyCapture?.stop()
+        keyCapture = nil
         // The Bluetooth test is still reading over its own connection: resuming the app's reads
         // now would reopen the app's, and the rest would go unanswered. It ends the session
         // itself when it's done.
@@ -776,6 +996,7 @@ final class DeviceTestModel: ObservableObject {
     func reset() {
         endSession()
         stage = .intro
+        checkup = false
         lacking = []
         pinned = nil
         focus = nil
@@ -787,6 +1008,12 @@ final class DeviceTestModel: ObservableObject {
         dimmed = nil
         turnedRed = nil
         buttonsSeen = []
+        buttonChips = []
+        recordKeys = false
+        keysSeen = []
+        keyCaptureProblem = nil
+        software = .init()
+        bluetoothRun = false
         comment = ""
         dockMouse = ""
         credit = ""
@@ -840,6 +1067,7 @@ extension DeviceTestModel {
             turnedRed = .yes
         }
         buttonsSeen = ["09:04", "09:05", "07:1e", "07:1f", "07:20"]
+        buttonChips = buttonsSeen
         report.buttons = .init(outcome: .passed, data: .init(seen: buttonsSeen))
         listening = true
         connection = .dongle
@@ -871,21 +1099,26 @@ enum DeviceTestFlow {
         case .dpi: return .polling
         case .polling: return .lighting
         case .lighting: return .buttons
-        case .buttons, .bluetooth: return .review
+        // The Bluetooth test has a button step too: side buttons that go unheard over
+        // Bluetooth are what it most needs to show.
+        case .bluetooth: return .buttons
+        case .buttons: return .review
         case .intro, .permission, .review: return nil
         }
     }
 
     /// `identifyRan` is false when the test went straight to Review without Input Monitoring:
-    /// there are no steps behind it to go back to.
-    static func back(from stage: DeviceTestModel.Stage, identifyRan: Bool) -> DeviceTestModel.Stage? {
+    /// there are no steps behind it to go back to. `bluetooth` is the Bluetooth test, whose
+    /// button step follows its own screen.
+    static func back(from stage: DeviceTestModel.Stage, identifyRan: Bool,
+                     bluetooth: Bool = false) -> DeviceTestModel.Stage? {
         switch stage {
         case .battery: return .identify
         case .dpi: return .battery
         case .polling: return .dpi
         case .lighting: return .polling
-        case .buttons: return .lighting
-        case .review: return identifyRan ? .buttons : nil
+        case .buttons: return bluetooth ? .bluetooth : .lighting
+        case .review: return identifyRan || bluetooth ? .buttons : nil
         case .intro, .permission, .bluetooth, .identify: return nil
         }
     }
@@ -899,10 +1132,10 @@ enum DeviceTestFlow {
 
     /// `back`, passing over the screens in `skipping`. Identify is never skipped, so there is
     /// always somewhere to land.
-    static func back(from stage: DeviceTestModel.Stage, identifyRan: Bool,
+    static func back(from stage: DeviceTestModel.Stage, identifyRan: Bool, bluetooth: Bool = false,
                      skipping: Set<DeviceTestModel.Stage>) -> DeviceTestModel.Stage? {
-        var target = back(from: stage, identifyRan: identifyRan)
-        while let t = target, skipping.contains(t) { target = back(from: t, identifyRan: identifyRan) }
+        var target = back(from: stage, identifyRan: identifyRan, bluetooth: bluetooth)
+        while let t = target, skipping.contains(t) { target = back(from: t, identifyRan: identifyRan, bluetooth: bluetooth) }
         return target
     }
 
@@ -931,5 +1164,23 @@ enum DeviceTestFlow {
     static func skipped(focus: [RazerFeature]?) -> Set<DeviceTestModel.Stage> {
         guard let focus else { return [] }
         return Set(RazerFeature.allCases.filter { !focus.contains($0) }.map(stage(for:))).union([.buttons])
+    }
+}
+
+/// Copy and Open GitHub issue, shared by the mouse and accessory test windows.
+@MainActor
+enum ReportShare {
+    /// Without the reply email: a clipboard tends to end up pasted somewhere public, and the
+    /// address is only for the maintainer.
+    static func copy(_ report: DeviceReport) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(DeviceReportOutput.json(report, forPublic: true), forType: .string)
+    }
+
+    /// Puts the full report on the clipboard and opens a new issue that asks for it.
+    static func openIssue(_ report: DeviceReport) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(DeviceReportOutput.issueClipboard(report), forType: .string)
+        NSWorkspace.shared.open(DeviceReportOutput.githubIssue(report))
     }
 }

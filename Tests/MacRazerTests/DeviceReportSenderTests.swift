@@ -11,8 +11,9 @@ final class DeviceReportSenderTests: XCTestCase {
 
     // MARK: The full report, shared with the Worker's tests
 
-    /// Every field set, so the Worker's schema is checked against all of them. Add any new
-    /// field here too; `testTheWorkerGetsEveryField` then fails until the fixture and the
+    /// Every field set, so the Worker's schema is checked against all of them, except
+    /// `accessory`, which only a keyboard or mousepad report has (`AccessoryTestTests.accessoryReport`,
+    /// the Worker's accessory-report.json). Add any new field here too; `testTheWorkerGetsEveryField` then fails until the fixture and the
     /// Worker's `validate.ts` catch up.
     static func fullReport() -> DeviceReport {
         let exchange = RecordingChannel.Exchange(commandClass: 0x04, commandId: 0x85, transactionId: 0x1F, status: 0x02,
@@ -41,14 +42,26 @@ final class DeviceReportSenderTests: XCTestCase {
             dpi: .init(outcome: .passed,
                        data: .init(original: 6400, test: 6350, readBack: 6350, restored: true,
                                    stages: [400, 800, 1600, 3200, 6400], firstStageNumber: 1, activeStageByte: 4,
-                                   maxProbe: 26000),
+                                   maxProbe: 26000, onboardSlot: 2),
                        exchanges: [exchange]),
             polling: .init(outcome: .passed, data: .init(original: 500, test: 1000, readBack: 1000, restored: true)),
             lighting: .init(outcome: .passed,
-                            data: .init(groups: ["LOGO": 10], dimShown: true, redShown: true, dimmed: true,
-                                        turnedRed: true, restored: true)),
+                            // Every group name the app sends, so the Worker's schema sees them all.
+                            data: .init(groups: Dictionary(uniqueKeysWithValues: (DeviceProbe.ledGroups + DeviceProbe.effectZoneGroups)
+                                            .enumerated().map { i, g in (g.name, UInt8(10 + i)) }), dimShown: true, redShown: true, dimmed: true,
+                                        turnedRed: true, restored: true, onboardSlot: 2, redSkipped: true)),
             // 0c:223 is AC Home: consumer usages run past two hex digits.
-            buttons: .init(outcome: .passed, data: .init(seen: ["09:04", "09:05", "07:1e", "0c:223"]), error: "none"),
+            // The keys: a ⌃V from hardware, a ⌘C a remapper posted, and Shift pressed alone.
+            buttons: .init(outcome: .passed, data: .init(seen: ["09:04", "09:05", "07:1e", "0c:223"], keys: [
+                .init(keyCode: 9, modifiers: ["control"], postedBy: nil),
+                .init(keyCode: 8, modifiers: ["command"], postedBy: "Razer Synapse"),
+                .init(keyCode: 56, modifiers: ["shift"], postedBy: nil),
+            ], unheard: 2, events: [
+                .init(ms: 0, dpi: 1600, slot: 1),
+                .init(ms: 900, input: "09:04"),
+                .init(ms: 2100, dpi: 3200),
+                .init(ms: 3400, slot: 2),
+            ]), error: "none"),
             // Every read the app makes, so the Worker's schema sees every name and LED id,
             // and every kind of answer.
             capabilities: .init(reads: DeviceTestSteps.capabilityReads.enumerated().map { i, read in
@@ -63,6 +76,7 @@ final class DeviceReportSenderTests: XCTestCase {
             // A dongle report never has this; here so the Worker's schema sees every field.
             bluetooth: .init(services: [BLEProtocol.serviceUUID, "180F"], razerService: true, pnpVendorID: 0x068E,
                              pnpProductID: 0x00DC, pnpVersion: 0x0100, batteryLevel: 64, error: "an example error"),
+            software: .init(razer: ["Razer Synapse", "RzEngineMonService"], mouseTaps: ["BetterTouchTool"]),
             verdict: nil, comment: "Works on my Mac.\nSide buttons too.", credit: "@someone",
             replyEmail: "person@example.com", exchangesDropped: ["lighting"])
         report.polling.error = "an example error"

@@ -92,47 +92,54 @@ struct DeviceTestView: View {
             // First: the rest of the intro describes the device the test will run on.
             if !model.devices.isEmpty {
                 // On Bluetooth the test can't use the open mouse, so it names none.
-                warning(DeviceTestModel.unplugHint(model.devices, testing: model.controller.deviceIsBluetooth
+                reportWarning(DeviceTestModel.unplugHint(model.devices, testing: model.controller.deviceIsBluetooth
                                                    ? nil : model.controller.deviceName))
             }
             switch model.support {
+            case .full where model.checkup:
+                tag("Fully supported", color: .razerGreenText)
+                reportTitle("A check-up for your \(model.deviceName)")
+                reportNote("Everything MacRazer controls has been tested on this mouse. This run checks that it all works on your Mac too. About two minutes. Keep the mouse on and nearby.")
+                privacyNotes
             case .full:
                 tag("Fully supported", color: .razerGreenText)
-                title("Your \(model.deviceName) doesn't need a test")
-                note("Everything MacRazer controls has already been tested on this mouse over this connection. There's nothing left to check.")
+                reportTitle("Your \(model.deviceName) doesn't need a test")
+                reportNote("Everything MacRazer controls has already been tested on this mouse over this connection. There's nothing left to check.")
                 linkCards
-                note("You can still run the test. After a firmware update, a report shows whether anything stopped working.")
+                reportNote("You can still run the test. After a firmware update, a report shows whether anything stopped working.")
             case .partly(let works, let missing):
                 tag("Partly supported", color: .batteryMid)
-                title("Help finish support for your \(model.deviceName)")
+                reportTitle("Help finish support for your \(model.deviceName)")
                 card {
                     VStack(spacing: 4) {
-                        row("Already works", Self.list(works), color: .razerGreenText)
-                        row("Still needs testing", Self.list(missing), color: .batteryMid)
+                        reportRow("Already works", Self.list(works), color: .razerGreenText)
+                        reportRow("Still needs testing", Self.list(missing), color: .batteryMid)
                     }
                 }
                 if model.onlyOtherLinksConfirm.isEmpty {
-                    note("The test can check just what's missing. Keep the mouse on and nearby.")
+                    reportNote("The test can check just what's missing. Keep the mouse on and nearby.")
                 } else {
-                    note("Over Bluetooth the test only reads, so it can't check these. Connect the cable or the dongle to test them.")
+                    reportNote("Over Bluetooth the test only reads, so it can't check these. Connect the cable or the dongle to test them.")
                 }
                 linkCards
                 privacyNotes
             case .unknown:
-                title("Help support your \(model.deviceName)")
-                note("About two minutes. Keep the mouse on, nearby, and connected by cable or dongle.")
+                reportTitle("Help support your \(model.deviceName)")
+                reportNote("About two minutes. Keep the mouse on, nearby, and connected by cable or dongle.")
                 privacyNotes
             }
             switch model.blocker {
             case .noMouse?:
-                warning("No Razer mouse is connected by cable or dongle right now. Connect it and press Start again.")
+                reportWarning("No Razer mouse is connected by cable or dongle right now. Connect it and press Start again.")
             case .bluetoothOnly(let name)?:
-                warning("\(name) is connected over Bluetooth. The full test needs the dongle or the cable: switch it over and press Start again. Or run the shorter Bluetooth test, which only reads.")
+                reportWarning("\(name) is connected over Bluetooth. The full test needs the dongle or the cable: switch it over and press Start again. Or run the shorter Bluetooth test, which only reads.")
+            case .heldByAnotherApp?:
+                reportWarning(HeldByAnotherApp.deviceTestWarning)
             case nil:
                 EmptyView()
             }
             if model.finishingEarlierTest {
-                note("The test you started earlier is still finishing with your mouse. Start works again in a moment.")
+                reportNote("The test you started earlier is still finishing with your mouse. Start works again in a moment.")
             }
         }
     }
@@ -143,7 +150,7 @@ struct DeviceTestView: View {
                 Text("MacRazer talks to your mouse the way it does every day and records how it answers. It also asks, read-only, which other features the mouse has. Anything it changes is put back when each step ends, even if you stop half way.")
                     .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             }
-            note("Nothing is sent anywhere unless you choose to at the end, and you'll see all of it first. Your mouse's serial number is never included.")
+            reportNote("Nothing is sent anywhere unless you choose to at the end, and you'll see all of it first. Your mouse's serial number is never included.")
         }
     }
 
@@ -193,35 +200,35 @@ struct DeviceTestView: View {
     private var bluetooth: some View {
         VStack(alignment: .leading, spacing: 10) {
             stepTitle("Bluetooth", changes: false)
-            note("Read-only. What your mouse shares over Bluetooth, and which of Razer's commands it answers there. macOS may ask you to allow Bluetooth first.")
+            reportNote("Read-only. What your mouse shares over Bluetooth, and which of Razer's commands it answers there. macOS may ask you to allow Bluetooth first.")
             if model.running {
-                running("Reading your mouse over Bluetooth. This can take up to half a minute.")
+                reportRunning("Reading your mouse over Bluetooth. This can take up to half a minute.")
             } else if let report = model.report, let bt = report.bluetooth {
                 card {
                     VStack(spacing: 4) {
-                        row("Name", report.device.name)
-                        row("Product ID", String(format: "0x%04X", report.device.productID))
-                        row("Razer's service", bt.razerService ? "Yes" : "No")
+                        reportRow("Name", report.device.name)
+                        reportRow("Product ID", String(format: "0x%04X", report.device.productID))
+                        reportRow("Razer's service", bt.razerService ? "Yes" : "No")
                         // The report's own reading: Razer's battery read when it answered, else
                         // the standard service, so this shows what will be sent.
-                        row("Battery", report.battery.data?.percent.map { "\($0)%" } ?? "Unknown")
+                        reportRow("Battery", report.battery.data?.percent.map { "\($0)%" } ?? "Unknown")
                         if let reads = report.capabilities?.reads {
-                            row("Answered", "\(reads.filter { $0.answer == .answered }.count) of \(reads.count) reads")
+                            reportRow("Answered", "\(reads.filter { $0.answer == .answered }.count) of \(reads.count) reads")
                         }
                         if let table = report.capabilities?.buttonTable, !table.isEmpty {
-                            row("Button table", "\(table.count) \(table.count == 1 ? "entry" : "entries")")
+                            reportRow("Button table", "\(table.count) \(table.count == 1 ? "entry" : "entries")")
                         }
                     }
                 }
-                if let error = bt.error { warning(error) }
+                if let error = bt.error { reportWarning(error) }
             }
         }
     }
 
     private var permission: some View {
         VStack(alignment: .leading, spacing: 12) {
-            title("One permission first")
-            note("MacRazer needs Input Monitoring to read your mouse's battery, DPI and lighting. Without it, only the first step can run.")
+            reportTitle("One permission first")
+            reportNote("MacRazer needs Input Monitoring to read your mouse's battery, DPI and lighting. Without it, only the first step can run.")
             card {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Input Monitoring").font(.system(size: 13, weight: .semibold))
@@ -243,17 +250,17 @@ struct DeviceTestView: View {
     private var identify: some View {
         VStack(alignment: .leading, spacing: 10) {
             stepTitle("Identify", changes: false)
-            note("What macOS reports, and which settings your mouse understands.")
+            reportNote("What macOS reports, and which settings your mouse understands.")
             if model.running {
-                running("Asking your mouse which settings it understands. This can take up to half a minute.")
+                reportRunning("Asking your mouse which settings it understands. This can take up to half a minute.")
             } else if let report = model.report {
                 card {
                     VStack(spacing: 4) {
-                        row("Name", report.device.name)
-                        row("Product ID", String(format: "0x%04X", report.device.productID))
-                        row("Firmware", report.identify.data?.firmware ?? "Unknown")
-                        row("Interfaces", "\(report.device.interfaces.count)" + (report.device.controlInterface != nil ? ", control found" : ""))
-                        row("Command format", commandFormat(report.identify.data))
+                        reportRow("Name", report.device.name)
+                        reportRow("Product ID", String(format: "0x%04X", report.device.productID))
+                        reportRow("Firmware", report.identify.data?.firmware ?? "Unknown")
+                        reportRow("Interfaces", "\(report.device.interfaces.count)" + (report.device.controlInterface != nil ? ", control found" : ""))
+                        reportRow("Command format", commandFormat(report.identify.data))
                     }
                 }
                 outcomeRow("Identify", report.identify.outcome)
@@ -278,11 +285,11 @@ struct DeviceTestView: View {
     private var battery: some View {
         VStack(alignment: .leading, spacing: 10) {
             if model.notOnMouse(.battery) != nil {
-                title("Battery")
+                reportTitle("Battery")
                 notOnMouse("battery")
             } else {
                 stepTitle("Battery", changes: false)
-                note("Reads the level and whether it's charging.")
+                reportNote("Reads the level and whether it's charging.")
                 batteryBody
             }
         }
@@ -290,16 +297,16 @@ struct DeviceTestView: View {
 
     @ViewBuilder private var batteryBody: some View {
         if model.running {
-            running("Reading the battery…")
+            reportRunning("Reading the battery…")
         } else if let record = model.report?.battery {
             card {
                 VStack(spacing: 4) {
-                    row("Battery", record.data?.percent.map { "\($0)%" } ?? "No answer")
-                    row("Charging", record.data?.charging.map { $0 ? "Yes" : "No" } ?? "No answer")
+                    reportRow("Battery", record.data?.percent.map { "\($0)%" } ?? "No answer")
+                    reportRow("Charging", record.data?.charging.map { $0 ? "Yes" : "No" } ?? "No answer")
                 }
             }
             outcomeRow("Battery", record.outcome)
-            note("Plug in the cable now and check again to see charging detected.")
+            reportNote("Plug in the cable now and check again to see charging detected.")
             Button("Check again") { Task { await model.runBattery() } }
         }
     }
@@ -307,17 +314,17 @@ struct DeviceTestView: View {
     private var dpi: some View {
         VStack(alignment: .leading, spacing: 10) {
             stepTitle("DPI", changes: true)
-            note("Sets a value 50 away from yours, reads it back, then puts yours back.")
+            reportNote("Sets a value 50 away from yours, reads it back, then puts yours back.")
             if model.running {
-                running("Testing DPI…")
+                reportRunning("Testing DPI…")
             } else if let record = model.report?.dpi, record.data != nil || record.error != nil {
                 card {
                     VStack(spacing: 4) {
-                        row("Yours", record.data?.original.map(String.init) ?? "No answer")
-                        row("Test, read back", "\(record.data?.test.map(String.init) ?? "–"), \(record.data?.readBack.map(String.init) ?? "–")")
-                        row("Put back", record.data?.restored == true ? "Yes" : "No", color: record.data?.restored == true ? .razerGreenText : .batteryMid)
-                        if let stages = record.data?.stages { row("Stages", stages.map(String.init).joined(separator: " · ")) }
-                        if let max = record.data?.maxProbe { row("Highest it kept", String(max)) }
+                        reportRow("Yours", record.data?.original.map(String.init) ?? "No answer")
+                        reportRow("Test, read back", "\(record.data?.test.map(String.init) ?? "–"), \(record.data?.readBack.map(String.init) ?? "–")")
+                        reportRow("Put back", record.data?.restored == true ? "Yes" : "No", color: record.data?.restored == true ? .razerGreenText : .batteryMid)
+                        if let stages = record.data?.stages { reportRow("Stages", stages.map(String.init).joined(separator: " · ")) }
+                        if let max = record.data?.maxProbe { reportRow("Highest it kept", String(max)) }
                     }
                 }
                 outcomeRow("DPI", record.outcome)
@@ -337,15 +344,15 @@ struct DeviceTestView: View {
     private var polling: some View {
         VStack(alignment: .leading, spacing: 10) {
             stepTitle("Polling rate", changes: true)
-            note("Tries another rate, reads it back, then puts yours back.")
+            reportNote("Tries another rate, reads it back, then puts yours back.")
             if model.running {
-                running("Testing the polling rate…")
+                reportRunning("Testing the polling rate…")
             } else if let record = model.report?.polling, record.data != nil || record.error != nil {
                 card {
                     VStack(spacing: 4) {
-                        row("Yours", record.data?.original.map { "\($0) Hz" } ?? "No answer")
-                        row("Test, read back", "\(record.data?.test.map { "\($0) Hz" } ?? "–"), \(record.data?.readBack.map { "\($0) Hz" } ?? "–")")
-                        row("Put back", record.data?.restored == true ? "Yes" : "No", color: record.data?.restored == true ? .razerGreenText : .batteryMid)
+                        reportRow("Yours", record.data?.original.map { "\($0) Hz" } ?? "No answer")
+                        reportRow("Test, read back", "\(record.data?.test.map { "\($0) Hz" } ?? "–"), \(record.data?.readBack.map { "\($0) Hz" } ?? "–")")
+                        reportRow("Put back", record.data?.restored == true ? "Yes" : "No", color: record.data?.restored == true ? .razerGreenText : .batteryMid)
                     }
                 }
                 outcomeRow("Polling rate", record.outcome)
@@ -356,7 +363,7 @@ struct DeviceTestView: View {
     private var lighting: some View {
         VStack(alignment: .leading, spacing: 10) {
             if model.notOnMouse(.lighting) != nil {
-                title("Lighting")
+                reportTitle("Lighting")
                 notOnMouse("lights")
             } else {
                 stepTitle("Lighting", changes: true)
@@ -367,44 +374,112 @@ struct DeviceTestView: View {
 
     @ViewBuilder private var lightingBody: some View {
         if model.running {
-            running("Watch your mouse: dark, then red…")
+            reportRunning(model.colourOnlyLighting ? "Watch your mouse: red for a moment…" : "Watch your mouse: dark, then red…")
         } else if let record = model.report?.lighting, record.data != nil {
-            if let data = record.data, data.dimShown {
-                question("Did the lights go dark for a moment?", $model.dimmed)
-                if data.redShown { question("Then did they turn red?", $model.turnedRed) }
-                note(data.restored ? "Everything has been put back." : "Something couldn't be put back. Check the lighting in the popover.")
+            if let data = record.data, data.anyShown {
+                if data.dimShown { reportQuestion("Did the lights go dark for a moment?", $model.dimmed) }
+                if data.redShown {
+                    reportQuestion(data.dimShown ? "Then did they turn red?" : "Did the lights turn red for a moment?",
+                                   $model.turnedRed)
+                }
+                reportNote(data.restored ? "Everything has been put back." : "Something couldn't be put back. Check the lighting in the popover.")
             } else {
                 outcomeRow("Lighting", record.outcome)
             }
         } else {
-            note("Watch your mouse while this runs. Its lights go dark for three seconds, then turn red for three seconds. Afterwards they go back to your brightness and to MacRazer's current lighting setting.")
+            reportNote(model.colourOnlyLighting
+                       ? "Watch your mouse while this runs. Its lights turn red for three seconds, then go back to MacRazer's current lighting setting."
+                       : "Watch your mouse while this runs. Its lights go dark for three seconds, then turn red for three seconds. Afterwards they go back to your brightness and to MacRazer's current lighting setting.")
         }
     }
 
     private var buttons: some View {
         VStack(alignment: .leading, spacing: 10) {
             stepTitle("Side buttons", changes: false)
-            note("Press every extra button once. Only this mouse is listened to.")
-            if model.listening {
+            reportNote(model.recordKeys
+                ? "Press every extra button once. Only press the mouse's buttons now."
+                : "Press every extra button once. Only this mouse is listened to.")
+            if let warning = Self.softwareWarning(model.software) { reportWarning(warning) }
+            if model.listening || model.recordKeys {
                 card {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(model.buttonsSeen.isEmpty ? "Nothing yet" : "Seen so far")
+                        let nothing = model.buttonsSeen.isEmpty && model.keysSeen.isEmpty
+                        Text(nothing ? "Nothing yet" : "Seen so far")
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                         FlowLayout(spacing: 6) {
-                            ForEach(model.buttonsSeen, id: \.self) { label in
-                                Text(ButtonCapture.friendlyName(label))
-                                    .font(.system(size: 11, weight: .medium))
-                                    .padding(.horizontal, 9).padding(.vertical, 4)
-                                    .background(Capsule().fill(Color.razerGreen.opacity(0.25)))
+                            ForEach(model.buttonChips, id: \.self) { label in
+                                chip(ButtonCapture.friendlyName(label), color: .razerGreen)
+                            }
+                            ForEach(model.keysSeen, id: \.self) { key in
+                                chip(key.displayName + (key.postedBy.map { " (from \($0))" } ?? ""), color: .batteryMid)
                             }
                         }
                     }
                 }
-                note("Side keys that type numbers are normal on some models. That's useful to know too.")
+            }
+            if model.listening {
+                reportNote("Side keys that type numbers are normal on some models. That's useful to know too.")
             } else {
-                warning("MacRazer can't hear this mouse's buttons right now. You can skip this step.")
+                reportWarning("MacRazer can't hear this mouse's buttons right now. Recording keys below may still catch them.")
+            }
+            unheardQuestion
+            Toggle(isOn: $model.recordKeys) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Also record keyboard keys").font(.system(size: 12))
+                    Text("For side buttons set to type a shortcut, like Ctrl+C. This also hears your keyboard. So while it's on, press only the mouse's buttons. MacRazer keeps just each key and its modifiers, and only while this step is open. Turning it off clears them.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .toggleStyle(.checkbox)
+            if let problem = model.keyCaptureProblem {
+                reportWarning(problem)
+                Button("Open System Settings") { model.openSettings() }.buttonStyle(.link)
             }
         }
+    }
+
+    /// "Did every button you pressed show up?" (`ButtonsData.unheard`). Some buttons change
+    /// the DPI or profile inside the mouse and send the Mac nothing, so only the person knows
+    /// they pressed one.
+    private var unheardQuestion: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Did every button you pressed show up here?").font(.system(size: 12))
+            Picker("Did every button you pressed show up here?", selection: Binding<Int?>(
+                get: { model.unheard.map { min($0, 1) } },
+                set: { model.unheard = $0 == 0 ? 0 : max(model.unheard ?? 1, 1) }
+            )) {
+                Text("Yes").tag(Int?.some(0))
+                Text("Some didn't").tag(Int?.some(1))
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            if let count = model.unheard, count > 0 {
+                Stepper(value: Binding(get: { count }, set: { model.unheard = $0 }), in: 1...24) {
+                    Text("\(count) didn't show up").font(.system(size: 12))
+                }
+                reportNote("Some buttons change the DPI or profile inside the mouse and never tell the Mac. Knowing they're there helps us make them remappable.")
+            }
+        }
+    }
+
+    private func chip(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(Capsule().fill(color.opacity(0.25)))
+    }
+
+    /// What the button step and Review say about software that can take the buttons, or nil
+    /// when there is none.
+    nonisolated static func softwareWarning(_ software: DeviceReport.SoftwareData) -> String? {
+        let names = DeviceTestVerdict.names
+        var lines: [String] = []
+        if !software.razer.isEmpty {
+            lines.append("Razer software is running: \(names(software.razer)). It can take over the side buttons, so MacRazer may not see them. Quit it and press the buttons again.")
+        }
+        if !software.mouseTaps.isEmpty {
+            lines.append("\(names(software.mouseTaps)) also \(software.mouseTaps.count == 1 ? "watches" : "watch") mouse buttons and can catch them before MacRazer does.")
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
     }
 
     @ViewBuilder private var review: some View {
@@ -417,17 +492,17 @@ struct DeviceTestView: View {
 
     private func sent(_ report: DeviceReport, _ verdict: DeviceTestVerdict) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            title("Thank you")
+            reportTitle("Thank you")
             card {
                 Text(model.focus == nil ? verdict.thankYou(firmware: report.identify.data?.firmware)
                      : DeviceTestVerdict.focusedThankYou(verdict, leftOut: model.leftOut(verdict)))
                     .font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
             }
-            note(report.replyEmail.map { "Your report is on its way to the maintainer, who can reply to \($0)." }
+            reportNote(report.replyEmail.map { "Your report is on its way to the maintainer, who can reply to \($0)." }
                  ?? "Your report is on its way to the maintainer.")
             // Only once the report is sent: the person has just helped, and the ask is the
             // footer's quiet button, not a banner. Before the test-again cards' next steps.
-            note(Self.tipLine(model.support))
+            reportNote(Self.tipLine(model.support))
             if report.device.connection == .bluetooth {
                 card {
                     Text("Over its dongle or cable, MacRazer can run the full test. If your mouse has either, switch to it and run the test again from the menu.")
@@ -448,23 +523,32 @@ struct DeviceTestView: View {
     private var reviewForm: some View {
         let report = model.finalReport()
         return VStack(alignment: .leading, spacing: 10) {
-            title("Review")
-            note(model.canSend
+            reportTitle("Review")
+            reportNote(model.canSend
                 ? "Send emails this report to the maintainer. You can also copy it, or open a GitHub issue and paste it in. Nothing leaves your Mac until you choose one."
                 : "Copy the report, or open a GitHub issue and paste it in. Nothing leaves your Mac until you choose one.")
             if let report, let verdict = report.verdict {
                 card {
                     VStack(spacing: 4) {
-                        row(report.device.name, String(format: "0x%04X", report.device.productID) + (report.identify.data?.firmware.map { ", \($0)" } ?? ""))
-                        if !verdict.passed.isEmpty { row("Worked", verdict.passed.joined(separator: ", "), color: .razerGreenText) }
-                        if !verdict.failed.isEmpty { row("Didn't work", verdict.failed.joined(separator: ", "), color: .batteryMid) }
-                        if !verdict.notSupported.isEmpty { row("Not on this mouse", verdict.notSupported.joined(separator: ", ")) }
+                        reportRow(report.device.name, String(format: "0x%04X", report.device.productID) + (report.identify.data?.firmware.map { ", \($0)" } ?? ""))
+                        if !verdict.passed.isEmpty { reportRow("Worked", verdict.passed.joined(separator: ", "), color: .razerGreenText) }
+                        if !verdict.failed.isEmpty { reportRow("Didn't work", verdict.failed.joined(separator: ", "), color: .batteryMid) }
+                        if !verdict.notSupported.isEmpty { reportRow("Not on this mouse", verdict.notSupported.joined(separator: ", ")) }
                         let leftOut = model.leftOut(verdict)
-                        if !leftOut.isEmpty { row("Already verified", leftOut.joined(separator: ", ")) }
+                        if !leftOut.isEmpty { reportRow("Already verified", leftOut.joined(separator: ", ")) }
                         let skipped = verdict.skipped.filter { !leftOut.contains($0) }
-                        if !skipped.isEmpty { row("Skipped", skipped.joined(separator: ", ")) }
+                        if !skipped.isEmpty { reportRow("Skipped", skipped.joined(separator: ", ")) }
+                        if let unheard = report.buttons.data?.unheard, unheard > 0 {
+                            reportRow("Buttons not heard", "\(unheard)")
+                        }
+                        if let keys = report.buttons.data?.keys {
+                            reportRow(report.buttons.outcome == .passed || keys.isEmpty ? "Keys recorded" : "Keys only, no buttons",
+                                      keys.isEmpty ? "None" : keys.map(\.displayName).joined(separator: ", "))
+                        }
                     }
                 }
+                if let warning = report.software.flatMap(Self.softwareWarning) { reportWarning(warning) }
+                reportNote("The report also names any Razer apps or apps that watch mouse buttons running on this Mac. With keys recorded, it names any app that sent one. Nothing else about your apps. A GitHub issue names only Razer's.")
                 DisclosureGroup("Show full report") {
                     ScrollView {
                         Text(DeviceReportOutput.json(report, forPublic: true))
@@ -491,7 +575,7 @@ struct DeviceTestView: View {
                 TextField("Your email, if you'd like a reply (optional)", text: $model.replyEmail)
                     .inputBox()
                 if let problem = model.emailProblem {
-                    warning(problem)
+                    reportWarning(problem)
                 } else {
                     // Copy and the GitHub issue are public-facing, so they leave it out.
                     Text("Only Send includes it, and only the maintainer sees it.")
@@ -513,11 +597,13 @@ struct DeviceTestView: View {
                         .font(.system(size: 10)).foregroundStyle(Color.batteryMid)
                 }
             }
-            if model.copied { note("Copied.") }
-            if model.issueOpened { note("The full report is on your clipboard. Paste it into the issue before you submit it.") }
+            if model.copied { reportNote("Copied.") }
+            if model.issueOpened { reportNote("The full report is on your clipboard. Paste it into the issue before you submit it.") }
             switch model.sendState {
-            case .sending: running("Sending…")
-            case .failed(let outcome): warning(Self.sendFailure(outcome))
+            case .sending: reportRunning("Sending…")
+            case .failed(let outcome):
+                reportSendFailure(Self.sendFailure(outcome), mail: ProjectLinks.mail(
+                    subject: "MacRazer device report" + (report.map { ": \($0.device.name)" } ?? "")))
             case .idle, .sent: EmptyView()
             }
         }
@@ -531,11 +617,21 @@ struct DeviceTestView: View {
             : "MacRazer is free. If it saves you a trip to Windows, a tip keeps it going."
     }
 
-    static func sendFailure(_ outcome: DeviceReportSender.Outcome) -> String {
+    /// What the report windows say when Send fails, ending with how to reach us by email
+    /// instead. `emailHint` is that ending, as each window puts it.
+    /// `offersGitHub` is whether the window has an Open GitHub issue button to point to.
+    static func sendFailure(_ outcome: DeviceReportSender.Outcome,
+                            emailHint: String = "press Copy and email the report to \(ProjectLinks.contactEmail)",
+                            offersGitHub: Bool = true) -> String {
         switch outcome {
-        case .tooMany: return "Too many reports from here today. Try again tomorrow, or open a GitHub issue instead."
-        case .refused: return "The report server didn't accept this report. Open a GitHub issue instead, please, and mention it."
-        case .unavailable, .sent: return "Couldn't reach the report server. Check your connection and try again, or open a GitHub issue."
+        case .tooMany:
+            return "Your report wasn't sent: there have been too many from here today. Try again tomorrow, or \(emailHint)."
+        case .refused where offersGitHub:
+            return "Your report wasn't sent: the report server didn't accept it. Open a GitHub issue, or \(emailHint)."
+        case .refused:
+            return "Your report wasn't sent: the report server didn't accept it. You can still \(emailHint)."
+        case .unavailable, .sent:
+            return "Your report wasn't sent: the report server couldn't be reached. Check your internet connection and try again, or \(emailHint)."
         }
     }
 
@@ -553,6 +649,11 @@ struct DeviceTestView: View {
     @ViewBuilder private var footerRow: some View {
         HStack {
             switch model.stage {
+            case .intro where model.support == .full && model.checkup:
+                Button("Cancel", action: onClose)
+                Spacer()
+                Button("Start") { model.start() }.keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+                    .disabled(model.running)
             case .intro where model.support == .full:
                 Button("Test anyway") { model.start() }.disabled(model.running)
                 Spacer()
@@ -644,7 +745,10 @@ struct DeviceTestView: View {
             Button("Skip") { skip() }.disabled(model.running)
             Button("Run") { runCurrentStep() }.disabled(model.running).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
         case .buttons:
-            Button(model.buttonsSeen.isEmpty ? "Skip" : "Next") { model.next() }.keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+            // No Return shortcut while keys are recorded: the Return that pressed Next would
+            // land in the report as a key, and a side button set to Return would skip ahead.
+            Button(model.buttonsSeen.isEmpty && model.keysSeen.isEmpty ? "Skip" : "Next") { model.next() }
+                .keyboardShortcut(model.recordKeys ? nil : .defaultAction).buttonStyle(RazerProminentButtonStyle())
         default:
             Button("Next") { model.next() }
                 .disabled(model.running || model.report == nil || (model.stage == .lighting && !model.lightingAnswered))
@@ -654,18 +758,14 @@ struct DeviceTestView: View {
 
     // MARK: Pieces
 
-    private func title(_ text: String) -> some View {
-        Text(text).font(.system(size: 16, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-    }
-
     /// A step for something the mouse doesn't have: it says so, and Next moves on.
     private func notOnMouse(_ what: String) -> some View {
-        note("Your \(model.deviceName) has no \(what), so there's nothing to test here. Click Next to go on.")
+        reportNote("Your \(model.deviceName) has no \(what), so there's nothing to test here. Click Next to go on.")
     }
 
     private func stepTitle(_ text: String, changes: Bool) -> some View {
         HStack(spacing: 8) {
-            title(text)
+            reportTitle(text)
             tag(changes ? "Changes, then puts back" : "Reads only", color: changes ? .batteryMid : .razerGreenText)
         }
     }
@@ -674,30 +774,6 @@ struct DeviceTestView: View {
         Text(text).font(.system(size: 10, weight: .medium)).foregroundStyle(color)
             .padding(.horizontal, 8).padding(.vertical, 2)
             .background(Capsule().fill(color.opacity(0.18)))
-    }
-
-    private func note(_ text: String) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func warning(_ text: String) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(Color.batteryMid).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func running(_ text: String) -> some View {
-        HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text(text).font(.system(size: 12)).foregroundStyle(.secondary)
-        }
-    }
-
-    private func row(_ label: String, _ value: String, color: Color = .primary) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label).foregroundStyle(.secondary)
-            Spacer(minLength: 12)
-            Text(value).foregroundStyle(color).multilineTextAlignment(.trailing)
-        }
-        .font(.system(size: 12))
     }
 
     private func outcomeRow(_ label: String, _ outcome: DeviceReport.Outcome) -> some View {
@@ -709,19 +785,7 @@ struct DeviceTestView: View {
             case .skipped: return ("Skipped", .secondary)
             }
         }()
-        return row(label, text, color: color)
+        return reportRow(label, text, color: color)
     }
 
-    private func question(_ text: String, _ answer: Binding<DeviceTestModel.Answer?>) -> some View {
-        card {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(text).font(.system(size: 12, weight: .medium))
-                ChoiceButtons(selection: answer, options: [
-                    .init(value: .some(.yes), title: "Yes", icon: "checkmark.circle"),
-                    .init(value: .some(.no), title: "No", icon: "xmark.circle"),
-                    .init(value: .some(.unsure), title: "Not sure", icon: "questionmark.circle"),
-                ])
-            }
-        }
-    }
 }

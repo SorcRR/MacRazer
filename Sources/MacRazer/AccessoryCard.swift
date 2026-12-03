@@ -2,6 +2,7 @@
 // Part of MacRazer, a control app for Razer mice on macOS. See LICENSE and NOTICE.md.
 
 import SwiftUI
+import MacRazerHoliday
 
 // MARK: Shared lighting controls
 
@@ -80,6 +81,7 @@ struct WaveSpeedSlider: View {
             }
             .tint(.razerGreen)
             .controlSize(.small)
+            .holidaySliderStripes(value)
             .accessibilityLabel("Wave speed")
             .accessibilityValue(WaveSpeed.spokenValue(fromFraction: value))
             .scrollAdjusts($value, in: 0...1, onCommit: onCommit)
@@ -101,26 +103,53 @@ struct BrightnessSlider: View {
             }
             .tint(.razerGreen)
             .controlSize(.small)
+            .holidaySliderStripes(value / 100)
             .scrollAdjusts($value, in: 0...100, snap: 1) { onCommit(Int($0)) }
             Image(systemName: "sun.max.fill").font(.system(size: 11)).foregroundStyle(.secondary)
         }
     }
 }
 
-/// A small orange tag after a device's name: MacRazer hasn't been tried on it.
+/// A small orange tag after a device's name: MacRazer hasn't been tried on it. With
+/// `onTest`, the tag gets a play icon and opens the lighting test, so the test is one click
+/// away even while the card is closed.
 struct UntestedBadge: View {
+    var onTest: (() -> Void)? = nil
+
     var body: some View {
-        Text("UNTESTED")
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(Color.batteryMid)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(Color.batteryMid.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
-            .help("Shares a tested model's commands, but nobody has tried MacRazer on this one yet.")
+        if let onTest {
+            Button(action: onTest) { tag(icon: true) }
+                .buttonStyle(.plain)
+                .help("Test its lighting. You can send us the result.")
+                .accessibilityLabel("Untested. Test its lighting")
+        } else {
+            tag(icon: false)
+                .help("Shares a tested model's commands, but nobody has tried MacRazer on this one yet.")
+        }
+    }
+
+    private func tag(icon: Bool) -> some View {
+        HStack(spacing: 3) {
+            if icon { Image(systemName: "play.circle.fill").font(.system(size: 9, weight: .semibold)) }
+            Text("UNTESTED").font(.system(size: 9, weight: .semibold))
+        }
+        .foregroundStyle(Color.batteryMid)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 1)
+        .background(Color.batteryMid.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
+        .contentShape(RoundedRectangle(cornerRadius: 4))
     }
 }
 
 // MARK: Accessory card
+
+/// Where the header keeps room for the test tag, so the card can lay the button over it.
+private struct TestTagAnchor: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
 
 /// One Razer accessory under "Other Razer devices". Closed, it is one line: name, a colour
 /// dot and what it's running. Open, its own lighting controls follow, or the question of who
@@ -132,6 +161,8 @@ struct AccessoryCard: View {
     let hasMouse: Bool
     /// What the mouse's light shows, for the icon and the dot while following it.
     let mouseGlow: AccessoryIcon.Glow
+    /// Opens the lighting test, offered while the model is untested.
+    let onTest: () -> Void
     /// Opens the colour page for this accessory.
     let onPickColor: () -> Void
 
@@ -143,10 +174,11 @@ struct AccessoryCard: View {
 
     /// `startsOpen` applies until the person opens or closes the card once.
     init(accessory: AccessoryController, hasMouse: Bool, mouseGlow: AccessoryIcon.Glow, startsOpen: Bool,
-         onPickColor: @escaping () -> Void) {
+         onTest: @escaping () -> Void, onPickColor: @escaping () -> Void) {
         self.accessory = accessory
         self.hasMouse = hasMouse
         self.mouseGlow = mouseGlow
+        self.onTest = onTest
         self.onPickColor = onPickColor
         _expanded = AppStorage(wrappedValue: startsOpen, "popoverAccessoryExpanded.\(accessory.info.pid)")
         _brightness = State(initialValue: Double(accessory.lighting.brightness))
@@ -163,12 +195,26 @@ struct AccessoryCard: View {
             } label: { header }
             .buttonStyle(.plain)
             .accessibilityLabel("\(info.name), \(info.kind.label)")
-            .accessibilityValue(subtitle)
+            .accessibilityValue(info.verified ? subtitle : "Untested, \(subtitle)")
             .accessibilityHint(expanded ? "Hides its lighting" : "Shows its lighting")
+            // The test tag sits over the header, not inside it: a button inside the header's
+            // button would lose clicks to it, and VoiceOver would never reach it.
+            .overlayPreferenceValue(TestTagAnchor.self) { anchor in
+                GeometryReader { proxy in
+                    if let anchor {
+                        let rect = proxy[anchor]
+                        UntestedBadge(onTest: onTest)
+                            .frame(width: rect.width, height: rect.height)
+                            .position(x: rect.midX, y: rect.midY)
+                    }
+                }
+            }
             if expanded {
                 VStack(alignment: .leading, spacing: 8) {
                     if accessory.synapseRunning { synapseToggleRow }
                     if accessory.canWrite { controls }
+                    // Not while Synapse has its colours: the test would write over them.
+                    if !info.verified && accessory.canWrite { testRow }
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 12)
@@ -192,7 +238,16 @@ struct AccessoryCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(info.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    if !info.verified { UntestedBadge() }
+                    // Opens the test, as the open card's "Test it" does, and on the same terms.
+                    // This copy only holds its place: the button is laid over it from `body`.
+                    if !info.verified && accessory.canWrite {
+                        UntestedBadge(onTest: {})
+                            .fixedSize()
+                            .hidden()
+                            .anchorPreference(key: TestTagAnchor.self, value: .bounds) { $0 }
+                    } else if !info.verified {
+                        UntestedBadge()
+                    }
                 }
                 HStack(spacing: 5) {
                     if let dot { Circle().fill(dot).frame(width: 9, height: 9) }
@@ -299,6 +354,23 @@ struct AccessoryCard: View {
         }
     }
 
+    /// An untested model's way to say whether the lighting works on it.
+    private var testRow: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checkmark.seal")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            Text("Not tried on this \(info.kind.label.lowercased()) yet.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 6)
+            Button("Test it", action: onTest)
+                .controlSize(.small)
+                .help("A short test of its lighting. You can send us the result.")
+        }
+    }
+
     private func isSelected(_ color: Color) -> Bool {
         accessory.lighting.effect?.usesColor == true && color.rgb == accessory.lighting.color
     }
@@ -365,6 +437,7 @@ struct AccessoryIcon: View {
             switch kind {
             case .keyboard: drawKeyboard(in: &context, size: size)
             case .mousepad: drawMousepad(in: &context, size: size)
+            case .dock: drawDock(in: &context, size: size)
             }
         }
         .frame(width: 24, height: 24)
@@ -432,5 +505,28 @@ struct AccessoryIcon: View {
                        control1: CGPoint(x: pad.maxX - 3, y: pad.minY - 2.5),
                        control2: CGPoint(x: pad.maxX, y: 2.5))
         context.stroke(cable, with: .color(.primary.opacity(0.7)), style: StrokeStyle(lineWidth: 1, lineCap: .round))
+    }
+
+    /// A desktop dock from the front: a low box with a row of ports and the light along its
+    /// foot.
+    private func drawDock(in context: inout GraphicsContext, size: CGSize) {
+        let box = CGRect(x: 1, y: 7, width: size.width - 2, height: 10)
+        let outline = Path(roundedRect: box, cornerRadius: 2.5)
+        context.fill(outline, with: .color(.primary.opacity(0.18)))
+        context.stroke(outline, with: .color(.primary.opacity(0.85)), lineWidth: 1)
+        // Ports: three small slots across the face.
+        let port = CGSize(width: 4, height: 2)
+        let gap = (box.width - 3 * port.width) / 4
+        for i in 0..<3 {
+            let x = box.minX + gap + CGFloat(i) * (port.width + gap)
+            context.fill(Path(roundedRect: CGRect(x: x, y: box.midY - 1.5, width: port.width, height: port.height),
+                              cornerRadius: 0.6), with: .color(.primary.opacity(0.7)))
+        }
+        // The light: a strip under the box, with a soft glow.
+        let strip = CGRect(x: box.minX + 2, y: box.maxY + 1.5, width: box.width - 4, height: 1.6)
+        var halo = context
+        halo.addFilter(.blur(radius: 1.2))
+        halo.fill(Path(roundedRect: strip, cornerRadius: 0.8), with: shading(across: strip))
+        context.fill(Path(roundedRect: strip, cornerRadius: 0.8), with: shading(across: strip))
     }
 }
