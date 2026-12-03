@@ -83,6 +83,9 @@ final class DeviceTestModel: ObservableObject {
     @Published var dimmed: Answer? { didSet { foldLightingAnswers() } }
     @Published var turnedRed: Answer? { didSet { foldLightingAnswers() } }
     @Published private(set) var buttonsSeen: [String] = []
+    /// What the step shows, one chip per input (`ButtonCapture.chip`). Like `buttonsSeen`,
+    /// but a tilting wheel gets a chip per direction.
+    @Published private(set) var buttonChips: [String] = []
     /// Whether the button step could open the mouse to listen. False means it can't hear
     /// presses (no Input Monitoring, or the mouse went away), and the step says so.
     @Published private(set) var listening = false
@@ -137,6 +140,8 @@ final class DeviceTestModel: ObservableObject {
     private var matrixId: UInt8 = 0x1F
     /// A known model's per-command ids, used as the app's own traffic would.
     private var overrides: [UInt16: UInt8] = [:]
+    /// The steps write to the mouse's active onboard slot (`RazerDevices.testsInActiveSlot`).
+    private var activeSlot = false
     private var lightSweep: [DeviceProbe.LEDAnswer]?
     private var sessionOpen = false
     /// The Bluetooth test is reading, which `endSession` waits for.
@@ -172,6 +177,10 @@ final class DeviceTestModel: ObservableObject {
     var onlyOtherLinksConfirm: [RazerFeature] {
         pinned?.elsewhere ?? testedPID.map { RazerDevices.ask(pid: $0).elsewhere } ?? []
     }
+
+    /// Opened from the check-up ask (`CheckupPolicy`): a fully supported mouse's intro invites
+    /// the test instead of saying there's nothing to check. Cleared when the window closes.
+    @Published var checkup = false
 
     /// Whether the connected model is already on the verified list. Decides the window title.
     var isKnownSupported: Bool { support == .full }
@@ -306,9 +315,12 @@ final class DeviceTestModel: ObservableObject {
     }
 
     /// A dock or charging mat that passes commands to the mouse on it. Its product ID is the
-    /// dock's whatever mouse is on it, so the review asks which one.
+    /// dock's whatever mouse is on it, so the review asks which one. A Mamba is never one:
+    /// the Mamba HyperFlux and the Mamba Wireless on its dock ("Razer Mamba Dock") each
+    /// report as the one mouse they carry, so there is nothing to ask.
     nonisolated static func isDock(name: String) -> Bool {
         let lower = name.lowercased()
+        guard !lower.contains("mamba") else { return false }
         return lower.contains("dock") || lower.contains("hyperflux")
     }
     var testsDock: Bool { report.map { Self.isDock(name: $0.device.name) } ?? false }
@@ -511,6 +523,7 @@ final class DeviceTestModel: ObservableObject {
             report?.capabilities = result.capabilities
             (standardId, matrixId) = DeviceTestSteps.chosenIds(result.record, registry: info)
             overrides = info?.transactionOverrides ?? [:]
+            activeSlot = RazerDevices.testsInActiveSlot.contains(result.pid)
             lightSweep = result.sweep
             if let focus {
                 for feature in RazerFeature.allCases where !focus.contains(feature) {
@@ -555,16 +568,20 @@ final class DeviceTestModel: ObservableObject {
     }
 
     /// Runs one step over the ids Identify found and stores its record in the report.
+    /// `slotted` is for the steps whose commands take the onboard slot (DPI and lighting):
+    /// on a model in `RazerDevices.testsInActiveSlot`, they go to the active one.
     private func run<T>(_ keyPath: WritableKeyPath<DeviceReport, DeviceReport.StepRecord<T>>,
+                        slotted: Bool = false,
                         _ step: @escaping @Sendable (DeviceProbeChannel) -> DeviceReport.StepRecord<T>) async
     where T: Sendable {
         running = true
         defer { running = false }
-        let standard = standardId, matrix = matrixId, overrides = overrides
+        let standard = standardId, matrix = matrixId, overrides = overrides, activeSlot = activeSlot && slotted
         let record: DeviceReport.StepRecord<T>?
         do {
             record = try await controller.runDeviceTestStep { device in
-                DeviceTestSteps.recorded(device, standard: standard, matrix: matrix, overrides: overrides, step)
+                DeviceTestSteps.recorded(device, standard: standard, matrix: matrix, overrides: overrides,
+                                         activeSlot: activeSlot, step)
             }
         } catch {
             if HIDDevice.isHeldByAnotherApp(error) { return stopHeldByAnotherApp() }
@@ -616,12 +633,18 @@ final class DeviceTestModel: ObservableObject {
     func runDPI() async {
         let probe = maxProbe
         let singleAxis = testedPID.map(RazerDevices.singleAxisDPI(pid:)) ?? false
-        await run(\.dpi) { DeviceTestSteps.dpi($0, maxProbe: probe, singleAxis: singleAxis) }
+        await run(\.dpi, slotted: true) { DeviceTestSteps.dpi($0, maxProbe: probe, singleAxis: singleAxis) }
     }
 
     func runPolling() async {
         let rate2 = testedPID.map(RazerDevices.usesPollingRate2(pid:)) ?? false
         await run(\.polling) { DeviceTestSteps.polling($0, usesPollingRate2: rate2) }
+    }
+
+    /// A light with effects but no brightness (the Pro Click V2 Vertical Edition) gets the
+    /// red check alone: there is nothing to dim.
+    var colourOnlyLighting: Bool {
+        testedPID.map { RazerDevices.info(pid: $0)?.hasLighting == true && !RazerDevices.hasBrightness(pid: $0) } ?? false
     }
 
     func runLighting() async {
@@ -630,10 +653,14 @@ final class DeviceTestModel: ObservableObject {
         // Red on every zone the tested mouse takes effects on, as the popover sends them.
         let red = RazerCommands.effect(.staticColor, color: RGB(r: 255, g: 0, b: 0),
                                        leds: RazerDevices.effectLeds(pid: testedPID))
+        // The dim reaches the same zones: the underglow and side strips the sweep doesn't ask.
+        let zoneGroups = DeviceProbe.effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: testedPID))
+        let colourOnly = colourOnlyLighting
         dimmed = nil
         turnedRed = nil
-        await run(\.lighting) {
-            DeviceTestSteps.lighting($0, sweep: sweep, restoreEffect: restore, red: red, seconds: 3)
+        await run(\.lighting, slotted: true) {
+            DeviceTestSteps.lighting($0, sweep: sweep, restoreEffect: restore, red: red,
+                                     zoneGroups: zoneGroups, colourOnly: colourOnly, seconds: 3)
         }
     }
 
@@ -646,8 +673,8 @@ final class DeviceTestModel: ObservableObject {
     /// The lighting step can move on once every check that ran has an answer, "not sure"
     /// included.
     var lightingAnswered: Bool {
-        guard let data = report?.lighting.data, data.dimShown else { return true }
-        return dimmed != nil && (!data.redShown || turnedRed != nil)
+        guard let data = report?.lighting.data, data.anyShown else { return true }
+        return (!data.dimShown || dimmed != nil) && (!data.redShown || turnedRed != nil)
     }
 
     // MARK: - Buttons
@@ -685,14 +712,15 @@ final class DeviceTestModel: ObservableObject {
 
     private func startListening() {
         buttonsSeen = []
+        buttonChips = []
         keyLog = KeystrokeLog()
         keysSeen = []
         unheard = nil
         buttonEvents = []
         buttonStepOpened = Date()
         noteSoftware()
-        let capture = ButtonCapture { [weak self] label in
-            Task { @MainActor in self?.saw(label) }
+        let capture = ButtonCapture { [weak self] label, chip in
+            Task { @MainActor in self?.saw(label, chip: chip) }
         }
         self.capture = capture
         // The report's own vendor: a mouse on Bluetooth enumerates under BLEProtocol's.
@@ -750,8 +778,9 @@ final class DeviceTestModel: ObservableObject {
         report?.software = software
     }
 
-    private func saw(_ label: String) {
+    private func saw(_ label: String, chip: String) {
         if !buttonsSeen.contains(label) { buttonsSeen.append(label) }
+        if !buttonChips.contains(chip) { buttonChips.append(chip) }
         logButtonEvent(.init(ms: buttonStepMs, input: label))
     }
 
@@ -779,7 +808,7 @@ final class DeviceTestModel: ObservableObject {
     /// read on a dongle would otherwise push it past the press that caused it.
     private func startStateWatch() {
         stateWatch?.cancel()
-        let standard = standardId, matrix = matrixId, overrides = overrides
+        let standard = standardId, matrix = matrixId, overrides = overrides, activeSlot = activeSlot
         stateWatch = Task { [weak self] in
             var last: (dpi: Int?, slot: Int?)?
             var silentRounds = 0
@@ -787,7 +816,8 @@ final class DeviceTestModel: ObservableObject {
                 guard let controller = self?.controller, let ms = self?.buttonStepMs else { return }
                 let state = try? await controller.runDeviceTestStep { device in
                     DeviceTestSteps.mouseState(FixedTransactionChannel(base: device, standard: standard,
-                                                                       matrix: matrix, overrides: overrides))
+                                                                       matrix: matrix, overrides: overrides),
+                                               activeSlot: activeSlot)
                 }
                 guard !Task.isCancelled, let self else { return }
                 if let state, state.dpi != nil || state.slot != nil {
@@ -966,6 +996,7 @@ final class DeviceTestModel: ObservableObject {
     func reset() {
         endSession()
         stage = .intro
+        checkup = false
         lacking = []
         pinned = nil
         focus = nil
@@ -977,6 +1008,7 @@ final class DeviceTestModel: ObservableObject {
         dimmed = nil
         turnedRed = nil
         buttonsSeen = []
+        buttonChips = []
         recordKeys = false
         keysSeen = []
         keyCaptureProblem = nil
@@ -1035,6 +1067,7 @@ extension DeviceTestModel {
             turnedRed = .yes
         }
         buttonsSeen = ["09:04", "09:05", "07:1e", "07:1f", "07:20"]
+        buttonChips = buttonsSeen
         report.buttons = .init(outcome: .passed, data: .init(seen: buttonsSeen))
         listening = true
         connection = .dongle

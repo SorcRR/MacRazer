@@ -3,6 +3,7 @@
 
 import SwiftUI
 import AppKit
+import MacRazerHoliday
 
 /// Reports the main page's measured height so the popover can size to it.
 private struct HeightKey: PreferenceKey {
@@ -59,14 +60,17 @@ struct PopoverView: View {
     @ObservedObject var supportPrompt: SupportPrompt = .shared
     /// Razer keyboards and mousepads plugged in next to the mouse, a card each.
     @ObservedObject var accessories: Accessories = .shared
+    /// The December decorations (`MacRazerHoliday`). Off season every holiday view here is
+    /// empty and the popover is exactly as it always is.
+    @ObservedObject private var holiday: Holiday = .shared
     @Environment(\.colorScheme) private var colorScheme
     /// Opening a window is the owner's job — the popover doesn't know about window controllers.
     /// Deliberately not defaulted: a no-op default would let a future call site forget the
     /// handler and ship a gear button that depresses and does nothing, with no compiler error.
     /// The preview passes an explicit `{}`.
     var onOpenSettings: () -> Void
-    /// Opens the device test, from the support card or the "Help test it" link on a mouse with
-    /// limited support.
+    /// Opens the device test, from the support card or the "Help test it" link on an untested
+    /// mouse or one with limited support.
     /// Not defaulted, for the same reason as `onOpenSettings`.
     var onOpenDeviceTest: () -> Void
     /// Opens the lighting test for an untested keyboard or mousepad, from its card.
@@ -75,7 +79,7 @@ struct PopoverView: View {
     /// For `render-ui stages`: open with the DPI card in Edit mode.
     var previewEditingStages = false
 
-    enum Page { case main, color, buttons, usage, profiles, whatsNew }
+    enum Page { case main, color, buttons, usage, profiles, whatsNew, leaderboard }
     @State private var page: Page = .main
     /// The popover is on screen. Its hosting controller outlives each showing, so views here
     /// stay mounted while it's closed; anything periodic has to check this.
@@ -174,6 +178,7 @@ struct PopoverView: View {
             case .usage: usagePage.transition(.move(edge: .trailing))
             case .profiles: profilesPage.transition(.move(edge: .trailing))
             case .whatsNew: whatsNewPage.transition(.move(edge: .trailing))
+            case .leaderboard: leaderboardPage.transition(.move(edge: .trailing))
             }
         }
         .frame(width: popoverWidth)
@@ -183,6 +188,8 @@ struct PopoverView: View {
         // main page's height instead of resizing once the transition finishes.
         .onPreferenceChange(HeightKey.self) { if $0 > 0 { mainHeight = $0 } }
         .animation(.easeInOut(duration: 0.26), value: page)
+        // Wider by a branch each side while the decorations are on; the pages keep their width.
+        .holidayPopoverDecorations()
         .overlay {
             if appearance.look(systemIsDark: colorScheme == .dark).hasGreenEdge {
                 // Follows the body's rounded outline; the arrow above it has no edge.
@@ -293,6 +300,15 @@ struct PopoverView: View {
         }
     }
 
+    /// The Santa leaderboard, Dec 1 to Jan 6, from the score line's link.
+    private var leaderboardPage: some View {
+        ScrollView {
+            HolidayLeaderboardPage(onBack: { page = .main })
+                .frame(width: subPageWidth)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
     private var profilesPage: some View {
         ScrollView {
             ProfilesView(controller: controller, remapper: remapper, onBack: { page = .main }, width: subPageWidth)
@@ -315,6 +331,7 @@ struct PopoverView: View {
     private var mainPage: some View {
         VStack(alignment: .leading, spacing: 10) {
             headerCard
+            HolidayHeadline()
             if let card = supportCard { supportCardView(card) }
             if let version = updateChecker.latestVersion { updateCard(version) }
             // Never both: an update waiting to be installed is the more useful thing to say
@@ -327,6 +344,12 @@ struct PopoverView: View {
             case .heldByAnotherApp?: heldByAnotherAppNotice
             case nil: EmptyView()
             }
+            // The holiday banner, or the last-day notice: only when the app has nothing of its
+            // own to say. Its notices, and setting up permissions, always come first.
+            if supportCard == nil, updateChecker.latestVersion == nil, updateChecker.justUpdatedTo == nil,
+               offlineNotice == nil, !needsPermission {
+                HolidayNotice(themeName: appearance.theme.title)
+            }
             // Nothing to put beside the no-mouse card: it says what to do, across the page.
             if twoColumns && !(noMouse && accessories.available.isEmpty) {
                 // Status on the left, settings on the right. Accessories go under the status,
@@ -334,6 +357,8 @@ struct PopoverView: View {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 10) {
                         statusCards
+                        // Dec 24 to 26 only: the presents, under the battery.
+                        HolidayPresentsCard()
                         if !noMouse { accessoriesSection }
                     }
                     .frame(width: columnWidth, alignment: .top)
@@ -346,7 +371,9 @@ struct PopoverView: View {
                 statusCards
                 mouseSettings
                 accessoriesSection
+                HolidayPresentsCard()
             }
+            HolidayScoreLine(onLeaderboard: { page = .leaderboard })
             footer
         }
         .padding(12)
@@ -398,11 +425,13 @@ struct PopoverView: View {
             // stays active so you can retry.
             if controller.deviceHasBattery {
                 batteryCard.opacity(controller.connected ? 1 : 0.55)
+                    .holidayPeekSpot(.popover)
             }
             // Live mouse-config sections: dim AND disable while disconnected.
             dpiCard
                 .disabled(!controller.connected)
                 .opacity(controller.connected ? 1 : 0.45)
+                .holidayPeekSpot(.popover)
         }
     }
 
@@ -506,11 +535,15 @@ struct PopoverView: View {
             HStack(spacing: 10) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 9).fill(Color.razerGreenBright.opacity(0.20))
-                    Image(nsImage: MenuBarIcon.mouseModel(pid: controller.deviceID, razerCutout: controller.deviceHasLighting, pointSize: 20))
-                        .renderingMode(.template)
-                        .resizable().scaledToFit()
-                        .frame(width: 19, height: 19)
-                        .foregroundStyle(Color.razerGreenBright)
+                    if holiday.isFestive {
+                        HolidayHeaderIcon().frame(width: 24, height: 24)
+                    } else {
+                        Image(nsImage: MenuBarIcon.mouseModel(pid: controller.deviceID, razerCutout: controller.deviceHasLighting, pointSize: 20))
+                            .renderingMode(.template)
+                            .resizable().scaledToFit()
+                            .frame(width: 19, height: 19)
+                            .foregroundStyle(Color.razerGreenBright)
+                    }
                 }
                 .frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 1) {
@@ -553,7 +586,7 @@ struct PopoverView: View {
     /// only the card pointing at another link: the device test runs over the cable or dongle.
     private var supportCard: SupportPromptView.Card? {
         guard controller.connected, let pid = controller.deviceID, supportPrompt.showsCard(pid: pid) else { return nil }
-        let card = SupportPromptView.card(pid: pid)
+        let card = SupportPromptView.card(pid: pid, retest: supportPrompt.isRetest(pid: pid), version: supportPrompt.version)
         return !controller.deviceIsBluetooth || card.otherLinksOnly ? card : nil
     }
 
@@ -576,16 +609,23 @@ struct PopoverView: View {
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 if card.otherLinksOnly {
-                    // Nothing to run on this link: the card only points at another one.
-                    Button("Got It") { supportPrompt.markDeclined(pid: pid) }
-                        .buttonStyle(RazerProminentButtonStyle())
-                        .controlSize(.small)
-                } else {
-                    Button("Hide") { supportPrompt.markDeclined(pid: pid) }
+                    // Nothing to run on this link: the card only points at another one. It
+                    // gets no window each release, so the card has the lasting "no" itself.
+                    Button("Don't Ask Again") { supportPrompt.markDeclined(pid: pid) }
                         .buttonStyle(.plain)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
-                        .help("Hide this card. \"Help test it\" stays under the mouse name.")
+                        .help("Stop asking about this mouse's other connections.")
+                    Button("Got It") { supportPrompt.hideCard(pid: pid) }
+                        .buttonStyle(RazerProminentButtonStyle())
+                        .controlSize(.small)
+                        .help("Hide this card until the next update.")
+                } else {
+                    Button("Not Now") { supportPrompt.hideCard(pid: pid) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .help("Hide this card until the next update. \"Help test it\" stays under the mouse name.")
                     Button("Run the Test", action: onOpenDeviceTest)
                         .buttonStyle(RazerProminentButtonStyle())
                         .controlSize(.small)
@@ -604,6 +644,7 @@ struct PopoverView: View {
             return false
         }()
         return PopoverStatus.headerSubtitle(connected: controller.connected, supported: controller.deviceSupported,
+                                            listed: controller.deviceID.flatMap(RazerDevices.info(pid:)) != nil,
                                             reconnecting: reconnecting, onBluetooth: controller.bluetoothMouse != nil,
                                             deviceKnown: controller.deviceName != nil,
                                             held: controller.heldByAnotherApp)
@@ -1057,6 +1098,8 @@ struct PopoverView: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.primary.opacity(0.1))
                     Capsule().fill(batteryColor)
+                        // Candy cane in December, unless the colour is saying "getting low".
+                        .holidayBarStripes((controller.batteryPercent ?? 0) >= Battery.midThresholdPercent)
                         .frame(width: max(6, geo.size.width * batteryLevel))
                         .animation(.easeInOut, value: batteryLevel)
                 }
@@ -1198,6 +1241,7 @@ struct PopoverView: View {
                 }
                 .tint(.razerGreen)
                 .controlSize(.small)
+                .holidaySliderStripes((dpiValue - 100) / max(1, Double(controller.deviceMaxDPI) - 100))
                 .scrollAdjusts($dpiValue, in: 100...Double(controller.deviceMaxDPI), snap: 50, onCommit: commitDPI)
             }
             HStack(spacing: 6) {
@@ -1420,6 +1464,7 @@ struct PopoverView: View {
                 }
                 .tint(.razerGreen)
                 .controlSize(.small)
+                .holidaySliderStripes((sleepTimeoutValue - 60) / 840)
                 .scrollAdjusts($sleepTimeoutValue, in: 60...900, snap: 15) { controller.setSleepTimeout(Int($0)) }
             }
             .disabled(controller.sleepTimeout == nil)
@@ -1749,6 +1794,7 @@ struct PopoverView: View {
                     }
                 }
                 .frame(maxWidth: .infinity))
+                .holidayPeekSpot(.popover)
             }
         }
     }

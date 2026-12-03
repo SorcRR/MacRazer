@@ -3,6 +3,7 @@
 
 import AppKit
 import Combine
+import MacRazerHoliday
 
 /// The theme picked in Settings › Appearance.
 enum PopoverTheme: String, CaseIterable, Identifiable {
@@ -89,18 +90,22 @@ final class AppearanceSettings: ObservableObject {
     @Published var glass: Bool {
         didSet { defaults.set(glass, forKey: Self.glassKey) }
     }
-    /// The popover in two columns even with only the mouse. Off by default; see `PopoverLayout`.
+    /// The popover in two columns even with only the mouse. Until the person picks, on for a
+    /// small screen and off for a big one; see `PopoverLayout`.
     @Published var twoColumns: Bool {
         didSet { defaults.set(twoColumns, forKey: Self.twoColumnsKey) }
     }
 
-    init(defaults: UserDefaults = .standard) {
+    /// `screenHeight` is the usable height of the screen with the menu bar, for the default.
+    /// `NSScreen.main` would be the screen with the key window, which at launch can be any.
+    init(defaults: UserDefaults = .standard, screenHeight: CGFloat? = NSScreen.screens.first?.visibleFrame.height) {
         self.defaults = defaults
         // An unknown stored value (a theme removed in a later version) falls back to System
         // rather than failing.
         theme = defaults.string(forKey: Self.themeKey).flatMap(PopoverTheme.init(rawValue:)) ?? .system
         glass = defaults.object(forKey: Self.glassKey) as? Bool ?? false
-        twoColumns = defaults.bool(forKey: Self.twoColumnsKey)
+        twoColumns = defaults.object(forKey: Self.twoColumnsKey) as? Bool
+            ?? PopoverLayout.twoColumnsByDefault(screenHeight: screenHeight)
     }
 
     func look(systemIsDark: Bool) -> PopoverLook {
@@ -119,6 +124,9 @@ final class AppearanceSettings: ObservableObject {
         windows.add(window)
         let look = windowLook ?? look(systemIsDark: NSApplication.shared.effectiveAppearance.isDark)
         WindowBackdrop.apply(look, to: window)
+        // Candy canes and snow behind the content in December; nothing the rest of the year.
+        let container = WindowBackdrop.container(of: window)
+        if container.decor == nil { container.setDecor(HolidayWindowDecor.makeView(for: window)) }
     }
 
     /// Re-applies a look to every tracked window. Takes the look rather than working it out
@@ -138,6 +146,16 @@ enum PopoverLayout {
     /// The popover's width in one column.
     static let oneColumnWidth: CGFloat = 380
 
+    /// Below this usable height (13- to 15-inch laptops at their default scaling) one column can run off
+    /// the bottom with a few sections open, so two columns is the default there.
+    static let smallScreenHeight: CGFloat = 1000
+
+    /// The setting's default until the person picks: two columns on a small screen.
+    static func twoColumnsByDefault(screenHeight: CGFloat?) -> Bool {
+        guard let screenHeight else { return false }
+        return screenHeight < smallScreenHeight
+    }
+
     /// Two columns when the person picked them, and always with more than one Razer device
     /// connected: a keyboard or mousepad under the mouse's column would push the popover
     /// off a small screen.
@@ -149,53 +167,145 @@ enum PopoverLayout {
 /// Puts a `PopoverLook` on an ordinary window: the same glass, solid colour or green tint as
 /// the popover, so Settings and the other windows match it.
 ///
-/// Like the popover's backdrop, the glass and the tint sit in the window's frame view, just
-/// under the content, so they also cover the title bar.
+/// The glass and the tint have to cover the title bar too, so the window gets a full-size
+/// content view and they sit at the back of it, in a `WindowBackdropContainer` that holds the
+/// window's own content. They used to go in the window's frame view, which reaches the title
+/// bar without that, but AppKit logs a warning for any view added there.
 @MainActor
 enum WindowBackdrop {
-    private static let glassID = NSUserInterfaceItemIdentifier("MacRazer.windowGlass")
-    private static let tintID = NSUserInterfaceItemIdentifier("MacRazer.windowTint")
-
     static func apply(_ look: PopoverLook, to window: NSWindow) {
         window.appearance = NSAppearance(named: look.appearanceName)
         // The title bar shows whatever is behind it, so it matches the rest of the window
         // instead of drawing its own grey strip.
         window.titlebarAppearsTransparent = true
-        let (glass, tint) = layers(in: window)
+        let container = container(of: window)
         if look.isGlass {
             window.isOpaque = false
             window.backgroundColor = .clear
-            glass?.isHidden = false
-            tint?.fill = look.backdropColor
+            container.glass.isHidden = false
+            container.tint.fill = look.backdropColor
         } else {
             window.isOpaque = true
             window.backgroundColor = look.backdropColor
-            glass?.isHidden = true
-            tint?.fill = nil
+            container.glass.isHidden = true
+            container.tint.fill = nil
         }
     }
 
-    /// The window's glass and tint views, added the first time.
-    private static func layers(in window: NSWindow) -> (NSVisualEffectView?, PopoverBackdropView?) {
-        guard let content = window.contentView, let frameView = content.superview else { return (nil, nil) }
-        if let glass = frameView.subviews.first(where: { $0.identifier == glassID }) as? NSVisualEffectView,
-           let tint = frameView.subviews.first(where: { $0.identifier == tintID }) as? PopoverBackdropView {
-            return (glass, tint)
-        }
-        let glass = NSVisualEffectView(frame: frameView.bounds)
-        glass.identifier = glassID
+    /// The window's container, put in the first time. The content keeps the size and place it
+    /// had, and so does the window.
+    static func container(of window: NSWindow) -> WindowBackdropContainer {
+        if let container = window.contentViewController as? WindowBackdropContainer { return container }
+        let content = window.contentViewController ?? {
+            // A window given a bare view rather than a controller.
+            let holder = NSViewController()
+            holder.view = window.contentView ?? NSView()
+            return holder
+        }()
+        let frame = window.frame
+        // Content already laid out under the title bar (Settings) stays at the top. Any other
+        // content stays below the title bar, so the strip is still the window's to drag by.
+        let underTitleBar = window.styleMask.contains(.fullSizeContentView)
+        // The strip the content keeps clear of, and adds to the size it asks the window for:
+        // the frame less the content rect, worked out before the content rect covers it.
+        let titleBar = underTitleBar ? 0 : frame.height - window.contentRect(forFrameRect: frame).height
+        window.styleMask.insert(.fullSizeContentView)
+        let container = WindowBackdropContainer(content: content, titleBarHeight: titleBar)
+        container.view.frame = NSRect(origin: .zero, size: window.contentRect(forFrameRect: frame).size)
+        window.contentViewController = container
+        window.setFrame(frame, display: false)
+        // A hosting controller's size only reaches the window on its first layout pass, so a
+        // new window is still a 1-point sliver here. Give it its size now, so a `center()`
+        // that follows centers the real window, and it doesn't grow out from that point later.
+        let fitted = container.view.fittingSize
+        if fitted.width > 1, fitted.height > titleBar + 1 { window.setContentSize(fitted) }
+        return container
+    }
+}
+
+/// A tracked window's content view controller: the glass, the tint and the holiday decor at
+/// the back, and the window's own content controller in front of them.
+@MainActor
+final class WindowBackdropContainer: NSViewController {
+    let content: NSViewController
+    let glass = NSVisualEffectView()
+    let tint = PopoverBackdropView()
+    private(set) var decor: NSView?
+    /// The title bar strip the content sits below, or 0 for content laid out under it.
+    /// Measured once, when the window is first tracked. That holds for the windows tracked
+    /// today, none of which has a toolbar or goes full screen. A window that does would need
+    /// this to follow `window.contentLayoutRect` instead.
+    private let titleBarHeight: CGFloat
+
+    init(content: NSViewController, titleBarHeight: CGFloat) {
+        self.content = content
+        self.titleBarHeight = titleBarHeight
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func loadView() {
+        let view = NSView()
         // The popover's own material, so a window and the popover read as the same glass.
         glass.material = .popover
         glass.blendingMode = .behindWindow
         // Stay glass when the window isn't key, rather than going flat grey.
         glass.state = .active
-        glass.autoresizingMask = [.width, .height]
-        let tint = PopoverBackdropView(frame: frameView.bounds)
-        tint.identifier = tintID
-        tint.autoresizingMask = [.width, .height]
-        frameView.addSubview(glass, positioned: .below, relativeTo: content)
-        frameView.addSubview(tint, positioned: .below, relativeTo: content)
-        return (glass, tint)
+        for layer in [glass, tint] as [NSView] {
+            layer.frame = view.bounds
+            layer.autoresizingMask = [.width, .height]
+            view.addSubview(layer)
+        }
+        addChild(content)
+        let inner = content.view
+        inner.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(inner)
+        NSLayoutConstraint.activate([
+            inner.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            inner.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            inner.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            inner.topAnchor.constraint(equalTo: view.topAnchor, constant: titleBarHeight),
+        ])
+        self.view = view
+        forwardSize(of: content)
+    }
+
+    /// Puts the holiday background between the tint and the content, once.
+    func setDecor(_ decor: NSView) {
+        guard self.decor == nil else { return }
+        self.decor = decor
+        decor.frame = view.bounds
+        decor.autoresizingMask = [.width, .height]
+        view.addSubview(decor, positioned: .below, relativeTo: content.view)
+    }
+
+    /// A hosting controller's `preferredContentSize` changes during its view's layout, with
+    /// no key-value notice, and `preferredContentSizeDidChange(for:)` isn't called on a parent
+    /// either. The layout pass is the one moment to notice it.
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        forwardSize(of: content)
+    }
+
+    /// A hosting controller asks for the size of its content, and only resizes the window
+    /// itself while it is the window's content view controller, which is now this one. So the
+    /// request is passed on, with the title bar strip added when the content sits below it,
+    /// and the window is resized here, keeping its top edge where it was, as AppKit does.
+    private func forwardSize(of content: NSViewController) {
+        let size = content.preferredContentSize
+        guard size.width > 0, size.height > 0 else { return }
+        let wanted = NSSize(width: size.width, height: size.height + titleBarHeight)
+        preferredContentSize = wanted
+        // Within half a point is the size already: AppKit rounds a frame to the display's
+        // pixels, and an exact compare would resize again on every layout pass.
+        guard let window = view.window, window.contentView === view,
+              abs(view.frame.width - wanted.width) > 0.5 || abs(view.frame.height - wanted.height) > 0.5 else { return }
+        let old = window.frame
+        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: wanted))
+        frame.origin = NSPoint(x: old.minX, y: old.maxY - frame.height)
+        window.setFrame(frame, display: window.isVisible)
     }
 }
 

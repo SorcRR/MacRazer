@@ -460,6 +460,7 @@
       "activeStageByte" : 4,
       "firstStageNumber" : 1,
       "maxProbe" : 26000,
+      "onboardSlot" : 2,
       "original" : 6400,
       "readBack" : 6350,
       "restored" : true,
@@ -728,9 +729,17 @@
       "dimShown" : true,
       "dimmed" : true,
       "groups" : {
-        "LOGO" : 10
+        "BACKLIGHT" : 13,
+        "LEFT_SIDE" : 16,
+        "LOGO" : 10,
+        "RIGHT_SIDE" : 15,
+        "SCROLL" : 11,
+        "UNDERGLOW" : 14,
+        "ZERO" : 12
       },
+      "onboardSlot" : 2,
       "redShown" : true,
+      "redSkipped" : true,
       "restored" : true,
       "turnedRed" : true
     },
