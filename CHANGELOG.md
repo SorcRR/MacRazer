@@ -10,6 +10,10 @@ expect rough edges until 1.0.
 - **Runs on macOS 13 Ventura.** The same download works on Ventura now, as well as on macOS 14
   and later. Nothing else changes on newer macOS. Three icons are new in later macOS, so
   Ventura shows a similar older icon in their place.
+- **Naga Trinity side plates on the Buttons page.** The 7 and 12 button side plates type
+  number keys, not mouse buttons, so the page never heard them and didn't say why. It now
+  says so when a Naga Trinity is connected. Remapping them on the mouse itself is being
+  looked at.
 - **Huntsman Mini keyboard lighting.** It gets its own card in the popover, for its colour,
   effect and brightness, like the Cynosa Chroma. It's untested, so the card offers the
   lighting test. The Japanese layout is listed too.
@@ -23,8 +27,105 @@ expect rough edges until 1.0.
 - **Test an untested accessory from its tag.** The orange UNTESTED tag on a keyboard,
   mousepad or dock card now has a play icon. Click it to open the lighting test, even while
   the card is closed.
+- **Gestures that follow the pointer.** In a gesture, Mission Control, Space Left and Space
+  Right no longer type a keyboard shortcut. They are driven as the trackpad's own dock swipe
+  events, so the Spaces transition or Mission Control follows the pointer while the button is
+  held, and the Dock finishes it or snaps it back when you let go. With the default slots the
+  desktop moves with the hand, as on a trackpad. After a 12 point dead zone the stronger axis
+  is locked. A hold heading for another action can still turn into a swipe until that fires at
+  50 points. The direction follows your slots: moving towards the slot that holds Space Left
+  goes to the Space on the left. Moving back past the start goes into the opposite slot's
+  swipe only when that is the same swipe the other way, and otherwise stops at the start, so
+  a swipe up taken back down never turns into the Launchpad below it. Letting go sends the end
+  with the hand's velocity, so a flick finishes a short swipe, and cancels when the pointer was
+  coming back at 100 points per second or more. Slower counts as a stop, so settling and then
+  nudging back a point or two before letting go still finishes a swipe that is nearly done. The
+  end is sent again after 0.2 s and 0.5 s in case the Dock misses it, and a hold that ends
+  early, or a quit during one, cancels an open swipe. App Exposé follows the pointer too. Each
+  of them does so only while its gesture is on in System Settings › Trackpad › More Gestures
+  (Mission Control, Swipe between full-screen applications for the Spaces, and App Exposé,
+  which is off out of the box), as the Dock ignores the swipe otherwise. Then the slot is its
+  keyboard shortcut, fired once at 50 points. The settings are read at each press of the
+  button. Launchpad, a custom shortcut, a media key or a mouse click in a slot fire once at 50
+  points too. macOS 27 ignores these event fields, so there each frame goes out as one event
+  with the swipe attached as an IOHIDEvent, through private IOKit and SkyLight calls looked up
+  at run time, and signed by the Natural scrolling setting so it still goes the way of your
+  slots. If one of those calls is missing, the four presets stay keyboard shortcuts (⌃↑ ⌃↓ ⌃←
+  ⌃→), which have to be on in System Settings › Keyboard › Keyboard Shortcuts › Mission
+  Control. The event formats are undocumented macOS behaviour, learned from Mac Mouse Fix, the
+  macOS 27 sign from OpenLogi (both credited in NOTICE.md), and written independently. Tried
+  on a real mouse on macOS 26.3: the Spaces animation follows the pointer for horizontal
+  swipes and a vertical swipe was driven; App Exposé as a swipe did nothing there, with its
+  trackpad gesture off. On macOS 27.2.1, with a Cobra HyperSpeed over Bluetooth, the Spaces
+  and Mission Control swipes follow the pointer too, and did nothing with their trackpad
+  gestures off. The shortcuts in their place then are covered by unit tests but not yet tried
+  on the mouse. Not tried on macOS 27: App Exposé as a swipe with its trackpad gesture on, and
+  Natural scrolling turned off. The constants have not been tuned.
+- **A setting to turn off the swipes that follow the pointer.** The gesture editor has a
+  checkbox, "Mission Control and Spaces follow the pointer", on by default. Off, in a gesture
+  Mission Control, App Exposé and the two Space presets fire once as their keyboard shortcuts
+  when the pointer has moved 50 points, like any other action, for mouse buttons and for the
+  DPI button's long press alike. It is one setting for the app, not per mouse and not part of
+  a profile. Changing it during a hold ends the hold and cancels an open swipe. The checkbox
+  shows only where macOS can do the swipes that follow the pointer.
+- **The Cobra HyperSpeed's DPI button over Bluetooth.** It can be remapped as the Basilisk V3
+  X HyperSpeed's can: a function the mouse can do itself (a mouse button, a key it can type)
+  is written to the button's entry (0x60) and works without MacRazer. Anything else, a gesture
+  included, works through the mouse's driver mode: while the button has such an action,
+  MacRazer switches the mouse to it, and the firmware stops acting on the button and reports
+  it as two private keys, one when a short press is let go and one held from about a second
+  into a long press until the release. A gesture is hold and swipe: hold the button until it
+  starts, then swipe, and Mission Control and the Spaces follow the pointer; if the mouse
+  disconnects during a swipe, the swipe snaps back. A short press runs the gesture's Click, a
+  long press let go without a swipe its Hold, a sixth slot only this button has. Click starts
+  as DPI Cycle, which MacRazer carries out by stepping the DPI stage, as the firmware no longer
+  does in driver mode, so a short press still cycles DPI. Hold starts as None, and None and DPI
+  Cycle are choices of their own in every slot. Any other action runs on a short press, and on
+  a long press as soon as the firmware recognises it, about a second in: once, and not again
+  when the button is let go. The entry keeps DPI Cycle, so with MacRazer closed the button
+  cycles DPI as it came. The Basilisk V3 X keeps its F20 bridge, unchanged, and driver mode
+  isn't used there.
+- **Driver mode is set up, kept up and given back.** It needs Accessibility and Input
+  Monitoring, and without them the button keeps cycling DPI. Accessibility granted while
+  MacRazer runs is picked up without a relaunch; Input Monitoring took effect only after a
+  reopen on macOS 26.3, so the Buttons page says so and has a Reopen MacRazer button, which
+  quits the way Quit does. The first time MacRazer finds Input Monitoring is what the DPI
+  button is missing, it asks macOS for it, so that macOS lists MacRazer there with a switch;
+  the page's Input Monitoring button asks too. On macOS 27.2.1 with an ad-hoc signed build,
+  after a `tccutil reset`, MacRazer still did not appear in the list and had to be added with
+  the + button; the cause is not established. Driver mode doesn't survive the mouse sleeping or
+  reconnecting, so MacRazer sets it on each connection and after a wake, checks it about every
+  30 seconds, and tries a failed change at most 3 times per connection. After waking, the Cobra
+  HyperSpeed accepts driver mode and reads it back, then resets itself to normal mode as it
+  finishes starting, which left gestures dead and the button cycling DPI for up to 30 seconds.
+  So MacRazer reads the mode again 1 second and 3 seconds after setting it on a new connection
+  or after a wake, and puts it back if it went. While it is on, the mouse's own notifications
+  that it is starting up or going to sleep, or that its firmware changed the DPI, have it read
+  at once, at most once a second; a DPI change MacRazer made in the last 2 seconds doesn't
+  count. Normal mode is written back when the action is cleared and when MacRazer quits, while
+  the mouse is connected, and no longer to a mouse that just reconnected: the mode doesn't
+  outlast a disconnect. After a crash the button does nothing until the mouse sleeps or
+  MacRazer runs again and gives the mode back. On a real Cobra HyperSpeed a trace captured the
+  mode write taken and read back, the link staying up, the two keys as described and normal
+  mode restored on quit, and the finished feature was then used on it. The fix for the wake
+  came from a trace and hasn't been tried on the mouse yet. The device-mode key and the key
+  report were learned from OpenRazer, OpenSnek, OpenSynapse and ergo-control (credited in
+  NOTICE.md); no code from them is used.
+- **A gesture trace for bug reports.** The hidden `gestureDebugLog` default writes a trace to
+  `~/Library/Logs/MacRazer/gesture.log`: gesture holds, pointer movement, how dock swipes are
+  sent on this Mac, F20 timing, the mouse's raw HID reports (never which key a keyboard typed,
+  only F13 to F20), Razer's Bluetooth characteristics, read-only probes once per connection,
+  device-mode changes and the DPI button's private keys.
 
 ### Changed
+- **The Naga Trinity's test reads its side keypad on the profile in use.** The test already
+  read the button table, but only on the first onboard profile. It now also reads the side
+  plate's buttons on the profile the mouse says it's using, or the first one if it doesn't
+  say. It only reads, and changes nothing on the mouse. The answers show where a remap on
+  the mouse itself would have to go.
+- **Viper V4 Pro polling rate over its dongle.** The picker is back. It was hidden after two
+  tests where the rate didn't change, and a newer test changed it fine. It's still marked
+  untested, so the test keeps asking until more owners confirm it.
 - **The Razer Cobra and Cobra Pro ask for a test.** They were marked fully supported from
   the start, with OpenRazer's values, but nobody had tested them with MacRazer. Their controls
   stay as they were. Now the app asks owners to run the device test, and asks again on each
@@ -66,6 +167,14 @@ expect rough edges until 1.0.
   a report shows this was the cause.
 - **Ornata V3 Tenkeyless tested.** Brightness and a static colour both worked in two reports,
   so its UNTESTED tag comes off.
+- **The DPI button's write checks first.** On both mice, MacRazer reads the DPI button's entry
+  before every write and writes nothing if it can't confirm the entry is the DPI button, or
+  while the mouse is on an onboard profile other than 1, which the write doesn't reach. Over
+  something saved there that it doesn't recognise, such as a macro from another app, it writes
+  only DPI Cycle, the button's own function: the section offers that as Restore DPI Cycle, so
+  the button is never stuck with it. It reads the entry back after, and says plainly if the
+  mouse didn't take the change. The section is called DPI Button now, since DPI Cycle is also a
+  choice in it.
 
 ### Fixed
 - **Profiles icon on macOS 14.** The Profiles row in the popover had a blank icon on macOS 14,

@@ -681,10 +681,10 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertFalse(RazerDevices.usesPollingRate2(pid: 0x008D))
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x008D), [Razer.logoLed, Razer.scrollLed])
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x008D), 20000)
-        // Viper V4 Pro: the cable passed polling, the dongle didn't take the rate.
+        // Viper V4 Pro: the cable passed polling; the dongle passed once (fw v1.2) after two fails.
         XCTAssertEqual(RazerDevices.support(pid: 0x00E5), .full)
         XCTAssertEqual(RazerDevices.unverified(pid: 0x00E6), [.polling])
-        XCTAssertTrue(RazerDevices.ignoresPollingWrites(pid: 0x00E6), "the picker is hidden there")
+        XCTAssertFalse(RazerDevices.ignoresPollingWrites(pid: 0x00E6), "the picker shows again")
         XCTAssertFalse(RazerDevices.ignoresPollingWrites(pid: 0x00E5))
         XCTAssertTrue(RazerDevices.ask(pid: 0x00E6).needsReport, "the test still tries polling")
         // The Joro is a keyboard, so it's never taken for the mouse.
@@ -760,7 +760,10 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.supportsDpiButtonBinding(pid: 0x00BA))
         XCTAssertTrue(RazerDevices.supportsSleepTimeout(pid: 0x00BA))
         XCTAssertTrue(RazerDevices.supportsStageEditing(pid: 0x00BA))
-        XCTAssertFalse(RazerDevices.supportsDpiButtonBinding(pid: 0x00DC))
+        XCTAssertTrue(RazerDevices.supportsDpiButtonBinding(pid: 0x00DC),
+                      "the Cobra's DPI button, entry 0x60, seen taking F20 on hardware")
+        XCTAssertTrue(RazerDevices.hasMultiFunctionTrigger(pid: 0x00BA))
+        XCTAssertFalse(RazerDevices.hasMultiFunctionTrigger(pid: 0x00DC), "the Basilisk's note isn't the Cobra's")
         XCTAssertFalse(RazerDevices.supportsSleepTimeout(pid: 0x00DC))
         XCTAssertFalse(RazerDevices.supportsStageEditing(pid: 0x00DC))
         XCTAssertTrue(RazerDevices.verifiesBrightnessWrite(pid: 0x00BA))

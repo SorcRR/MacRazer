@@ -657,11 +657,63 @@ enum DeviceTestSteps {
         let channel = FixedTransactionChannel(base: device, standard: ids.standard, matrix: ids.matrix,
                                               overrides: registry?.transactionOverrides ?? [:])
         var data = readCapabilities(channel)
+        // Before the table sweep: it sends the same command, so a late reply from its last
+        // id could pass for a keypad answer. The read before this one is a different command.
+        if registry?.sideKeysTypeNumbers == true {
+            data.reads += readSideKeypad(channel, activeSlot: activeSlot(in: data.reads))
+        }
         let probes = data.reads.filter { $0.name == "buttonFunction" && $0.answer == .answered }
         if !probes.isEmpty {
             data.buttonTable = readButtonTable(channel, answered: probes.compactMap(\.response))
         }
         return data
+    }
+
+    /// The Naga Trinity's 7 button ring (ids 80-86, 0x50-0x56) and five ids past it, where a
+    /// 12 button plate's entries would likely be. One report read the ring as keys 1-7, but
+    /// `readButtonTable` sends VARSTORE (slot 1) and that owner was on slot 2. These reads ask
+    /// the other slots, so a report can show whether 02/8C's first argument picks the slot,
+    /// before anything writes to the table.
+    static let sideKeypadIds = UInt8(0x50)...0x5B
+
+    /// Slot 0, which over Bluetooth on the Basilisk V4 Pro means the slot in use, then the
+    /// active slot, or slot 1 when the mouse didn't say. Slot 1 is asked here too, though the
+    /// table sweep reads it: the sweep may not run, may stop before 0x50, and drops empty
+    /// entries.
+    static func sideKeypadSlots(activeSlot: UInt8?) -> [UInt8] {
+        [0x00, activeSlot ?? 0x01]
+    }
+
+    /// The slot the `activeProfileSlot` read answered with, when it's one a mouse can have.
+    static func activeSlot(in reads: [DeviceReport.CapabilityRead]) -> UInt8? {
+        guard let read = reads.first(where: { $0.name == "activeProfileSlot" }), read.answer == .answered,
+              let slot = read.response?.first, ActiveSlotChannel.slots.contains(slot) else { return nil }
+        return slot
+    }
+
+    /// `buttonFunctionRead` on each of `sideKeypadSlots`, for each of `sideKeypadIds`. Reads
+    /// only. Each is named for the slot it asked ("buttonFunctionSlot2"), since the answer's
+    /// first byte may echo another one. Every read is the same command, so a reply that
+    /// doesn't echo the id asked is a leftover from the last one and counts as no answer, as
+    /// in `readButtonTable`. A slot stops after three of those or timeouts in a row.
+    static func readSideKeypad(_ channel: DeviceProbeChannel, activeSlot: UInt8?) -> [DeviceReport.CapabilityRead] {
+        var reads: [DeviceReport.CapabilityRead] = []
+        for slot in sideKeypadSlots(activeSlot: activeSlot) {
+            var silent = 0
+            for id in sideKeypadIds {
+                var report = buttonFunctionRead(id)
+                report.arguments[0] = slot
+                var read = capabilityRead("buttonFunctionSlot\(slot)", report, channel)
+                if read.answer == .answered, read.response.map({ $0.count < 2 || $0[1] != id }) ?? true {
+                    read.answer = .noAnswer
+                    read.response = nil
+                }
+                silent = read.answer == .noAnswer ? silent + 1 : 0
+                reads.append(read)
+                if silent == 3 { break }
+            }
+        }
+        return reads
     }
 
     /// A button function table entry on the base layer: args [VARSTORE, id, layer 0], and
@@ -718,23 +770,26 @@ enum DeviceTestSteps {
     /// didn't come back. The answers are the evidence, so no exchanges are kept: they would
     /// only repeat them.
     static func readCapabilities(_ channel: DeviceProbeChannel) -> DeviceReport.CapabilitiesData {
-        DeviceReport.CapabilitiesData(reads: capabilityReads.map { name, report in
-            var read = DeviceReport.CapabilityRead(
-                name: name, commandClass: report.commandClass, commandId: report.commandId,
-                led: report.commandClass == 0x0F ? report.arguments[1] : nil, answer: .noAnswer)
-            do {
-                let answer = try channel.sendWithRetry(report, attempts: 1)
-                read.answer = .answered
-                read.response = Array(answer.arguments.prefix(capabilityResponseBytes))
-            } catch HIDDevice.HIDError.commandFailed {
-                read.answer = .failed
-            } catch HIDDevice.HIDError.notSupported {
-                read.answer = .notSupported
-            } catch {
-                read.answer = .noAnswer
-            }
-            return read
-        })
+        DeviceReport.CapabilitiesData(reads: capabilityReads.map { name, report in capabilityRead(name, report, channel) })
+    }
+
+    /// One read, asked once, with its answer sorted by what came back.
+    static func capabilityRead(_ name: String, _ report: RazerReport, _ channel: DeviceProbeChannel) -> DeviceReport.CapabilityRead {
+        var read = DeviceReport.CapabilityRead(
+            name: name, commandClass: report.commandClass, commandId: report.commandId,
+            led: report.commandClass == 0x0F ? report.arguments[1] : nil, answer: .noAnswer)
+        do {
+            let answer = try channel.sendWithRetry(report, attempts: 1)
+            read.answer = .answered
+            read.response = Array(answer.arguments.prefix(capabilityResponseBytes))
+        } catch HIDDevice.HIDError.commandFailed {
+            read.answer = .failed
+        } catch HIDDevice.HIDError.notSupported {
+            read.answer = .notSupported
+        } catch {
+            read.answer = .noAnswer
+        }
+        return read
     }
 
     // MARK: Bluetooth

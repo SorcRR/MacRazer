@@ -114,11 +114,40 @@ struct RazerDeviceInfo {
     /// serial of a covered model (one shared key) so data accumulates faster than a per-unit or
     /// per-PID table would.
     let dischargeCurveModelKey: String?
+    /// The DPI button can be rebound over Bluetooth: entry 0x60 of the mouse's function table
+    /// (`BLEProtocol.Key.dpiButtonGet`). Firmware functions are written there. Any other action
+    /// makes the button type F20 for `ButtonRemapper` to turn into it, or, on a mouse with
+    /// `dpiButtonPrivateKeys`, leaves DPI Cycle there and goes through driver mode instead.
     var supportsDpiButtonBinding = false
+    /// The DPI button reports itself as private keys in driver mode, so MacRazer handles it
+    /// there instead of through F20 (`ButtonRemapper`, `MouseController.setDpiDriverModeWanted`).
+    ///
+    /// Seen on a Cobra HyperSpeed over Bluetooth with `GestureDebugLog`. In normal mode the
+    /// DPI button is a tap and hold button in the firmware: entry 0x60 fires as a 50 ms pulse
+    /// when a short press is released, and a long hold fires entry 0x80, which is off from the
+    /// factory (`00 01 00`). So whatever 0x60 holds, F20 included, no hold of the button can
+    /// be seen. In driver mode (`BLEProtocol.DeviceMode`, written and read back on that mouse,
+    /// its link staying up, and normal mode restored after) the firmware stops acting on the
+    /// button and reports it in HID input report 4 instead: `short` (Synapse's "DPI cycle"
+    /// key) when a short press is released, then nothing held 55 ms later; `long` (its "AI
+    /// launcher" key) once the firmware recognises a long press, about a second after it
+    /// began, and nothing held exactly when the button comes up. That is a true hold with a
+    /// true release. The firmware no longer cycles DPI itself in driver mode, so MacRazer
+    /// does that on a short press (`MouseController.cycleDpiStage`).
+    ///
+    /// What the hardware does wins over what the protocol suggests: another project saw its
+    /// Bluetooth link fail when writing driver mode on a Basilisk V3 X HyperSpeed, so this is
+    /// set only for a mouse seen doing all of the above.
+    var dpiButtonPrivateKeys: DpiButtonPrivateKeys? = nil
+    /// The Basilisk V3 X's Multi-function (HyperShift) trigger, an onboard modifier its
+    /// Bluetooth firmware doesn't let anything remap. The Buttons page says so.
+    var hasMultiFunctionTrigger = false
     var supportsSleepTimeout = false
     /// Read the side buttons' entries in the mouse's function table over Bluetooth and offer to
     /// put them back when something (Razer Synapse) saved other functions there
-    /// (`SideButtonReset`). Off for any mouse whose remaps MacRazer writes to that table itself.
+    /// (`SideButtonReset`). Off for any mouse whose side-button remaps MacRazer writes to that
+    /// table itself (#55). The DPI button's entry (0x60, `supportsDpiButtonBinding`) is not a
+    /// side button's, so a mouse can have both: neither reads or writes the other's entries.
     var detectsOnboardSideButtonRemaps = false
     var supportsStageEditing = false
     /// Read brightness back after setting it, and treat a mismatch as a failed write.
@@ -152,8 +181,8 @@ struct RazerDeviceInfo {
     /// doesn't offer to edit it, since an edit wouldn't change what the button does.
     var buttonIgnoresStageTable = false
     /// True on a link whose reports show it acknowledging a polling write and keeping its old
-    /// rate (the Viper V4 Pro's dongle). The popover hides the picker there and a profile
-    /// doesn't write the rate. The device test still tries it, so a report can lift this.
+    /// rate. The popover hides the picker there and a profile doesn't write the rate. The
+    /// device test still tries it, so a report can lift this. No row sets it right now.
     var ignoresPollingWrites = false
     /// True for a mouse whose light has one colour of its own (the DeathAdder Essential's is
     /// green): only brightness changes it, so the popover hides colours and effects.
@@ -173,6 +202,14 @@ struct RazerDeviceInfo {
     /// the other's dongle. Nil means the name without its link in brackets. Only for pairing
     /// rows; usage stats and the UI still use `name`.
     var model: String? = nil
+    /// True for a mouse whose side keypad plates type keyboard keys (1, 2, 3 and on), not
+    /// mouse buttons. One Naga Trinity report read ids 80-86 of its button table (on slot 1,
+    /// not the slot in use) as keyboard keys 1-7, likely the 7 button ring. The event tap
+    /// can't tell those keys from the real keyboard, so the Buttons page never hears them and
+    /// says so instead. Remapping them needs a write to the mouse's own button table over
+    /// USB, which no report has confirmed. Its device test also reads those entries on the
+    /// slot in use (`DeviceTestSteps.readSideKeypad`), to find out where a write would go.
+    var sideKeysTypeNumbers = false
 }
 
 enum RazerDevices {
@@ -186,11 +223,21 @@ enum RazerDevices {
         // Over Bluetooth (vendor 0x068E). Hardware-verified with this app: battery, serial,
         // DPI stages and brightness on LOGO_LED, the same LED as over USB. Transaction ids
         // don't apply: BLE frames carry their own request id.
-        .init(pid: 0x00DC, name: "Razer Cobra HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobraPro, dischargeCurveModelKey: "cobra-hyperspeed", detectsOnboardSideButtonRemaps: true),
+        // The DPI button binding: the function table answers here (entries 0x04 and 0x05,
+        // `SideButtonReset`), and entry 0x60 took the F20 binding on a Cobra, whose DPI button
+        // then typed F20. Every write reads 0x60 first and goes ahead only when it reads as
+        // the DPI button (`BLEProtocol.parseDpiButtonBinding`, `BluetoothDevice.writeDpiCycleBinding`).
+        // Its firmware only ever fires 0x60 when a short press is released, so actions MacRazer
+        // carries out (a gesture held and swiped among them) use driver mode and the private
+        // keys it reports instead of F20 (`dpiButtonPrivateKeys`).
+        .init(pid: 0x00DC, name: "Razer Cobra HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobraPro, dischargeCurveModelKey: "cobra-hyperspeed", supportsDpiButtonBinding: true, dpiButtonPrivateKeys: .cobraHyperSpeed, detectsOnboardSideButtonRemaps: true),
         // Basilisk V3 X HyperSpeed over Bluetooth. The shared BLE layer covers battery, DPI,
         // stages and static lighting; the DPI Cycle assignment is handled by BluetoothDevice.
         // Its only lit zone is the scroll wheel, so brightness must target SCROLL_LED.
-        .init(pid: 0x00BA, name: "Razer Basilisk V3 X HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, supportsDpiButtonBinding: true, supportsSleepTimeout: true, supportsStageEditing: true, verifiesBrightnessWrite: true),
+        // Its DPI button keeps the F20 bridge (no `dpiButtonPrivateKeys`): nobody has checked
+        // on this mouse whether driver mode is safe to write over its link, and another project
+        // saw its Bluetooth link fail when the device mode was written.
+        .init(pid: 0x00BA, name: "Razer Basilisk V3 X HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, supportsDpiButtonBinding: true, hasMultiFunctionTrigger: true, supportsSleepTimeout: true, supportsStageEditing: true, verifiesBrightnessWrite: true),
         // Basilisk V3 Pro 35K over Bluetooth (two in-app reports on 0.7.0, no credit given). The
         // Bluetooth test is read-only: battery answered (99%), and so did the DPI stages read
         // (five stages from 400), sleep timeout, low battery level, button table and lighting
@@ -409,7 +456,7 @@ enum RazerDevices {
         // that isn't active is acked and changes nothing, which would explain both misses.
         // Lighting is hidden until a report shows it working. Its effects also go to each
         // zone (`effectZones`), in case ZERO_LED is the problem instead.
-        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery], sideKeysTypeNumbers: true),
         // Naga Classic Edition (in-app report on 0.10.0, firmware v1.0, credit spellbook):
         // wired only, so no battery (0x05). DPI and stages, polling and lighting passed with
         // 0x1f. LOGO and SCROLL answer brightness, both dimmed and came back, and the red
@@ -537,9 +584,12 @@ enum RazerDevices {
         // 8000 Hz is the vendor spec for its HyperPolling dongle.
         // Two 0.10.0 runs over the dongle (firmware v1.4, the same day the cable passed) failed
         // polling: both polling_rate2 writes for 500 Hz answered 0x02, but the read stayed at
-        // 8000 Hz. So the dongle doesn't take the rate this way yet: polling stays unverified,
-        // and `ignoresPollingWrites` hides the picker until a report shows a rate landing.
-        .init(pid: 0x00E6, name: "Razer Viper V4 Pro (Wireless)", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000, ignoresPollingWrites: true, notOnMouse: [.lighting]),
+        // 8000 Hz. So the picker was hidden (`ignoresPollingWrites`) until a report showed a
+        // rate landing. A 0.11.0 report (firmware v1.2, 2026-12-01) did: polling_rate2 read
+        // 1000 Hz, set 500 Hz, read 500 back and put 1000 back. One pass to two fails, and the
+        // fails differ in firmware and starting rate, so the picker shows again but polling
+        // stays unverified: the device test keeps asking until more reports confirm it.
+        .init(pid: 0x00E6, name: "Razer Viper V4 Pro (Wireless)", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000, notOnMouse: [.lighting]),
         // Basilisk V4 HyperSpeed on the cable (two in-app reports, no credit given): battery and
         // DPI and stages passed with 0x1f, and every id answers. As over the dongle, every LED
         // group refuses brightness and the classic polling command answers 0x05. Its control
@@ -1119,6 +1169,10 @@ enum RazerDevices {
     static func canCharge(pid: Int) -> Bool { info(pid: pid)?.canCharge ?? true }
     static func maxDPI(pid: Int) -> Int { info(pid: pid)?.maxDPI ?? 26000 }
     static func supportsDpiButtonBinding(pid: Int) -> Bool { info(pid: pid)?.supportsDpiButtonBinding ?? false }
+    /// Nil for an unknown mouse: driver mode is written only where it was seen working.
+    static func dpiButtonPrivateKeys(pid: Int) -> DpiButtonPrivateKeys? { info(pid: pid)?.dpiButtonPrivateKeys }
+    static func hasMultiFunctionTrigger(pid: Int) -> Bool { info(pid: pid)?.hasMultiFunctionTrigger ?? false }
+    static func sideKeysTypeNumbers(pid: Int) -> Bool { info(pid: pid)?.sideKeysTypeNumbers ?? false }
     static func supportsSleepTimeout(pid: Int) -> Bool { info(pid: pid)?.supportsSleepTimeout ?? false }
     static func detectsOnboardSideButtonRemaps(pid: Int) -> Bool { info(pid: pid)?.detectsOnboardSideButtonRemaps ?? false }
     static func supportsStageEditing(pid: Int) -> Bool { info(pid: pid)?.supportsStageEditing ?? false }
