@@ -61,9 +61,58 @@ expect rough edges until 1.0.
 - **A setting to turn off the swipes that follow the pointer.** The gesture editor has a
   checkbox, "Mission Control and Spaces follow the pointer", on by default. Off, in a gesture
   Mission Control, App Exposé and the two Space presets fire once as their keyboard shortcuts
-  when the pointer has moved 50 points, like any other action. It is one setting for the app,
-  not per mouse and not part of a profile. Changing it during a hold ends the hold and cancels
-  an open swipe. The checkbox shows only where macOS can do the swipes that follow the pointer.
+  when the pointer has moved 50 points, like any other action, for mouse buttons and for the
+  DPI button's long press alike. It is one setting for the app, not per mouse and not part of
+  a profile. Changing it during a hold ends the hold and cancels an open swipe. The checkbox
+  shows only where macOS can do the swipes that follow the pointer.
+- **The Cobra HyperSpeed's DPI button over Bluetooth.** It can be remapped as the Basilisk V3
+  X HyperSpeed's can: a function the mouse can do itself (a mouse button, a key it can type)
+  is written to the button's entry (0x60) and works without MacRazer. Anything else, a gesture
+  included, works through the mouse's driver mode: while the button has such an action,
+  MacRazer switches the mouse to it, and the firmware stops acting on the button and reports
+  it as two private keys, one when a short press is let go and one held from about a second
+  into a long press until the release. A gesture is hold and swipe: hold the button until it
+  starts, then swipe, and Mission Control and the Spaces follow the pointer; if the mouse
+  disconnects during a swipe, the swipe snaps back. A short press runs the gesture's Click, a
+  long press let go without a swipe its Hold, a sixth slot only this button has. Click starts
+  as DPI Cycle, which MacRazer carries out by stepping the DPI stage, as the firmware no longer
+  does in driver mode, so a short press still cycles DPI. Hold starts as None, and None and DPI
+  Cycle are choices of their own in every slot. Any other action runs on a short press, and on
+  a long press as soon as the firmware recognises it, about a second in: once, and not again
+  when the button is let go. The entry keeps DPI Cycle, so with MacRazer closed the button
+  cycles DPI as it came. The Basilisk V3 X keeps its F20 bridge, unchanged, and driver mode
+  isn't used there.
+- **Driver mode is set up, kept up and given back.** It needs Accessibility and Input
+  Monitoring, and without them the button keeps cycling DPI. Accessibility granted while
+  MacRazer runs is picked up without a relaunch; Input Monitoring took effect only after a
+  reopen on macOS 26.3, so the Buttons page says so and has a Reopen MacRazer button, which
+  quits the way Quit does. The first time MacRazer finds Input Monitoring is what the DPI
+  button is missing, it asks macOS for it, so that macOS lists MacRazer there with a switch;
+  the page's Input Monitoring button asks too. On macOS 27.2.1 with an ad-hoc signed build,
+  after a `tccutil reset`, MacRazer still did not appear in the list and had to be added with
+  the + button; the cause is not established. Driver mode doesn't survive the mouse sleeping or
+  reconnecting, so MacRazer sets it on each connection and after a wake, checks it about every
+  30 seconds, and tries a failed change at most 3 times per connection. After waking, the Cobra
+  HyperSpeed accepts driver mode and reads it back, then resets itself to normal mode as it
+  finishes starting, which left gestures dead and the button cycling DPI for up to 30 seconds.
+  So MacRazer reads the mode again 1 second and 3 seconds after setting it on a new connection
+  or after a wake, and puts it back if it went. While it is on, the mouse's own notifications
+  that it is starting up or going to sleep, or that its firmware changed the DPI, have it read
+  at once, at most once a second; a DPI change MacRazer made in the last 2 seconds doesn't
+  count. Normal mode is written back when the action is cleared and when MacRazer quits, while
+  the mouse is connected, and no longer to a mouse that just reconnected: the mode doesn't
+  outlast a disconnect. After a crash the button does nothing until the mouse sleeps or
+  MacRazer runs again and gives the mode back. On a real Cobra HyperSpeed a trace captured the
+  mode write taken and read back, the link staying up, the two keys as described and normal
+  mode restored on quit, and the finished feature was then used on it. The fix for the wake
+  came from a trace and hasn't been tried on the mouse yet. The device-mode key and the key
+  report were learned from OpenRazer, OpenSnek, OpenSynapse and ergo-control (credited in
+  NOTICE.md); no code from them is used.
+- **A gesture trace for bug reports.** The hidden `gestureDebugLog` default writes a trace to
+  `~/Library/Logs/MacRazer/gesture.log`: gesture holds, pointer movement, how dock swipes are
+  sent on this Mac, F20 timing, the mouse's raw HID reports (never which key a keyboard typed,
+  only F13 to F20), Razer's Bluetooth characteristics, read-only probes once per connection,
+  device-mode changes and the DPI button's private keys.
 
 ### Changed
 - **The Naga Trinity's test reads its side keypad on the profile in use.** The test already
@@ -115,6 +164,14 @@ expect rough edges until 1.0.
   a report shows this was the cause.
 - **Ornata V3 Tenkeyless tested.** Brightness and a static colour both worked in two reports,
   so its UNTESTED tag comes off.
+- **The DPI button's write checks first.** On both mice, MacRazer reads the DPI button's entry
+  before every write and writes nothing if it can't confirm the entry is the DPI button, or
+  while the mouse is on an onboard profile other than 1, which the write doesn't reach. Over
+  something saved there that it doesn't recognise, such as a macro from another app, it writes
+  only DPI Cycle, the button's own function: the section offers that as Restore DPI Cycle, so
+  the button is never stuck with it. It reads the entry back after, and says plainly if the
+  mouse didn't take the change. The section is called DPI Button now, since DPI Cycle is also a
+  choice in it.
 
 ### Fixed
 - **The lighting effect shows as set after a relaunch.** A mouse set to Spectrum, say, showed
