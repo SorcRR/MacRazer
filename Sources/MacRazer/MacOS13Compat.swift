@@ -34,4 +34,9 @@ enum CompatSymbol {
     static var profiles: String {
         if #available(macOS 15, *) { "person.crop.square.on.square.angled" } else { "person.2.crop.square.stack" }
     }
+
+    /// The older symbols the ones above fall back to. Only macOS 13 draws them, and tests run
+    /// on newer macOS, so a test checks each name exists there (old names stay as aliases).
+    /// Add a new fallback here too.
+    static let fallbacks = ["battery.75", "drop.fill", "person.2.crop.square.stack"]
 }
