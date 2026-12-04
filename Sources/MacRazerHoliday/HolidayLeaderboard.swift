@@ -132,6 +132,22 @@ public final class HolidayLeaderboard: ObservableObject {
 
     public var joined: Bool { name != nil }
 
+    /// Joining waits for a first catch: the page shows the board but keeps Join locked until
+    /// then, and the footer shows the hint instead. A rename is always possible once joined.
+    public var canJoin: Bool { joined || game.score > 0 }
+
+    /// The one-time card after the first catch that asks to join. Gone once joined, or after
+    /// Join or Not now on it, for the rest of the season.
+    public var showsJoinNudge: Bool { isAvailable && !joined && game.score > 0 && !joinNudgeDone }
+
+    /// Join or Not now on the card after the first catch. Per season.
+    @Published public private(set) var joinNudgeDone = false
+
+    public func dismissJoinNudge() {
+        joinNudgeDone = true
+        holiday.setStored(true, "leaderboard.joinNudgeDone")
+    }
+
     /// Leaving is always possible while there's a row to delete: all season, through the
     /// rest of January when the board stands, and with the decorations switched off remotely.
     public var canLeave: Bool { joined && source != nil && holiday.storageYear != nil }
@@ -544,6 +560,7 @@ public final class HolidayLeaderboard: ObservableObject {
     private func load() {
         name = holiday.stored(String.self, "leaderboard.name")
         pausedAt = holiday.stored(Date.self, "leaderboard.pausedAt")
+        joinNudgeDone = holiday.stored(Bool.self, "leaderboard.joinNudgeDone") == true
         board = nil
     }
 

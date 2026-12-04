@@ -247,6 +247,14 @@ public final class HolidayGame: ObservableObject {
         score = holiday.stored(Int.self, "score") ?? 0
         let raw = holiday.stored([String: Int].self, "counts") ?? [:]
         counts = Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in HolidayCharacter(rawValue: k).map { ($0, v) } })
+        #if DEBUG
+        // `MACRAZER_HOLIDAY_SCORE=3` starts as if that many Santas were caught, for renders of
+        // the footer after the first catch. Never saved unless a catch saves it.
+        if let text = ProcessInfo.processInfo.environment["MACRAZER_HOLIDAY_SCORE"], let n = Int(text), n >= 0 {
+            score = n
+            counts = n > 0 ? [.santa: n] : [:]
+        }
+        #endif
     }
 
     private func save() {
