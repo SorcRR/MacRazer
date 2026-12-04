@@ -205,12 +205,12 @@ struct PopoverView: View {
         // disconnect) is disorienting.
         // The accessory the colour page sets was unplugged or couldn't be opened again: there's
         // nothing left to set.
-        .onChange(of: accessories.available.map(\.id)) { _, ids in
+        .onChangeCompat(of: accessories.available.map(\.id)) { _, ids in
             if page == .color, case .accessory(let id) = colorTarget, !ids.contains(id) { page = .main }
         }
         // Like the mouse's colour on the main page: the wheel shows what the accessory runs,
         // after a failed write or a Follow mouse change too.
-        .onChange(of: colorTargetAccessory?.lighting.color) { _, new in
+        .onChangeCompat(of: colorTargetAccessory?.lighting.color) { _, new in
             if let new { accessoryColor = new.swiftUIColor }
         }
         .onAppear {
@@ -390,13 +390,13 @@ struct PopoverView: View {
             color = controller.lightingColor.swiftUIColor
             waveSpeedValue = WaveSpeed.fraction(fromByte: controller.waveSpeed)
         }
-        .onChange(of: controller.lightingColor) { _, new in color = new.swiftUIColor }
-        .onChange(of: controller.waveSpeed) { _, new in waveSpeedValue = WaveSpeed.fraction(fromByte: new) }
-        .onChange(of: controller.dpi) { _, new in if new != 0 { dpiValue = Double(new) } }
-        .onChange(of: controller.brightness) { _, new in brightnessValue = Double(new) }
+        .onChangeCompat(of: controller.lightingColor) { _, new in color = new.swiftUIColor }
+        .onChangeCompat(of: controller.waveSpeed) { _, new in waveSpeedValue = WaveSpeed.fraction(fromByte: new) }
+        .onChangeCompat(of: controller.dpi) { _, new in if new != 0 { dpiValue = Double(new) } }
+        .onChangeCompat(of: controller.brightness) { _, new in brightnessValue = Double(new) }
         // A failed device write leaves the controller's values unchanged, so no value-driven
         // onChange fires — snap the optimistic slider state back to reality explicitly.
-        .onChange(of: controller.lastWriteFailure) { _, _ in
+        .onChangeCompat(of: controller.lastWriteFailure) { _, _ in
             if controller.dpi != 0 { dpiValue = Double(controller.dpi) }
             brightnessValue = Double(controller.brightness)
             if let timeout = controller.sleepTimeout { sleepTimeoutValue = Double(timeout) }
@@ -404,17 +404,17 @@ struct PopoverView: View {
             waveSpeedValue = WaveSpeed.fraction(fromByte: controller.waveSpeed)
         }
         // A half-typed profile name shouldn't survive its row closing and reappear later.
-        .onChange(of: expandedSections.contains(.profiles)) { _, open in
+        .onChangeCompat(of: expandedSections.contains(.profiles)) { _, open in
             if !open { isAddingProfile = false }
         }
         // …or when the row disappears instead of closing (a mouse without profiles).
-        .onChange(of: controller.supportsProfiles) { _, supported in
+        .onChangeCompat(of: controller.supportsProfiles) { _, supported in
             if !supported { isAddingProfile = false }
         }
-        .onChange(of: controller.deviceKey) { _, _ in loadCustomDPI() } // reload/clamp per mouse
-        .onChange(of: controller.deviceMaxDPI) { _, _ in loadCustomDPI() }
-        .onChange(of: controller.sleepTimeout) { _, new in if let new { sleepTimeoutValue = Double(new) } }
-        .onChange(of: controller.lowBatteryThreshold) { _, new in if let new { lowBatteryValue = Double(new) } }
+        .onChangeCompat(of: controller.deviceKey) { _, _ in loadCustomDPI() } // reload/clamp per mouse
+        .onChangeCompat(of: controller.deviceMaxDPI) { _, _ in loadCustomDPI() }
+        .onChangeCompat(of: controller.sleepTimeout) { _, new in if let new { sleepTimeoutValue = Double(new) } }
+        .onChangeCompat(of: controller.lowBatteryThreshold) { _, new in if let new { lowBatteryValue = Double(new) } }
     }
 
     /// The battery and DPI, or with no mouse, the card that says what to do.
@@ -1326,7 +1326,7 @@ struct PopoverView: View {
             }
         }
         .font(.system(size: 12, weight: .medium)).monospacedDigit()
-        .onChange(of: dpiStageFieldFocused) { _, focused in if !focused { editingDpiValue = false } }
+        .onChangeCompat(of: dpiStageFieldFocused) { _, focused in if !focused { editingDpiValue = false } }
     }
 
     /// One stage: a click makes it active, Edit DPI in its menu changes its value.
@@ -1495,7 +1495,7 @@ struct PopoverView: View {
         // Esc can close the popover before the field sees it: leave nothing half-edited for
         // the next time it opens.
         .onDisappear { cancelDpiStageEdit(); editingDpiStages = false }
-        .onChange(of: controller.isUpdatingDpiStages) { _, updating in
+        .onChangeCompat(of: controller.isUpdatingDpiStages) { _, updating in
             if !updating { openPendingDpiStageEdit() }
         }
         }
@@ -1565,7 +1565,7 @@ struct PopoverView: View {
                     .multilineTextAlignment(.center)
                     .monospacedDigit()
                     .focused($dpiStageFieldFocused)
-                    .onChange(of: dpiStageDraft) { _, text in
+                    .onChangeCompat(of: dpiStageDraft) { _, text in
                         let digits = Self.digitsOnly(text, maxDPI: controller.deviceMaxDPI)
                         if digits != text { dpiStageDraft = digits }
                         dpiStageError = nil
@@ -2056,7 +2056,7 @@ struct PopoverView: View {
                             powerManagementContent
                         }
                     case .section(.profiles):
-                        disclosureRow(.profiles, title: "Profiles", symbol: "person.crop.square.on.square.angled",
+                        disclosureRow(.profiles, title: "Profiles", symbol: CompatSymbol.profiles,
                                       tint: .purple, value: profilesSummary,
                                       valueColor: controller.profileApplyFailed ? .batteryLow : .secondary) {
                             profilesContent

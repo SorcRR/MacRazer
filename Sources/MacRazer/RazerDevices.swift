@@ -156,6 +156,10 @@ struct RazerDeviceInfo {
     /// table itself (#55). The DPI button's entry (0x60, `supportsDpiButtonBinding`) is not a
     /// side button's, so a mouse can have both: neither reads or writes the other's entries.
     var detectsOnboardSideButtonRemaps = false
+    /// The same reset over USB (read class 0x02/0x8C, write class 0x02/0x0C). Only models whose
+    /// table answered both and whose write was confirmed by read-back. The read and write go to
+    /// the profile slot 05/84 names (slot 1 when it names none), and to no other slot.
+    var resetsOnboardSideButtonsOverUSB = false
     var supportsStageEditing = false
     /// Read brightness back after setting it, and treat a mismatch as a failed write.
     var verifiesBrightnessWrite = false
@@ -297,9 +301,10 @@ enum RazerDevices {
         // Plain Cobra per razermouse_driver.c: 0xFF for standard/misc (serial :1509,
         // polling :2011/:2193, DPI :2600/:2781) but 0x1f for every extended-matrix
         // command (brightness :4202/:4312, spectrum :4622, static :5085, none :5301).
-        // Not yet verified on hardware with this app: no report has come in, so everything it
-        // has stays unverified and the support prompt asks for a test.
-        .init(pid: 0x00A3, name: "Razer Cobra", unverified: [.dpi, .polling, .lighting], hasBattery: false, hasLighting: true, maxDPI: 8500, transactionId: 0xff, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Two in-app reports on 0.11.0 (firmware v1.0, cable, 2026-12-01 and 2026-12-02, no
+        // credit given) passed DPI, polling and lighting with these ids: LOGO dimmed and turned
+        // red, and everything came back. The zone read answers on ZERO_LED and LOGO.
+        .init(pid: 0x00A3, name: "Razer Cobra", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 8500, transactionId: 0xff, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Cobra Pro: OpenRazer's values, the Cobra HyperSpeed's ids. No report yet on either link.
         .init(pid: 0x00AF, name: "Razer Cobra Pro (Wired)", unverified: [.battery, .dpi, .polling, .lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobraPro, dischargeCurveModelKey: nil),
         .init(pid: 0x00B0, name: "Razer Cobra Pro (Wireless)", unverified: [.battery, .dpi, .polling, .lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobraPro, dischargeCurveModelKey: nil),
@@ -442,10 +447,10 @@ enum RazerDevices {
         // battery, DPI and polling, and LOGO dimmed, but the owner saw no red. Its zone effect
         // read answers on LOGO (0x04) only, not on ZERO_LED, where the effect goes. One report
         // against the earlier passes, so the row stays as it is.
-        .init(pid: 0x007b, name: "Razer Viper Ultimate (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
+        .init(pid: 0x007b, name: "Razer Viper Ultimate (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, resetsOnboardSideButtonsOverUSB: true),
         // Viper Ultimate (Wired): an in-app report over the cable passed battery, DPI, polling
         // and lighting with the same ids as the wireless side.
-        .init(pid: 0x007a, name: "Razer Viper Ultimate (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        .init(pid: 0x007a, name: "Razer Viper Ultimate (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, resetsOnboardSideButtonsOverUSB: true),
         // Pro Click V2 Vertical Edition on the cable (#35, from k6n7frbrtc-hub): battery and a
         // static color (status 0x02, the mouse visibly changed) worked with 0x1f. DPI, polling
         // and brightness weren't tried here. OpenRazer drives its brightness, static, spectrum
@@ -877,7 +882,10 @@ enum RazerDevices {
         // so only the scroll wheel went dark) and the first full pass, logo and scroll both
         // dimming and turning red. Three dim misses to one pass, all on 0.10.0, which dims
         // neither side strip: lighting stays hidden until a report from the release that does.
-        .init(pid: 0x006C, name: "Razer Mamba Elite", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // 2026-12-04, 0.11.0 (firmware v1.1, no credit given): the first test that dims the side
+        // strips too passed in full. LOGO, SCROLL and both sides dimmed and turned red, and
+        // everything came back, so lighting is on.
+        .init(pid: 0x006C, name: "Razer Mamba Elite", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Mamba Wireless on its cable (one 0.11.0 report on firmware v1.12, 2026-11-28, no
         // credit given): battery, DPI and stages, and polling passed with 0x1f. LOGO and SCROLL
         // answer brightness and every write was acked, but neither the dim nor the red showed.
@@ -1240,6 +1248,7 @@ enum RazerDevices {
     static func sideKeysTypeNumbers(pid: Int) -> Bool { info(pid: pid)?.sideKeysTypeNumbers ?? false }
     static func supportsSleepTimeout(pid: Int) -> Bool { info(pid: pid)?.supportsSleepTimeout ?? false }
     static func detectsOnboardSideButtonRemaps(pid: Int) -> Bool { info(pid: pid)?.detectsOnboardSideButtonRemaps ?? false }
+    static func resetsOnboardSideButtonsOverUSB(pid: Int) -> Bool { info(pid: pid)?.resetsOnboardSideButtonsOverUSB ?? false }
     static func supportsStageEditing(pid: Int) -> Bool { info(pid: pid)?.supportsStageEditing ?? false }
     /// Editing a stage over the dongle or cable: any USB row whose DPI is verified. The stage
     /// write itself isn't covered by the device test yet, so the controller reads the table

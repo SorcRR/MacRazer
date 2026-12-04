@@ -222,9 +222,9 @@ struct AccessoryCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading))
-        .onChange(of: accessory.lighting) { _, new in syncSliders(new) }
+        .onChangeCompat(of: accessory.lighting) { _, new in syncSliders(new) }
         // A failed write leaves `lighting` as it was, so snap the sliders back explicitly.
-        .onChange(of: accessory.lastWriteFailure) { _, _ in syncSliders(accessory.lighting) }
+        .onChangeCompat(of: accessory.lastWriteFailure) { _, _ in syncSliders(accessory.lighting) }
     }
 
     private func syncSliders(_ lighting: AccessoryLighting) {

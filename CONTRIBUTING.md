@@ -15,10 +15,11 @@ swift test # unit tests (protocol codec, battery models, persistence — no hard
 ./Scripts/make-dmg.sh # package the .app into dist/MacRazer.dmg
 ./Scripts/release.sh 0.3.0 --dry-run # preview a release (see 'Cutting a release' below)
 ```
-macOS 14+, Swift 6.1 / Xcode 16+. Before opening a PR, run `./Scripts/ci-local.sh`. It runs
-the same checks as CI: the script tests, both builds and `swift test`. Install shellcheck
-(`brew install shellcheck`) for the lint step. CI on GitHub only runs when a maintainer starts
-it. Please add a test when you fix logic in the pure layers (anything without live HID in it).
+Runs on macOS 13+. Building needs Swift 6.1 / Xcode 16+, which needs macOS 14.5 or later.
+Before opening a PR, run `./Scripts/ci-local.sh`. It runs the same checks as CI: the script
+tests, both builds and `swift test`. Install shellcheck (`brew install shellcheck`) for the lint step. CI on GitHub
+only runs when a maintainer starts it. Please add a test when you fix logic in the pure layers
+(anything without live HID in it).
 
 `make-dmg.sh` produces an unsigned/self-signed DMG (no paid Apple Developer ID), so it
 triggers a Gatekeeper warning on first launch. That's expected; the README's Install section

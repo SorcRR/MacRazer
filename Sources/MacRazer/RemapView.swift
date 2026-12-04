@@ -108,10 +108,10 @@ struct RemapView: View {
         }
         .overlay { if let button = gestureEditorButton { gestureEditor(button) } }
         // A mapping fired with the page open, the usual way someone tries a new one out.
-        .onChange(of: remapper.tipNoteDue) { _, _ in showTipNoteIfDue() }
+        .onChangeCompat(of: remapper.tipNoteDue) { _, _ in showTipNoteIfDue() }
         // A button that stopped being a gesture under the open editor closes it for good, so
         // it can't pop up again if the button becomes one later.
-        .onChange(of: gestureEditorButton) { _, now in
+        .onChangeCompat(of: gestureEditorButton) { _, now in
             if now == nil {
                 editingGesture = nil
                 recordingSlot = nil
@@ -889,7 +889,7 @@ private struct LevelSlider: View {
             }
             .accessibilityHidden(true)
         }
-        .onChange(of: level) { _, new in value = Double(new) }
+        .onChangeCompat(of: level) { _, new in value = Double(new) }
     }
 }
 
@@ -1006,7 +1006,7 @@ private struct SideButtonCheckTrigger: View {
     var body: some View {
         Color.clear
             .onAppear { controller.checkSideButtonsIfSupported() }
-            .onChange(of: controller.checksSideButtons) { _, now in if now { controller.checkSideButtonsIfSupported() } }
+            .onChangeCompat(of: controller.checksSideButtons) { _, now in if now { controller.checkSideButtonsIfSupported() } }
     }
 }
 
@@ -1030,7 +1030,8 @@ private struct SideButtonResetNotice: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.batteryMid)
-                    Text(SideButtonReset.noticeText(controller.remappedSideButtons))
+                    Text(SideButtonReset.noticeText(controller.remappedSideButtons,
+                                                    activeProfileOnly: !controller.deviceIsBluetooth))
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)

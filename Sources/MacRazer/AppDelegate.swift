@@ -204,6 +204,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             }))
         hosting.sizingOptions = [.preferredContentSize] // popover auto-fits the SwiftUI content
         popover.contentViewController = hosting
+        // On macOS 13 the popover's appearance doesn't reach its SwiftUI content: a Dark or
+        // Razer Green popover kept black, light-mode text (a tester's report, 0.11.0-dev).
+        // So there the content gets the appearance too, here and in `applyAppearance`.
+        if #unavailable(macOS 14) { hosting.view.appearance = popover.appearance }
 
         // Pre-warm: force the SwiftUI hierarchy (incl. the AppKit-backed slider/pickers/colour
         // picker) to build and lay out now, so the first click opens instantly instead of
@@ -933,6 +937,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private func applyAppearance(theme: PopoverTheme, glass: Bool, systemIsDark: Bool) {
         let look = PopoverLook.resolve(theme: theme, glass: glass, systemIsDark: systemIsDark)
         popover.appearance = NSAppearance(named: look.appearanceName)
+        if #unavailable(macOS 14) { popover.contentViewController?.view.appearance = popover.appearance }
         popoverBackdrop.fill = look.backdropColor
         appearance.applyToWindows(look)
     }
@@ -1012,10 +1017,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         case .returnFocus:
             appBeforePopover = nil
             guard let previous else { return }
-            // Cooperative activation, the way macOS 14 expects it: the active app yields, and
-            // the target takes activation from it.
-            NSApp.yieldActivation(to: previous)
-            _ = previous.activate(from: .current, options: [])
+            if #available(macOS 14, *) {
+                // Cooperative activation, the way macOS 14 expects it: the active app yields,
+                // and the target takes activation from it.
+                NSApp.yieldActivation(to: previous)
+                _ = previous.activate(from: .current, options: [])
+            } else {
+                // macOS 13 has no cooperative activation: the target is simply activated.
+                _ = previous.activate(options: [])
+            }
         }
     }
 

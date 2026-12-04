@@ -42,7 +42,8 @@ the menu bar app; with a subcommand it runs a CLI diagnostic (see §9).
 
 ## 2. Quick start
 
-Requires macOS 14+ (Apple Silicon), Xcode 16 / Swift 6.1.
+Runs on macOS 13+ (Apple Silicon or Intel). Building needs Xcode 16 / Swift 6.1, which needs
+macOS 14.5 or later.
 
 ```sh
 # Develop (inherits your Terminal's permission grants, easiest loop):
@@ -434,7 +435,9 @@ fresh install or another Mac shows what the mouse holds. Every switch to another
 the app or the mouse, reads that slot's remaps the same way, from an empty table, so nothing
 of the previous slot's carries over (`MouseController.followSlotSync`).
 
-On every other mouse it is **software** remapping via a `CGEvent` tap. The tap watches
+On every other mouse it is **software** remapping via a `CGEvent` tap. There the app writes
+the mouse's function table in one narrow case only: **resetting** side buttons Synapse
+changed, back to their factory blocks (`SideButtonReset.swift`). The tap watches
 `otherMouseDown/Up`; for a mapped button it **suppresses the original event and posts the
 mapped action** (events the app itself posts are tagged and skipped to avoid loops). Only the
 side buttons (Back/Forward = buttons 4/5) emit OS-level events and are remappable; DPI/profile
@@ -476,6 +479,17 @@ buttons are handled onboard and never reach macOS.
 - Another app's event tap can take a side button's clicks before MacRazer's sees them. Until a
  side button gets through, the page names any such app that's running
  (`ButtonRemapper.competingTapApps`, from `CGGetEventTapList`, Apple's own processes left out).
+
+**Onboard reset**, `SideButtonReset.swift`. Over Bluetooth (Cobra HyperSpeed) it reads entries
+0x04/0x05 with their factory blocks and writes the factory one back to every profile slot
+that holds the remap. Over USB (Viper Ultimate, `resetsOnboardSideButtonsOverUSB`) the reply
+carries the current block only, so the factory one is taken to be the side button itself, and
+only a mouse button or key shortcut `describe` can name counts as a remap. The read and write
+go to the profile slot 05/84 names (the first argument is the slot, VARSTORE being slot 1), or
+slot 1 when the mouse names none. The entry is read again before the write, which goes only if
+it still holds the remap, and read back after. The notice says "the profile the mouse is
+using" rather than counting slots. `MacRazer buttons` prints the same table, and `buttons reset` performs
+the reset without the GUI.
 
 ### 6.3.1 Reverse scrolling, `ScrollSettings.swift` and `ScrollDirection.swift`
 
