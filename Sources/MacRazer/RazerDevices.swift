@@ -149,6 +149,10 @@ struct RazerDeviceInfo {
     /// table itself (#55). The DPI button's entry (0x60, `supportsDpiButtonBinding`) is not a
     /// side button's, so a mouse can have both: neither reads or writes the other's entries.
     var detectsOnboardSideButtonRemaps = false
+    /// The same reset over USB (read class 0x02/0x8C, write class 0x02/0x0C). Only models whose
+    /// table answered both and whose write was confirmed by read-back. The read and write go to
+    /// the profile slot 05/84 names (slot 1 when it names none), and to no other slot.
+    var resetsOnboardSideButtonsOverUSB = false
     var supportsStageEditing = false
     /// Read brightness back after setting it, and treat a mismatch as a failed write.
     var verifiesBrightnessWrite = false
@@ -400,10 +404,10 @@ enum RazerDevices {
         // battery, DPI and polling, and LOGO dimmed, but the owner saw no red. Its zone effect
         // read answers on LOGO (0x04) only, not on ZERO_LED, where the effect goes. One report
         // against the earlier passes, so the row stays as it is.
-        .init(pid: 0x007b, name: "Razer Viper Ultimate (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
+        .init(pid: 0x007b, name: "Razer Viper Ultimate (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, resetsOnboardSideButtonsOverUSB: true),
         // Viper Ultimate (Wired): an in-app report over the cable passed battery, DPI, polling
         // and lighting with the same ids as the wireless side.
-        .init(pid: 0x007a, name: "Razer Viper Ultimate (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        .init(pid: 0x007a, name: "Razer Viper Ultimate (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, resetsOnboardSideButtonsOverUSB: true),
         // Pro Click V2 Vertical Edition on the cable (#35, from k6n7frbrtc-hub): battery and a
         // static color (status 0x02, the mouse visibly changed) worked with 0x1f. DPI, polling
         // and brightness weren't tried here. OpenRazer drives its brightness, static, spectrum
@@ -1175,6 +1179,7 @@ enum RazerDevices {
     static func sideKeysTypeNumbers(pid: Int) -> Bool { info(pid: pid)?.sideKeysTypeNumbers ?? false }
     static func supportsSleepTimeout(pid: Int) -> Bool { info(pid: pid)?.supportsSleepTimeout ?? false }
     static func detectsOnboardSideButtonRemaps(pid: Int) -> Bool { info(pid: pid)?.detectsOnboardSideButtonRemaps ?? false }
+    static func resetsOnboardSideButtonsOverUSB(pid: Int) -> Bool { info(pid: pid)?.resetsOnboardSideButtonsOverUSB ?? false }
     static func supportsStageEditing(pid: Int) -> Bool { info(pid: pid)?.supportsStageEditing ?? false }
     /// Editing a stage over the dongle or cable: any USB row whose DPI is verified. The stage
     /// write itself isn't covered by the device test yet, so the controller reads the table

@@ -10,6 +10,10 @@ expect rough edges until 1.0.
 - **Runs on macOS 13 Ventura.** The same download works on Ventura now, as well as on macOS 14
   and later. Nothing else changes on newer macOS. Three icons are new in later macOS, so
   Ventura shows a similar older icon in their place.
+- **Reset side buttons over USB.** The Viper Ultimate (wireless dongle and cable) joins the
+  Cobra HyperSpeed's Bluetooth reset: when Synapse has put Ctrl+arrows or a macro on Back and
+  Forward, Configure Buttons now says so and offers to write the factory blocks back, with a
+  read-back. Over USB the reset goes to the profile the mouse is using, and no other.
 - **Naga Trinity side plates on the Buttons page.** The 7 and 12 button side plates type
   number keys, not mouse buttons, so the page never heard them and didn't say why. It now
   says so when a Naga Trinity is connected. Remapping them on the mouse itself is being
