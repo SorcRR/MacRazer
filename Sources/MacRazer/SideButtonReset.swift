@@ -41,6 +41,9 @@ enum SideButtonReset {
         case notReadBack
         /// Some profile slots took the write and a later one didn't.
         case partlyWritten
+        /// Over USB, the entry no longer holds the remap the page showed (the mouse moved to
+        /// another profile, or another app changed it). Nothing was written.
+        case changed
     }
 
     /// The profile slots a reset reads. 03/82 answers 1 to 5.
@@ -84,6 +87,8 @@ enum SideButtonReset {
             return "MacRazer couldn't find the remap in the mouse's profiles, so it changed nothing."
         case ResetError.partlyWritten:
             return "The mouse took the reset on some profiles but not all. Try again."
+        case ResetError.changed:
+            return "The button changed since the page opened, so MacRazer changed nothing. Open the page again."
         case ResetError.notReadBack:
             return "The mouse didn't read the button back as reset, so it may not have worked."
         case HIDDevice.HIDError.timeout, HIDDevice.HIDError.notFound:
@@ -108,6 +113,66 @@ enum SideButtonReset {
         return Remap(id: id, current: function.current, factory: function.factory)
     }
 
+    /// The same remap read over USB, where the reply carries the current block only: the
+    /// factory one is the side button itself, as Synapse writes it. Fails closed, as there is
+    /// no factory block from the mouse to check against: only a mouse button or a key shortcut
+    /// that `describe` can name counts. An unknown block (a macro, a HyperShift entry, a layout
+    /// no one measured) is never offered, since a reset would overwrite it unseen.
+    static func remap(id: UInt8, block: [UInt8]) -> Remap? {
+        guard ids.contains(id), block.count == 7,
+              [0x01, 0x02].contains(block[0]), block[0] == block[1], describe(block) != nil else { return nil }
+        let factory = mouseBlock(id)
+        guard block != factory else { return nil }
+        return Remap(id: id, current: block, factory: factory)
+    }
+
+    /// The 7-byte block in a USB read of entry `id`, or nil when the reply names another
+    /// entry (a stale answer on the dongle, say).
+    static func usbBlock(id: UInt8, reply: RazerReport) -> [UInt8]? {
+        guard reply.arguments[1] == id else { return nil }
+        return Array(reply.arguments[3..<10])
+    }
+
+    /// The onboard profile slot a USB mouse is using (05/84), or nil when it doesn't say.
+    static func usbActiveSlot(_ transport: RazerTransport) -> UInt8? {
+        guard let reply = try? transport.sendWithRetry(DeviceTestSteps.activeSlotRead) else { return nil }
+        return ActiveSlotChannel.slot(from: reply)
+    }
+
+    /// The slot a USB read or reset goes to: the one in use, or slot 1 (VARSTORE) when the
+    /// mouse doesn't name one, which is what the Viper Ultimate test wrote (#148).
+    static func usbSlot(_ active: UInt8?) -> UInt8 { active ?? Razer.varstore }
+
+    /// The block entry `id` holds in profile `slot`, over USB.
+    static func usbRead(id: UInt8, slot: UInt8, on transport: RazerTransport) throws -> [UInt8]? {
+        usbBlock(id: id, reply: try transport.sendWithRetry(RazerCommands.getButtonFunction(id: id, slot: slot)))
+    }
+
+    /// Puts the factory block back over USB, in the profile slot the mouse is using. Reads the
+    /// entry first and writes only if it still holds `remap.current`, then reads it back.
+    /// Returns the slot 05/84 named, or nil when the mouse named none and slot 1 was written.
+    @discardableResult
+    static func reset(remap: Remap, on transport: RazerTransport) throws -> UInt8? {
+        let active = usbActiveSlot(transport)
+        let slot = usbSlot(active)
+        guard try usbRead(id: remap.id, slot: slot, on: transport) == remap.current else {
+            throw ResetError.changed
+        }
+        let write = try transport.sendWithRetry(RazerCommands.setButtonFunction(id: remap.id, block: remap.factory, slot: slot))
+        guard write.status == RazerStatus.successful.rawValue else { throw HIDDevice.HIDError.commandFailed }
+        guard try usbRead(id: remap.id, slot: slot, on: transport) == remap.factory else {
+            throw ResetError.notReadBack
+        }
+        return active
+    }
+
+    /// The line a USB reset leaves on the page. The BLE one counts profile slots; USB writes
+    /// one slot only: the one in use, or slot 1 when the mouse doesn't say which.
+    static func usbDoneText(slot: UInt8?) -> String {
+        guard let slot else { return "Side buttons reset in the mouse's first profile." }
+        return "Side buttons reset in profile \(slot), the one the mouse is using."
+    }
+
     /// The button's name on the page.
     static func name(_ id: UInt8) -> String { id == 0x04 ? "Back" : "Forward" }
 
@@ -128,7 +193,8 @@ enum SideButtonReset {
     }
 
     /// The notice's text, for one or both buttons.
-    static func noticeText(_ remaps: [Remap]) -> String {
+    /// `activeProfileOnly` for a USB reset, which writes one profile slot and no other.
+    static func noticeText(_ remaps: [Remap], activeProfileOnly: Bool = false) -> String {
         let parts = remaps.map { remap -> String in
             if let what = describe(remap.current) { return "\(name(remap.id)) sends \(what)" }
             return "\(name(remap.id)) does something else"
@@ -137,6 +203,8 @@ enum SideButtonReset {
         let pronoun = remaps.count == 1 ? "it's" : "they're"
         return "Your mouse has its side buttons saved to other functions, probably by Razer Synapse: "
             + "\(list). Configure Buttons can't remap them as Back and Forward until \(pronoun) reset. "
-            + "Resetting puts them back in the mouse itself, which removes what was saved there."
+            + (activeProfileOnly
+                ? "Resetting puts them back in the profile the mouse is using, which removes what was saved there."
+                : "Resetting puts them back in the mouse itself, which removes what was saved there.")
     }
 }

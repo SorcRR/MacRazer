@@ -668,8 +668,10 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x006E), [Razer.logoLed, Razer.scrollLed])
         XCTAssertEqual(RazerDevices.support(pid: 0x0071), .full, "the White Edition: DPI, polling and its white light")
         // Mamba Elite and Basilisk Essential.
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x006C), [.lighting])
-        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x006C))
+        XCTAssertEqual(RazerDevices.support(pid: 0x006C), .full, "0.11.0 dimmed and reddened every zone, sides too")
+        XCTAssertTrue(RazerDevices.hasLighting(pid: 0x006C))
+        XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x006C),
+                       [Razer.logoLed, Razer.scrollLed, Razer.leftSideLed, Razer.rightSideLed], "the slider reaches the side strips")
         XCTAssertEqual(RazerDevices.support(pid: 0x0065), .full, "X read back every write; Y is always 0")
         XCTAssertTrue(RazerDevices.singleAxisDPI(pid: 0x0065))
         XCTAssertFalse(RazerDevices.singleAxisDPI(pid: 0x008D))
@@ -859,11 +861,10 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.support(pid: 0x0064), .full)
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x0064))
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x0064), [.battery])
-        // Mamba Elite and Naga X: still waiting, but the test now reaches their side lights.
-        for pid in [0x006C, 0x0096] {
-            XCTAssertEqual(RazerDevices.unverified(pid: pid), [.lighting], String(format: "0x%04X", pid))
-            XCTAssertFalse(RazerDevices.hasLighting(pid: pid), String(format: "0x%04X", pid))
-        }
+        // Naga X: still waiting, but the test now reaches its side light. (The Mamba Elite's
+        // lighting passed on 0.11.0, see testMiceFromTheMidNovemberReports; its zones stay below.)
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x0096), [.lighting])
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x0096))
         XCTAssertEqual(DeviceProbe.effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: 0x006C)).map(\.name),
                        ["RIGHT_SIDE", "LEFT_SIDE"])
         XCTAssertEqual(DeviceProbe.effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: 0x0096)).map(\.name),

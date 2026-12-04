@@ -179,6 +179,9 @@ enum WindowBackdrop {
         // instead of drawing its own grey strip.
         window.titlebarAppearsTransparent = true
         let container = container(of: window)
+        // As for the popover (see AppDelegate): macOS 13 can leave the SwiftUI content in
+        // light mode under a dark window, so there the content is told directly.
+        if #unavailable(macOS 14) { container.view.appearance = window.appearance }
         if look.isGlass {
             window.isOpaque = false
             window.backgroundColor = .clear

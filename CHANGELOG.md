@@ -7,6 +7,13 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Runs on macOS 13 Ventura.** The same download works on Ventura now, as well as on macOS 14
+  and later. Nothing else changes on newer macOS. Three icons are new in later macOS, so
+  Ventura shows a similar older icon in their place.
+- **Reset side buttons over USB.** The Viper Ultimate (wireless dongle and cable) joins the
+  Cobra HyperSpeed's Bluetooth reset: when Synapse has put Ctrl+arrows or a macro on Back and
+  Forward, Configure Buttons now says so and offers to write the factory blocks back, with a
+  read-back. Over USB the reset goes to the profile the mouse is using, and no other.
 - **Naga Trinity side plates on the Buttons page.** The 7 and 12 button side plates type
   number keys, not mouse buttons, so the page never heard them and didn't say why. It now
   says so when a Naga Trinity is connected. Remapping them on the mouse itself is being
@@ -138,6 +145,8 @@ expect rough edges until 1.0.
   device-mode changes and the DPI button's private keys.
 
 ### Changed
+- **Mamba Elite lighting.** Its colour, effect and brightness controls are on now, side strips
+  included. The first device test that also dims the side strips passed in full.
 - **The Naga Trinity's test reads its side keypad on the profile in use.** The test already
   read the button table, but only on the first onboard profile. It now also reads the side
   plate's buttons on the profile the mouse says it's using, or the first one if it doesn't
@@ -146,10 +155,11 @@ expect rough edges until 1.0.
 - **Viper V4 Pro polling rate over its dongle.** The picker is back. It was hidden after two
   tests where the rate didn't change, and a newer test changed it fine. It's still marked
   untested, so the test keeps asking until more owners confirm it.
-- **The Razer Cobra and Cobra Pro ask for a test.** They were marked fully supported from
-  the start, with OpenRazer's values, but nobody had tested them with MacRazer. Their controls
-  stay as they were. Now the app asks owners to run the device test, and asks again on each
-  release until a report confirms them.
+- **The Cobra Pro asks for a test, and the Razer Cobra is confirmed.** Both were marked fully
+  supported from the start, with OpenRazer's values. The wired Cobra has since passed two
+  device tests with MacRazer: DPI, polling rate and lighting all worked, so it stays fully
+  supported. Nobody has tested the Cobra Pro yet. Its controls stay as they were, and the app
+  now asks its owners to run the device test, again on each release until a report confirms it.
 - **"Untested" instead of "limited support".** A mouse the app knows, with controls that
   haven't all been confirmed by a test yet, now says "Connected · untested" in the popover.
   "Limited support" is kept for a mouse the app doesn't know.
@@ -197,6 +207,8 @@ expect rough edges until 1.0.
   choice in it.
 
 ### Fixed
+- **Profiles icon on macOS 14.** The Profiles row in the popover had a blank icon on macOS 14,
+  because its symbol is new in macOS 15. It now shows a similar older icon there.
 - **The lighting effect shows as set after a relaunch.** A mouse set to Spectrum, say, showed
   Static in the app after a restart. MacRazer can't read the effect from the mouse, so it now
   remembers the effect and colour it last set on each mouse. It shows them again, and sends

@@ -19,7 +19,7 @@ APP="MacRazer.app"
 EXEC_NAME="MacRazer"
 
 # Universal: one binary for Apple Silicon and Intel. Nothing in the app is tied to either, and
-# macOS 14 still runs on Intel Macs. The two-arch build lands in .build/apple/, not the usual
+# macOS 13 still runs on Intel Macs. The two-arch build lands in .build/apple/, not the usual
 # .build/release/, so the bin path has to be asked with the same flags.
 ARCHS=(--arch arm64 --arch x86_64)
 echo "▸ Building universal release binary (arm64 + x86_64)…"
