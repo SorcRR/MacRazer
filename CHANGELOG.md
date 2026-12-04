@@ -128,8 +128,8 @@ expect rough edges until 1.0.
   tests where the rate didn't change, and a newer test changed it fine. It's still marked
   untested, so the test keeps asking until more owners confirm it.
 - **The Cobra Pro asks for a test, and the Razer Cobra is confirmed.** Both were marked fully
-  supported from the start, with OpenRazer's values. Two owners have since tested the wired
-  Cobra with MacRazer, and DPI, polling rate and lighting all passed, so it stays fully
+  supported from the start, with OpenRazer's values. The wired Cobra has since passed two
+  device tests with MacRazer: DPI, polling rate and lighting all worked, so it stays fully
   supported. Nobody has tested the Cobra Pro yet. Its controls stay as they were, and the app
   now asks its owners to run the device test, again on each release until a report confirms it.
 - **"Untested" instead of "limited support".** A mouse the app knows, with controls that
