@@ -7,6 +7,9 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Runs on macOS 13 Ventura.** The same download works on Ventura now, as well as on macOS 14
+  and later. Nothing else changes on newer macOS. Three icons are new in later macOS, so
+  Ventura shows a similar older icon in their place.
 - **Reset side buttons over USB.** The Viper Ultimate (wireless dongle and cable) joins the
   Cobra HyperSpeed's Bluetooth reset: when Synapse has put Ctrl+arrows or a macro on Back and
   Forward, Configure Buttons now says so and offers to write the factory blocks back, with a
@@ -179,6 +182,8 @@ expect rough edges until 1.0.
   choice in it.
 
 ### Fixed
+- **Profiles icon on macOS 14.** The Profiles row in the popover had a blank icon on macOS 14,
+  because its symbol is new in macOS 15. It now shows a similar older icon there.
 - **The lighting effect shows as set after a relaunch.** A mouse set to Spectrum, say, showed
   Static in the app after a restart. MacRazer can't read the effect from the mouse, so it now
   remembers the effect and colour it last set on each mouse. It shows them again, and sends

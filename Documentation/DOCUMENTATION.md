@@ -42,7 +42,8 @@ the menu bar app; with a subcommand it runs a CLI diagnostic (see §9).
 
 ## 2. Quick start
 
-Requires macOS 14+ (Apple Silicon), Xcode 16 / Swift 6.1.
+Runs on macOS 13+ (Apple Silicon or Intel). Building needs Xcode 16 / Swift 6.1, which needs
+macOS 14.5 or later.
 
 ```sh
 # Develop (inherits your Terminal's permission grants, easiest loop):
