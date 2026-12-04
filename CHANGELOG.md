@@ -127,10 +127,11 @@ expect rough edges until 1.0.
 - **Viper V4 Pro polling rate over its dongle.** The picker is back. It was hidden after two
   tests where the rate didn't change, and a newer test changed it fine. It's still marked
   untested, so the test keeps asking until more owners confirm it.
-- **The Razer Cobra and Cobra Pro ask for a test.** They were marked fully supported from
-  the start, with OpenRazer's values, but nobody had tested them with MacRazer. Their controls
-  stay as they were. Now the app asks owners to run the device test, and asks again on each
-  release until a report confirms them.
+- **The Cobra Pro asks for a test, and the Razer Cobra is confirmed.** Both were marked fully
+  supported from the start, with OpenRazer's values. The wired Cobra has since passed two
+  device tests with MacRazer: DPI, polling rate and lighting all worked, so it stays fully
+  supported. Nobody has tested the Cobra Pro yet. Its controls stay as they were, and the app
+  now asks its owners to run the device test, again on each release until a report confirms it.
 - **"Untested" instead of "limited support".** A mouse the app knows, with controls that
   haven't all been confirmed by a test yet, now says "Connected · untested" in the popover.
   "Limited support" is kept for a mouse the app doesn't know.
