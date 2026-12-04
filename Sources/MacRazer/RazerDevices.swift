@@ -150,8 +150,8 @@ struct RazerDeviceInfo {
     /// side button's, so a mouse can have both: neither reads or writes the other's entries.
     var detectsOnboardSideButtonRemaps = false
     /// The same reset over USB (read class 0x02/0x8C, write class 0x02/0x0C). Only models whose
-    /// table answered both and whose write was confirmed by read-back; the write lands in the
-    /// active profile only, so `SideButtonReset` never offers it where slot handling matters.
+    /// table answered both and whose write was confirmed by read-back. The read and write go to
+    /// the profile slot 05/84 names (slot 1 when it names none), and to no other slot.
     var resetsOnboardSideButtonsOverUSB = false
     var supportsStageEditing = false
     /// Read brightness back after setting it, and treat a mismatch as a failed write.

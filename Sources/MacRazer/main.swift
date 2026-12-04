@@ -709,9 +709,12 @@ case "buttons":
     defer { dev.close() }
     let canResetOverUSB = RazerDevices.resetsOnboardSideButtonsOverUSB(pid: dev.productID)
     do {
+        let active = SideButtonReset.usbActiveSlot(dev)
+        let slot = SideButtonReset.usbSlot(active)
+        print(active.map { "Profile \($0) (the one in use):" } ?? "Profile 1 (the mouse didn't say which is in use):")
         var remaps: [SideButtonReset.Remap] = []
         for id in SideButtonReset.ids {
-            let reply = try dev.sendWithRetry(RazerCommands.getButtonFunction(id: id))
+            let reply = try dev.sendWithRetry(RazerCommands.getButtonFunction(id: id, slot: slot))
             guard let block = SideButtonReset.usbBlock(id: id, reply: reply) else {
                 print("\(SideButtonReset.name(id)): the reply named entry \(String(format: "0x%02x", reply.arguments[1])), not this one.")
                 exit(2)
@@ -722,7 +725,10 @@ case "buttons":
         }
         guard args.contains("reset") else {
             if !remaps.isEmpty {
-                print("\(remaps.count) side button(s) hold another function. `buttons reset` puts them back.")
+                print(canResetOverUSB
+                      ? "\(remaps.count) side button(s) hold another function. `buttons reset` puts them back."
+                      : "\(remaps.count) side button(s) may hold another function, but this model's table "
+                        + "layout over USB isn't confirmed, so the reading may be wrong.")
             }
             exit(0)
         }

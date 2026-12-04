@@ -1943,9 +1943,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 }
             } else {
                 guard RazerDevices.resetsOnboardSideButtonsOverUSB(pid: transport.productID) else { return }
+                // The slot in use, so a remap in another profile is neither shown nor reset.
+                let slot = SideButtonReset.usbSlot(SideButtonReset.usbActiveSlot(transport))
                 for id in SideButtonReset.ids {
-                    guard let reply = try? transport.sendWithRetry(RazerCommands.getButtonFunction(id: id)),
-                          let block = SideButtonReset.usbBlock(id: id, reply: reply) else { return }
+                    guard let block = try? SideButtonReset.usbRead(id: id, slot: slot, on: transport) else { return }
                     if let remap = SideButtonReset.remap(id: id, block: block) { remaps.append(remap) }
                 }
             }
@@ -1994,13 +1995,15 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                     guard RazerDevices.resetsOnboardSideButtonsOverUSB(pid: transport.productID) else {
                         throw HIDDevice.HIDError.notSupported
                     }
+                    var slot: UInt8?
                     for remap in remaps {
-                        try SideButtonReset.reset(remap: remap, on: transport)
+                        slot = try SideButtonReset.reset(remap: remap, on: transport)
                         self.publish { self.update(\.remappedSideButtons, self.remappedSideButtons.filter { $0.id != remap.id }) }
                     }
+                    let done = SideButtonReset.usbDoneText(slot: slot)
                     self.publish {
                         self.isResettingSideButtons = false
-                        self.sideButtonResetDone = SideButtonReset.usbDoneText()
+                        self.sideButtonResetDone = done
                     }
                 }
             } catch {

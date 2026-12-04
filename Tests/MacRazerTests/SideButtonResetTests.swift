@@ -62,6 +62,104 @@ final class SideButtonResetTests: XCTestCase {
         XCTAssertNil(SideButtonReset.remap(id: 1, block: [0x02, 0x02, 0, 0x04, 0, 0, 0]))
     }
 
+    func testAUSBBlockMacRazerCantNameIsNoRemap() {
+        // A macro or other unknown function: no factory block from the mouse to check against,
+        // so it is never offered for an overwrite.
+        XCTAssertNil(SideButtonReset.remap(id: 4, block: [0x03, 0x01, 0x07, 0, 0, 0, 0]))
+        XCTAssertNil(SideButtonReset.remap(id: 4, block: [0x01, 0x01, 0x7F, 0, 0, 0, 0]))
+    }
+
+    func testTheViperUltimateTestReadIsARemap() {
+        // Forward holding ⌘C, as hanlin317's Viper Ultimate read it (#148).
+        XCTAssertNotNil(SideButtonReset.remap(id: 5, block: [0x02, 0x02, 0x08, 0x06, 0, 0, 0]))
+    }
+
+    // MARK: - USB reset against a fake mouse
+
+    /// A USB mouse with a button table per profile slot. 05/84 names `active`, or is refused.
+    private final class FakeUSBMouse: RazerTransport {
+        var table: [UInt8: [UInt8: [UInt8]]]
+        var active: UInt8?
+        var writeStatus: UInt8 = 0x02
+        var ignoresWrites = false
+        private(set) var writes: [(slot: UInt8, id: UInt8)] = []
+        init(table: [UInt8: [UInt8: [UInt8]]], active: UInt8?) { self.table = table; self.active = active }
+
+        let productID = 0x007b
+        let productName = "Fake Viper"
+        let locationID = 1
+        let isBluetooth = false
+        func close() {}
+
+        func sendWithRetry(_ report: RazerReport) throws -> RazerReport {
+            var reply = report
+            reply.status = 0x02
+            switch (report.commandClass, report.commandId) {
+            case (0x05, 0x84):
+                guard let active else { throw HIDDevice.HIDError.notSupported }
+                reply.arguments[0] = active
+            case (0x02, 0x8C):
+                let block = table[report.arguments[0]]?[report.arguments[1]] ?? Array(repeating: 0, count: 7)
+                for (i, byte) in block.enumerated() { reply.arguments[3 + i] = byte }
+            case (0x02, 0x0C):
+                writes.append((report.arguments[0], report.arguments[1]))
+                reply.status = writeStatus
+                if writeStatus == 0x02 && !ignoresWrites {
+                    table[report.arguments[0], default: [:]][report.arguments[1]] = Array(report.arguments[3..<10])
+                }
+            default:
+                throw HIDDevice.HIDError.notSupported
+            }
+            return reply
+        }
+    }
+
+    private let ctrlV: [UInt8] = [0x02, 0x02, 0x01, 0x19, 0, 0, 0]
+    private var backRemap: SideButtonReset.Remap {
+        SideButtonReset.Remap(id: 4, current: ctrlV, factory: SideButtonReset.mouseBlock(4))
+    }
+
+    func testAUSBResetWritesTheSlotInUseOnly() throws {
+        let mouse = FakeUSBMouse(table: [1: [4: ctrlV], 2: [4: ctrlV]], active: 2)
+        XCTAssertEqual(try SideButtonReset.reset(remap: backRemap, on: mouse), 2)
+        XCTAssertEqual(mouse.writes.map(\.slot), [2])
+        XCTAssertEqual(mouse.table[2]?[4], SideButtonReset.mouseBlock(4))
+        XCTAssertEqual(mouse.table[1]?[4], ctrlV)
+        XCTAssertEqual(SideButtonReset.usbDoneText(slot: 2), "Side buttons reset in profile 2, the one the mouse is using.")
+    }
+
+    func testAUSBResetFallsBackToSlotOneWhenTheMouseDoesntSay() throws {
+        let mouse = FakeUSBMouse(table: [1: [4: ctrlV]], active: nil)
+        XCTAssertNil(try SideButtonReset.reset(remap: backRemap, on: mouse))
+        XCTAssertEqual(mouse.writes.map(\.slot), [1])
+        XCTAssertEqual(SideButtonReset.usbDoneText(slot: nil), "Side buttons reset in the mouse's first profile.")
+    }
+
+    func testAUSBResetWritesNothingWhenTheButtonChanged() {
+        // The page read slot 1, then the mouse moved to slot 2, whose Back is factory.
+        let mouse = FakeUSBMouse(table: [1: [4: ctrlV], 2: [4: SideButtonReset.mouseBlock(4)]], active: 2)
+        XCTAssertThrowsError(try SideButtonReset.reset(remap: backRemap, on: mouse)) {
+            XCTAssertEqual($0 as? SideButtonReset.ResetError, .changed)
+        }
+        XCTAssertTrue(mouse.writes.isEmpty)
+    }
+
+    func testAUSBResetTheMouseRefusesFails() {
+        let mouse = FakeUSBMouse(table: [1: [4: ctrlV]], active: 1)
+        mouse.writeStatus = 0x05
+        XCTAssertThrowsError(try SideButtonReset.reset(remap: backRemap, on: mouse)) {
+            guard case HIDDevice.HIDError.commandFailed = $0 else { return XCTFail("\($0)") }
+        }
+    }
+
+    func testAUSBResetThatDoesntReadBackFails() {
+        let mouse = FakeUSBMouse(table: [1: [4: ctrlV]], active: 1)
+        mouse.ignoresWrites = true
+        XCTAssertThrowsError(try SideButtonReset.reset(remap: backRemap, on: mouse)) {
+            XCTAssertEqual($0 as? SideButtonReset.ResetError, .notReadBack)
+        }
+    }
+
     func testAButtonOnItsFactoryFunctionIsNoRemap() {
         XCTAssertNil(SideButtonReset.remap(id: 4, payload: reply([4, 0, 1, 1, 1, 1, 4, 4, 0, 0, 0, 0])))
     }

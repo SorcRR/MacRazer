@@ -125,19 +125,21 @@ enum RazerCommands {
     }
 
     /// One entry of the button-function table, base layer. Read: class 0x02, id 0x8C,
-    /// args [VARSTORE, id, layer 0]; the reply's args 3–9 are the 7-byte block.
-    static func getButtonFunction(id: UInt8) -> RazerReport {
+    /// args [slot, id, layer 0]; the reply's args 3–9 are the 7-byte block. The first
+    /// argument is the onboard profile slot: VARSTORE (0x01) is slot 1, not the slot in use,
+    /// as for DPI and lighting (`ActiveSlotChannel`).
+    static func getButtonFunction(id: UInt8, slot: UInt8 = Razer.varstore) -> RazerReport {
         var r = RazerReport(commandClass: 0x02, commandId: 0x8C, dataSize: 0x0A)
-        r.arguments[0] = Razer.varstore
+        r.arguments[0] = slot
         r.arguments[1] = id
         return r
     }
 
-    /// The same entry, written. Class 0x02, id 0x0C; args 3–9 the block. Nothing else in the
-    /// table, and no other profile slot, is touched.
-    static func setButtonFunction(id: UInt8, block: [UInt8]) -> RazerReport {
+    /// The same entry, written to profile `slot`. Class 0x02, id 0x0C; args 3–9 the block.
+    /// Nothing else in the table, and no other profile slot, is touched.
+    static func setButtonFunction(id: UInt8, block: [UInt8], slot: UInt8 = Razer.varstore) -> RazerReport {
         var r = RazerReport(commandClass: 0x02, commandId: 0x0C, dataSize: 0x0A)
-        r.arguments[0] = Razer.varstore
+        r.arguments[0] = slot
         r.arguments[1] = id
         for (i, byte) in block.prefix(7).enumerated() { r.arguments[3 + i] = byte }
         return r

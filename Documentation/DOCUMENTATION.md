@@ -468,9 +468,12 @@ buttons are handled onboard and never reach macOS.
 **Onboard reset**, `SideButtonReset.swift`. Over Bluetooth (Cobra HyperSpeed) it reads entries
 0x04/0x05 with their factory blocks and writes the factory one back to every profile slot
 that holds the remap. Over USB (Viper Ultimate, `resetsOnboardSideButtonsOverUSB`) the reply
-carries the current block only, so the factory one is taken to be the side button itself; the
-write goes to the active profile, is read back, and the notice says "active profile" rather
-than counting slots. `MacRazer buttons` prints the same table, and `buttons reset` performs
+carries the current block only, so the factory one is taken to be the side button itself, and
+only a mouse button or key shortcut `describe` can name counts as a remap. The read and write
+go to the profile slot 05/84 names (the first argument is the slot, VARSTORE being slot 1), or
+slot 1 when the mouse names none. The entry is read again before the write, which goes only if
+it still holds the remap, and read back after. The notice says "the profile the mouse is
+using" rather than counting slots. `MacRazer buttons` prints the same table, and `buttons reset` performs
 the reset without the GUI.
 
 ### 6.3.1 Reverse scrolling, `ScrollSettings.swift` and `ScrollDirection.swift`
