@@ -122,6 +122,8 @@ expect rough edges until 1.0.
   device-mode changes and the DPI button's private keys.
 
 ### Changed
+- **Mamba Elite lighting.** Its colour, effect and brightness controls are on now, side strips
+  included. The first device test that also dims the side strips passed in full.
 - **The Naga Trinity's test reads its side keypad on the profile in use.** The test already
   read the button table, but only on the first onboard profile. It now also reads the side
   plate's buttons on the profile the mouse says it's using, or the first one if it doesn't

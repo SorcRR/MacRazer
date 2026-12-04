@@ -817,7 +817,10 @@ enum RazerDevices {
         // so only the scroll wheel went dark) and the first full pass, logo and scroll both
         // dimming and turning red. Three dim misses to one pass, all on 0.10.0, which dims
         // neither side strip: lighting stays hidden until a report from the release that does.
-        .init(pid: 0x006C, name: "Razer Mamba Elite", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // 2026-12-04, 0.11.0 (firmware v1.1, no credit given): the first test that dims the side
+        // strips too passed in full. LOGO, SCROLL and both sides dimmed and turned red, and
+        // everything came back, so lighting is on.
+        .init(pid: 0x006C, name: "Razer Mamba Elite", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Mamba Wireless on its cable (one 0.11.0 report on firmware v1.12, 2026-11-28, no
         // credit given): battery, DPI and stages, and polling passed with 0x1f. LOGO and SCROLL
         // answer brightness and every write was acked, but neither the dim nor the red showed.
