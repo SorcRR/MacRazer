@@ -6,6 +6,8 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+## [0.12.0] — 2026-12-05
+
 ### Added
 - **How to catch Santa, for new players.** Until the first catch, the popover's footer shows
   the four characters and says where they hide, with a link to the Santa leaderboard. The first
