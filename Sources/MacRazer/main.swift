@@ -357,14 +357,14 @@ case "render-ui":
     launchAtLogin.loadPreviewState()
     // Accessories under "Other Razer devices": `keyboard` (Cynosa Chroma), `pad` (Firefly V2),
     // `three` (both plus a verified Ornata V3), `untested` (the Ornata V3 X alone, open),
-    // `dock` (the Thunderbolt 5 Dock). Then `follow` (the keyboard follows the mouse), `wave`,
+    // `dock` (the untested Thunderbolt 4 Dock). Then `follow` (the keyboard follows the mouse), `wave`,
     // `synapse` (Synapse running; `macrazer` gives the pad back to MacRazer).
     var accessoryPIDs: [Int] = []
     if args.contains("keyboard") || args.contains("three") { accessoryPIDs.append(0x022A) }
     if args.contains("pad") || args.contains("three") { accessoryPIDs.append(0x0C04) }
     if args.contains("three") { accessoryPIDs.append(0x02A1) }
     if args.contains("untested") { accessoryPIDs.append(0x0294) }
-    if args.contains("dock") { accessoryPIDs.append(0x0F52) }
+    if args.contains("dock") { accessoryPIDs.append(0x0F21) }
     if !accessoryPIDs.isEmpty {
         Accessories.shared.loadPreviewState(pids: accessoryPIDs,
                                             followsMouse: args.contains("follow") ? [0x022A] : [],
@@ -578,7 +578,7 @@ case "render-accessory-test":
     let accessoryPath = outputPath(args.dropFirst(), default: "accessory-test-preview.png")
     let accessoryStage: AccessoryTestModel.Stage = args.contains("review") ? .review
         : args.contains("lighting") ? .lighting : .intro
-    let accessoryInfo = RazerAccessories.info(pid: args.contains("dock") ? 0x0F52
+    let accessoryInfo = RazerAccessories.info(pid: args.contains("dock") ? 0x0F21
                                                 : args.contains("pad") ? 0x0C08 : 0x0294)!
     let previewAccessory = AccessoryController(id: .init(pid: accessoryInfo.pid, locationID: 0), info: accessoryInfo)
     previewAccessory.loadPreviewState()
