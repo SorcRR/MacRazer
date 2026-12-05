@@ -451,12 +451,10 @@ struct FeedbackPage: View {
                     field("Your name (optional)", text: $model.name)
                     field("Email, if you'd like a reply", text: $model.replyEmail)
                 }
-                if let problem = model.emailProblem {
-                    Text(problem).font(.system(size: 11)).foregroundStyle(HolidayColor.red)
-                } else {
-                    Text("Only I see your name and email. Every field is optional.")
-                        .font(.system(size: 10)).foregroundStyle(.secondary)
-                }
+                // The same size either way, so a typo doesn't move the buttons.
+                Text(model.emailProblem ?? "Only I see your name and email. Every field is optional.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(model.emailProblem == nil ? Color.secondary : HolidayColor.red)
                 if model.final?.place != nil {
                     Toggle("Include my board name, place and catches", isOn: $model.includeBoard)
                         .toggleStyle(.checkbox).font(.system(size: 12))
@@ -571,21 +569,28 @@ struct FeedbackPage: View {
             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 7))
     }
 
-    @ViewBuilder private var sendNote: some View {
-        if case .failed(let busy) = model.sendState {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.orange)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(busy ? "Lots of notes today. Try again tomorrow, or email me at \(model.contactEmail)."
-                              : "It couldn't be sent. Check your connection and try again, or email me at \(model.contactEmail).")
-                        .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
-                    if let mail = model.mailURL {
-                        Button("Open in Mail") {
-                            model.handedToMail = true
-                            NSWorkspace.shared.open(mail)
-                        }.controlSize(.small)
-                    }
+    /// Room for the failure note is always kept, so it showing up doesn't push the buttons
+    /// out of a window sized to the form.
+    private var sendNote: some View {
+        ZStack(alignment: .topLeading) {
+            failureNote(busy: false).hidden().accessibilityHidden(true)
+            if case .failed(let busy) = model.sendState { failureNote(busy: busy) }
+        }
+    }
+
+    private func failureNote(busy: Bool) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.orange)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(busy ? "Lots of notes today. Try again tomorrow, or email me at \(model.contactEmail)."
+                          : "It couldn't be sent. Check your connection and try again, or email me at \(model.contactEmail).")
+                    .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                Button("Open in Mail") {
+                    model.handedToMail = true
+                    if let mail = model.mailURL { NSWorkspace.shared.open(mail) }
                 }
+                .controlSize(.small)
+                .disabled(model.mailURL == nil)
             }
         }
     }
