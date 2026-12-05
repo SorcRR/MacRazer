@@ -114,6 +114,8 @@ struct RazerDeviceInfo {
     /// serial of a covered model (one shared key) so data accumulates faster than a per-unit or
     /// per-PID table would.
     let dischargeCurveModelKey: String?
+    /// Use a per-model discharge curve and label incomplete estimates as provisional.
+    var usesModelSpecificDischargeCurve = false
     /// The DPI button can be rebound over Bluetooth: entry 0x60 of the mouse's function table
     /// (`BLEProtocol.Key.dpiButtonGet`). Firmware functions are written there. Any other action
     /// makes the button type F20 for `ButtonRemapper` to turn into it, or, on a mouse with
@@ -241,7 +243,7 @@ enum RazerDevices {
         // Its DPI button keeps the F20 bridge (no `dpiButtonPrivateKeys`): nobody has checked
         // on this mouse whether driver mode is safe to write over its link, and another project
         // saw its Bluetooth link fail when the device mode was written.
-        .init(pid: 0x00BA, name: "Razer Basilisk V3 X HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, supportsDpiButtonBinding: true, hasMultiFunctionTrigger: true, supportsSleepTimeout: true, supportsStageEditing: true, verifiesBrightnessWrite: true),
+        .init(pid: 0x00BA, name: "Razer Basilisk V3 X HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: "basilisk-v3-x-hyperspeed", usesModelSpecificDischargeCurve: true, supportsDpiButtonBinding: true, hasMultiFunctionTrigger: true, supportsSleepTimeout: true, supportsStageEditing: true, verifiesBrightnessWrite: true),
         // Basilisk V3 Pro 35K over Bluetooth (two in-app reports on 0.7.0, no credit given). The
         // Bluetooth test is read-only: battery answered (99%), and so did the DPI stages read
         // (five stages from 400), sleep timeout, low battery level, button table and lighting
@@ -284,7 +286,7 @@ enum RazerDevices {
         // rate, lighting effects, and brightness on SCROLL_LED. The 18000 ceiling is the
         // vendor spec — the reporter exercised DPI at 6400, so the top of the range is the
         // one field here not demonstrated on a device.
-        .init(pid: 0x00B9, name: "Razer Basilisk V3 X HyperSpeed", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false),
+        .init(pid: 0x00B9, name: "Razer Basilisk V3 X HyperSpeed", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: "basilisk-v3-x-hyperspeed", usesModelSpecificDischargeCurve: true, hasCableLink: false, canCharge: false),
         // Basilisk Mobile over the dongle (#83, from oss3, firmware v1.0): battery, DPI and its
         // five stages (counted from 1), polling, a static colour (on ZERO_LED, as every effect
         // is sent) and brightness on LOGO_LED all passed with 0x1f (0x3f and 0x08 answer too; 0xFF and 0x80 time out). It answers
@@ -1206,6 +1208,9 @@ enum RazerDevices {
     static func singleAxisDPI(pid: Int) -> Bool { info(pid: pid)?.singleAxisDPI ?? false }
     static func ignoresPollingWrites(pid: Int) -> Bool { info(pid: pid)?.ignoresPollingWrites ?? false }
     static func verifiesBrightnessWrite(pid: Int) -> Bool { info(pid: pid)?.verifiesBrightnessWrite ?? false }
+    static func usesModelSpecificDischargeCurve(pid: Int) -> Bool {
+        info(pid: pid)?.usesModelSpecificDischargeCurve ?? false
+    }
     static func usesPollingRate2(pid: Int) -> Bool { info(pid: pid)?.usesPollingRate2 ?? false }
     static func maxPollingRate(pid: Int) -> Int { info(pid: pid)?.maxPollingRate ?? 1000 }
     /// The rates the picker offers, lowest first. The classic command's three for most mice,
