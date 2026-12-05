@@ -356,7 +356,7 @@ case "render-ui":
     let launchAtLogin = LaunchAtLogin()
     launchAtLogin.loadPreviewState()
     // Accessories under "Other Razer devices": `keyboard` (Cynosa Chroma), `pad` (Firefly V2),
-    // `three` (both plus an untested Ornata V3), `untested` (the Ornata V3 X alone, open),
+    // `three` (both plus a verified Ornata V3), `untested` (the Ornata V3 X alone, open),
     // `dock` (the Thunderbolt 5 Dock). Then `follow` (the keyboard follows the mouse), `wave`,
     // `synapse` (Synapse running; `macrazer` gives the pad back to MacRazer).
     var accessoryPIDs: [Int] = []
