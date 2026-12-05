@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private lazy var crashReportWindow = CrashReportWindowController(
         onClosed: { [weak self] in self?.autoInstallIfEnabled() })
     private let usageStats = UsageStats.shared
+    private lazy var holidayWrapUpWindow = HolidayWrapUpWindowController()
     /// The details it offers are the mice the usage stats see, which they know whether or
     /// not stats are on.
     private lazy var issueReportWindow = IssueReportWindowController(model: IssueReportModel(details: {
@@ -265,6 +266,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // Before that, opening its page only fetches the board.
         HolidayLeaderboard.shared.configure(base: WorkerEndpoint.base, hardwareUUID: UsageMachineID.hardwareUUID(),
                                             send: { try await WorkerSession.shared.data(for: $0) })
+        // The season's thank-you and feedback form, in January (`offerHolidayWrapUpIfClear`).
+        HolidayWrapUp.shared.configure(base: WorkerEndpoint.base, appVersion: AppInfo.version ?? "",
+                                       contactEmail: ProjectLinks.contactEmail, tip: ProjectLinks.tip,
+                                       send: { try await WorkerSession.shared.data(for: $0) })
+        // The "Leave feedback" links in the popover and in Settings.
+        HolidayWrapUp.shared.onOpen = { [weak self] in
+            guard let self else { return }
+            if self.popover.isShown { self.popover.performClose(nil) }
+            self.present(self.holidayWrapUpWindow)
+        }
 
         controller.start()
 
@@ -675,7 +686,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // happen while a step has a test value on someone's mouse.
         let windows: [AppWindowPresenter] = [remapWindow, permissionsWindow, aboutWindow, settingsWindow,
                                              updatedWindow, deviceTestWindow, accessoryTestWindow, crashReportWindow,
-                                             usageStatsWindow, supportPromptWindow, issueReportWindow]
+                                             usageStatsWindow, supportPromptWindow, issueReportWindow,
+                                             holidayWrapUpWindow]
         return windows.contains { $0.isVisible }
     }
 
@@ -866,6 +878,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private func askForDeviceTestIfClear() {
         // A day with the mouse connected counts toward the check-up (`CheckupPolicy`).
         if controller.connected { supportPrompt.noteUse() }
+        // The holiday wrap-up first, once in January: it's only due for a couple of weeks.
+        if offerHolidayWrapUpIfClear() { return }
         guard supportPrompt.isEnabled else { return }
         // The same mouse on two ticks in a row. The controller publishes a new mouse's fields
         // one at a time, and a tick between them could pair its id with the last one's name
@@ -880,6 +894,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         } else if supportPrompt.shouldAskCheckup(pid: mouse.pid) {
             supportPromptWindow.show(for: mouse, checkup: true)
         }
+    }
+
+    /// Opens the holiday wrap-up when it's due and nothing else is on screen. True when it did.
+    private func offerHolidayWrapUpIfClear() -> Bool {
+        guard !isShowingAWindow, !popover.isShown, !appMenuOpen, HolidayWrapUp.shared.isDue else { return false }
+        holidayWrapUpWindow.show()
+        return true
     }
 
     /// The connected mouse when no report would help, for the one check-up ask

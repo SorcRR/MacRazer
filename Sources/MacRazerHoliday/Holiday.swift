@@ -25,6 +25,9 @@ public enum HolidayChange: String, CaseIterable, Sendable {
     case played
     /// The presents card hidden with its close button, once a season.
     case presentsHidden = "presents_hidden"
+    /// The wrap-up window closed a second time without a note sent, so it won't ask again.
+    /// After the season, so it goes out with the state `ended`.
+    case wrapUpDismissed = "wrapup_dismissed"
 
     /// The bucket for decorations turned off after this many whole days.
     static func offLater(afterDays days: Int) -> HolidayChange {
@@ -116,7 +119,7 @@ public final class Holiday: ObservableObject {
     @Published public private(set) var storageSeason: Int?
 
     let defaults: UserDefaults
-    private let calendar: Calendar
+    let calendar: Calendar
     let now: () -> Date
     /// Reduce Motion or Low Power Mode, asked of the system. Tests pass their own.
     private let stillness: () -> Bool
@@ -283,6 +286,12 @@ public final class Holiday: ObservableObject {
 
     func record(_ change: HolidayChange) {
         guard seasonYear != nil else { return }
+        setStored((stored([String].self, "pendingChanges") ?? []) + [change.rawValue], "pendingChanges")
+    }
+
+    /// For the wrap-up in January: after the season, while `ended` counts are still taken.
+    func recordAfterSeason(_ change: HolidayChange) {
+        guard storageYear != nil else { return }
         setStored((stored([String].self, "pendingChanges") ?? []) + [change.rawValue], "pendingChanges")
     }
 

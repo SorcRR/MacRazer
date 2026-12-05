@@ -521,6 +521,19 @@ case "render-leaderboard":
     writeHostedPNG(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth),
                    look: renderLook(args), to: outputPath(args.dropFirst(), default: "leaderboard-preview.png"))
 
+case "render-wrapup":
+    _ = NSApplication.shared
+    // The holiday wrap-up window, one step at a time:
+    // `render-wrapup [podium|feedback|sent] [1|2|3|27|unknown] [failed] [path.png]`. Debug builds.
+    let model = HolidayWrapUp.shared
+    model.configure(base: nil, appVersion: "", contactEmail: ProjectLinks.contactEmail, tip: ProjectLinks.tip,
+                    send: { _ in throw URLError(.notConnectedToInternet) })
+    let step: HolidayWrapUp.Step = args.contains("sent") ? .sent : args.contains("feedback") ? .feedback : .podium
+    let place = args.dropFirst().first { ["1", "2", "3", "27", "unknown"].contains($0) } ?? "1"
+    model.preview(step, place: place, sendFailed: args.contains("failed"))
+    writeHostedPNG(HolidayWrapUpView(model: model, forceStill: true, onClose: {}), look: renderLook(args),
+                   to: outputPath(args.dropFirst(), default: "wrapup-preview.png"))
+
 case "render-device-test":
     // One screen of the device test, for checking layout and wording without a mouse:
     // `render-device-test <stage> [unknown|partly|unlit|wiredonly|dock] [several] [ran] [sent|failed] [path.png]`, stage one of

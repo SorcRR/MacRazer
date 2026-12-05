@@ -536,6 +536,17 @@ public final class HolidayLeaderboard: ObservableObject {
         Task { await syncPresents() }
     }
 
+    /// The board after the season, for the wrap-up window in January: your place on the frozen
+    /// board (the Worker goes by the stored score once the season is closed). Nil when not
+    /// joined or with no Worker. Works without the season being on, unlike everything else here.
+    func finalBoard() async throws -> HolidayBoard? {
+        guard let source, let you else { return nil }
+        return try await source.board(you: you)
+    }
+
+    /// Whether there's a Worker (or the debug mock) to ask, season or not.
+    var hasSource: Bool { source != nil }
+
     /// Your row as the Mac knows it.
     var you: HolidayPlayer? {
         guard let name else { return nil }
