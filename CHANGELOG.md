@@ -7,6 +7,19 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **How to catch Santa, for new players.** Until the first catch, the popover's footer shows
+  the four characters and says where they hide, with a link to the Santa leaderboard. The first
+  catch brings a one-time card asking to join the leaderboard. Before anything is caught, the
+  leaderboard page shows the board with Join locked until the first catch. With Reduce Motion
+  on there are no characters, so there's no hint either.
+- **A thank-you when the holidays end.** From January 7, players who joined the Santa
+  leaderboard and caught something get a window with their final place. The top three see a
+  podium with Santa and his crew running laps around it. Then comes a short feedback form: a
+  reaction, three questions, and an optional name and email. It sends only what's typed, and
+  the board name, place and catches only if that box stays ticked. Closed without sending, it
+  asks once more on a later day, and a second close ends it for the season. For a few days
+  after it first opens, a "Leave feedback on the holiday theme" link in the popover (three
+  days) and in Settings (a week) opens the form again, until a note is sent.
 - **Runs on macOS 13 Ventura.** The same download works on Ventura now, as well as on macOS 14
   and later. Nothing else changes on newer macOS. Three icons are new in later macOS, so
   Ventura shows a similar older icon in their place.
