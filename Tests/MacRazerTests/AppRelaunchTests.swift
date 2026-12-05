@@ -43,6 +43,30 @@ final class AppRelaunchTests: XCTestCase {
         XCTAssertTrue(result.onMain)
     }
 
+    /// The shape of the quit that hung after an update: `launched` quits, the quit waits in a
+    /// nested event loop, and what ends the wait is main-queue work. Here the nested loop is
+    /// spun by hand and the main-queue work is a flag. Called from a main-queue job, the loop
+    /// never drained the queue and the flag stayed false.
+    func testANestedLoopInLaunchedStillDrainsTheMainQueue() async {
+        let drained = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let opener: AppRelaunch.Opener = { _, _, completion in
+                DispatchQueue.global().async { completion(NSRunningApplication.current, nil) }
+            }
+            AppRelaunch.openNewInstance(of: URL(fileURLWithPath: "/Applications/MacRazer.app"),
+                                        opener: opener) { _ in
+                final class Flag: @unchecked Sendable { var set = false }
+                let flag = Flag()
+                DispatchQueue.main.async { flag.set = true }
+                let deadline = Date().addingTimeInterval(2)
+                while !flag.set, Date() < deadline {
+                    _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05))
+                }
+                continuation.resume(returning: flag.set)
+            }
+        }
+        XCTAssertTrue(drained, "a quit started from launched would never get its reply")
+    }
+
     func testNoAppMeansNotLaunched() async {
         let result = await relaunch(app: false, error: nil)
         XCTAssertFalse(result.launched)

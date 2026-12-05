@@ -465,6 +465,8 @@ case "render-updated":
             RemoteRelease(version: "0.4.0", body: PreviewNotes.releaseBody),
         ])
     }
+    // `stillopen` adds the note for an old copy that couldn't be closed.
+    if args.contains("stillopen") { OldCopyCloser.shared.loadPreviewStillOpen() }
     // `asked` leaves out the usage stats card, as for someone who already answered.
     writeHostedPNG(UpdatedView(updateChecker: uc, onDone: {},
                                usageStats: .preview(consent: args.contains("asked") ? .granted : .undecided)),
