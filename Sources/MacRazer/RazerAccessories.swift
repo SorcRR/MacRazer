@@ -154,7 +154,9 @@ enum RazerAccessories {
         // Thunderbolt 5 Dock Chroma: an owner's report (0.11.0, credit Kartas) gave its id,
         // and it was guessed to work the same way. Its lighting test (0.12.1, firmware v1.0,
         // 2026-12-05, credit Kartas) passed with 0x1F: ZERO_LED dimmed and came back, and a
-        // static red landed. BACKLIGHT answers brightness too.
+        // static red landed. BACKLIGHT answers brightness too, and dimmed with it. The dock's
+        // reply to the red on ZERO_LED named LED 5 (BACKLIGHT), so the firmware may route
+        // effects there. Only static was tried.
         dock(0x0F21, "Razer Thunderbolt 4 Dock Chroma"),
         .init(pid: 0x0F52, name: "Razer Thunderbolt 5 Dock Chroma", kind: .dock, verified: true, transactionId: 0x1F,
               effectLed: Razer.zeroLed, brightnessLed: Razer.zeroLed,
