@@ -15,6 +15,11 @@ expect rough edges until 1.0.
   that stops filling. It now says "All levels completed. Keep catching to compete for 1st
   place.", or "to hold 1st place" when you're first on the leaderboard.
 
+### Fixed
+- **White text in Settings on macOS 13 Ventura.** On the Dark and Razer Green themes the
+  Settings window could still show black text, while the popover was already right. The
+  other windows get the same fix.
+
 ## [0.12.1] — 2026-12-05
 
 ### Fixed
