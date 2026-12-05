@@ -180,8 +180,14 @@ enum WindowBackdrop {
         window.titlebarAppearsTransparent = true
         let container = container(of: window)
         // As for the popover (see AppDelegate): macOS 13 can leave the SwiftUI content in
-        // light mode under a dark window, so there the content is told directly.
-        if #unavailable(macOS 14) { container.view.appearance = window.appearance }
+        // light mode under a dark window, so there the content is told directly. That means
+        // the hosting view itself, as in the popover: set only on the container above it, the
+        // appearance didn't always reach the SwiftUI text, and Settings kept black text on the
+        // Dark and Razer Green themes (a tester's report, 0.12.0).
+        if #unavailable(macOS 14) {
+            container.view.appearance = window.appearance
+            container.content.view.appearance = window.appearance
+        }
         if look.isGlass {
             window.isOpaque = false
             window.backgroundColor = .clear
