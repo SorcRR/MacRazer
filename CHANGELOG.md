@@ -11,6 +11,9 @@ expect rough edges until 1.0.
   a gap. Now the list has everyone, best first, with your row in its place, and the page
   scrolls once it's taller than the popover. It needs the Worker from the same day, which
   sends every player. Against an older Worker the page still shows the top ten and your row.
+- **After the last level.** At level 7 the score card said "Top level reached" under a bar
+  that stops filling. It now says "All levels completed. Keep catching to compete for 1st
+  place.", or "to hold 1st place" when you're first on the leaderboard.
 
 ## [0.12.1] — 2026-12-05
 

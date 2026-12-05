@@ -263,8 +263,12 @@ public struct HolidayScoreLine: View {
         }.joined(separator: " · ")
     }
 
+    /// Past the last level the bar stays full, so this says what's left to play for.
     private var next: String {
-        guard let left = HolidayGameRules.pointsToNextLevel(from: game.score) else { return "Top level reached" }
+        guard let left = HolidayGameRules.pointsToNextLevel(from: game.score) else {
+            return leaderboard.rank == 1 ? "All levels completed. Keep catching to hold 1st place."
+                : "All levels completed. Keep catching to compete for 1st place."
+        }
         return "\(left) more until he gets faster"
     }
 }
