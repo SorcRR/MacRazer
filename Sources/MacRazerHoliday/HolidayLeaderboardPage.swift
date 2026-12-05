@@ -21,7 +21,7 @@ public struct HolidayLeaderboardPage: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             if board.isAvailable {
-                if !board.joined || renaming { joinCard } else { youCard }
+                if renaming || !board.joined { if board.canJoin { joinCard } else { lockedJoinCard } } else { youCard }
                 if board.paused && board.board == nil {
                     pausedCard
                 } else if board.boardUnreachable && board.board == nil {
@@ -109,6 +109,27 @@ public struct HolidayLeaderboardPage: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
         .onAppear { if draft.isEmpty { draft = board.name ?? board.suggestedName } }
+    }
+
+    /// Before the first catch: the board is there to look at, and this says how to get on it.
+    private var lockedJoinCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                HolidayCastFaces(size: 24)
+                Text("Catch one to join").font(.system(size: 13, weight: .semibold))
+                Spacer(minLength: 4)
+                Image(systemName: "lock.fill").font(.system(size: 11)).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            Text("Santa and Rudolph peek out from the popover's cards. Elves and Little Krampus hide in "
+                 + "Settings. Your first catch unlocks Join.")
+                .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
     }
 
     private func submit() {

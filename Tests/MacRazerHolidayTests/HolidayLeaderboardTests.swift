@@ -74,6 +74,48 @@ final class HolidayLeaderboardTests: XCTestCase {
         XCTAssertTrue(parts.board.isAvailable)
     }
 
+    // MARK: Before and after the first catch
+
+    func testJoiningWaitsForAFirstCatch() {
+        let parts = make()
+        XCTAssertFalse(parts.board.canJoin, "Nothing caught yet: the page keeps Join locked")
+        let spot = UUID()
+        parts.game.register(spot, surface: .popover)
+        parts.game.caught(parts.game.forcePeek(.santa, spot: spot).id)
+        XCTAssertTrue(parts.board.canJoin)
+    }
+
+    func testTheJoinCardShowsOnceAfterTheFirstCatch() {
+        let parts = make()
+        XCTAssertFalse(parts.board.showsJoinNudge, "Before a catch the footer shows the hint instead")
+        let spot = UUID()
+        parts.game.register(spot, surface: .popover)
+        parts.game.caught(parts.game.forcePeek(.santa, spot: spot).id)
+        XCTAssertTrue(parts.board.showsJoinNudge)
+        parts.board.dismissJoinNudge()
+        XCTAssertFalse(parts.board.showsJoinNudge)
+        let again = HolidayLeaderboard(holiday: parts.holiday, game: parts.game, presents: parts.presents,
+                                       source: HolidayMockBoard(players: 128))
+        XCTAssertFalse(again.showsJoinNudge, "Not now lasts the season, across a relaunch")
+        at(2027, 12, 1)
+        parts.holiday.refresh()
+        XCTAssertFalse(again.joinNudgeDone, "A new season asks again")
+    }
+
+    func testNoJoinCardOnceJoinedOrWithoutABoard() async {
+        let parts = make()
+        let spot = UUID()
+        parts.game.register(spot, surface: .popover)
+        parts.game.caught(parts.game.forcePeek(.santa, spot: spot).id)
+        let joined = await parts.board.join(as: "Frosty Gingerbread")
+        XCTAssertTrue(joined)
+        XCTAssertFalse(parts.board.showsJoinNudge)
+        let offline = make(nil)
+        offline.game.register(spot, surface: .popover)
+        offline.game.caught(offline.game.forcePeek(.santa, spot: spot).id)
+        XCTAssertFalse(offline.board.showsJoinNudge, "No board to join")
+    }
+
     // MARK: Joining and leaving
 
     func testJoiningIsRememberedAndLeavingForgetsIt() async {
