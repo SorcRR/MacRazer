@@ -116,7 +116,7 @@ public final class Holiday: ObservableObject {
     @Published public private(set) var storageSeason: Int?
 
     let defaults: UserDefaults
-    private let calendar: Calendar
+    let calendar: Calendar
     let now: () -> Date
     /// Reduce Motion or Low Power Mode, asked of the system. Tests pass their own.
     private let stillness: () -> Bool

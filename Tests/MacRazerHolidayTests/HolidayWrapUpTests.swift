@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Part of MacRazer, a control app for Razer mice on macOS. See LICENSE and NOTICE.md.
+
+import XCTest
+@testable import MacRazerHoliday
+
+@MainActor
+final class HolidayWrapUpTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var clock = Date()
+    private let calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC")!
+        return c
+    }()
+
+    override func setUp() async throws {
+        defaults = UserDefaults(suiteName: "HolidayWrapUpTests.\(UUID().uuidString)")
+        at(2026, 12, 20)
+    }
+
+    private func at(_ y: Int, _ m: Int, _ d: Int) {
+        clock = calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!
+    }
+
+    private struct Parts {
+        let holiday: Holiday
+        let game: HolidayGame
+        let board: HolidayLeaderboard
+        let wrapUp: HolidayWrapUp
+    }
+
+    /// A player who joined in December, caught a few, and comes back on `day` in January.
+    private func make(source: HolidayBoardSource? = HolidayMockBoard(players: 128), join: Bool = true,
+                      catches: [HolidayCharacter: Int] = [.santa: 10, .elf: 2], day: Int = 10) async -> Parts {
+        let h = Holiday(defaults: defaults, calendar: calendar, now: { [unowned self] in clock },
+                        watchSystem: false, stillness: { false })
+        let game = HolidayGame(holiday: h)
+        let board = HolidayLeaderboard(holiday: h, game: game, presents: HolidayPresents(holiday: h), source: source)
+        game.adopt(catches)
+        if join { _ = await board.join(as: "Frosty Gingerbread") }
+        at(2027, 1, day)
+        h.refresh()
+        let wrapUp = HolidayWrapUp(holiday: h, game: game, leaderboard: board)
+        wrapUp.configure(base: URL(string: "https://reports.example/")!, appVersion: "0.12.0",
+                         contactEmail: "contact@example.com", tip: URL(string: "https://tip.example")!,
+                         send: { _ in throw URLError(.notConnectedToInternet) })
+        return Parts(holiday: h, game: game, board: board, wrapUp: wrapUp)
+    }
+
+    private func json(_ w: HolidayWrapUp) throws -> [String: Any] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(w.body())) as? [String: Any])
+    }
+
+    // MARK: When
+
+    func testDueOnlyInItsJanuaryDays() {
+        func due(_ m: Int, _ d: Int, joined: Bool = true, score: Int = 5, done: Bool = false, allowed: Bool = true,
+                 configured: Bool = true) -> Bool {
+            let date = calendar.date(from: DateComponents(year: 2027, month: m, day: d, hour: 12))!
+            return HolidayWrapUp.isDue(date: date, calendar: calendar, joined: joined, score: score, done: done,
+                                       allowed: allowed, configured: configured)
+        }
+        XCTAssertFalse(due(1, 6), "The last day of the season")
+        XCTAssertTrue(due(1, 7))
+        XCTAssertTrue(due(1, 24))
+        XCTAssertFalse(due(1, 25), "The Worker has deleted the board")
+        XCTAssertFalse(due(12, 10))
+        XCTAssertFalse(due(2, 10))
+        XCTAssertFalse(due(1, 10, joined: false))
+        XCTAssertFalse(due(1, 10, score: 0), "Joined but never caught anything")
+        XCTAssertFalse(due(1, 10, done: true))
+        XCTAssertFalse(due(1, 10, allowed: false), "The holiday switched off for everyone")
+        XCTAssertFalse(due(1, 10, configured: false), "A build without the Worker")
+    }
+
+    func testShownOnceThenNeverAgain() async {
+        let p = await make()
+        XCTAssertTrue(p.wrapUp.isDue)
+        p.wrapUp.finish()
+        XCTAssertFalse(p.wrapUp.isDue)
+        let again = HolidayWrapUp(holiday: p.holiday, game: p.game, leaderboard: p.board)
+        again.configure(base: URL(string: "https://reports.example/")!, appVersion: "", contactEmail: "",
+                        tip: URL(string: "https://tip.example")!, send: { _ in throw URLError(.badURL) })
+        XCTAssertFalse(again.isDue, "Remembered across launches")
+    }
+
+    func testNotDueWithoutJoiningOrAWorker() async {
+        let notJoined = await make(join: false)
+        XCTAssertFalse(notJoined.wrapUp.isDue)
+        let noSource = await make(source: nil)
+        XCTAssertFalse(noSource.wrapUp.isDue)
+    }
+
+    // MARK: Final place
+
+    func testPodiumPlacesTiesTogether() {
+        func player(_ id: String, _ score: Int) -> HolidayPlayer {
+            HolidayPlayer(id: id, name: id, score: score, counts: [:], gifts: [], isYou: id == "you")
+        }
+        let board = HolidayBoard(playerCount: 50, top: [player("a", 90), player("you", 90), player("c", 40), player("d", 10)],
+                                 you: nil, yourRank: 1)
+        let podium = HolidayFinal.podium(of: board)
+        XCTAssertEqual(podium.map(\.place), [1, 1, 3])
+        XCTAssertEqual(podium.map(\.player.id), ["you", "a", "c"], "Among equal scores, you first")
+
+        let crowded = HolidayBoard(playerCount: 50, top: [player("a", 90), player("b", 80), player("c", 30), player("d", 30),
+                                                          player("you", 30)], you: nil, yourRank: 3)
+        XCTAssertEqual(HolidayFinal.podium(of: crowded).map(\.player.id), ["a", "b", "you"], "A tie for third keeps you on it")
+    }
+
+    func testBeginFindsTheFinalPlace() async {
+        let p = await make()
+        await p.wrapUp.begin()
+        let final = p.wrapUp.final
+        XCTAssertNotNil(final?.place)
+        XCTAssertEqual(p.wrapUp.step, final?.isPodium == true ? .podium : .feedback)
+        XCTAssertEqual(final?.you.name, "Frosty Gingerbread")
+    }
+
+    func testUnreachableBoardGoesStraightToTheForm() async {
+        let p = await make(source: FailingBoard())
+        await p.wrapUp.begin()
+        XCTAssertEqual(p.wrapUp.step, .feedback)
+        XCTAssertNil(p.wrapUp.final?.place)
+        XCTAssertEqual(p.wrapUp.final?.you.score, p.game.score, "This Mac's score")
+    }
+
+    // MARK: Feedback
+
+    func testNeedsAReactionOrAnAnswer() async {
+        let w = await make().wrapUp
+        XCTAssertFalse(w.canSend)
+        w.enjoyed = "   \n "
+        XCTAssertFalse(w.canSend, "Blank doesn't count")
+        w.enjoyed = "Rudolph"
+        XCTAssertTrue(w.canSend)
+        w.enjoyed = ""
+        w.reaction = .loved
+        XCTAssertTrue(w.canSend)
+    }
+
+    func testAReplyAddressMustLookLikeOne() async {
+        let w = await make().wrapUp
+        w.reaction = .fine
+        for bad in ["me", "me@", "me@example", "@example.com", "me@.com", "me@example."] {
+            w.replyEmail = bad
+            XCTAssertNotNil(w.emailProblem, bad)
+            XCTAssertFalse(w.canSend, bad)
+        }
+        w.replyEmail = " me@example.com "
+        XCTAssertNil(w.emailProblem)
+        XCTAssertTrue(w.canSend)
+        w.replyEmail = ""
+        XCTAssertNil(w.emailProblem, "Optional")
+    }
+
+    func testAnswersAreCapped() async {
+        let w = await make().wrapUp
+        w.change = String(repeating: "x", count: 1500)
+        XCTAssertEqual(w.change.count, 1000)
+        w.name = String(repeating: "n", count: 300)
+        XCTAssertEqual(w.name.count, 256)
+    }
+
+    func testBodyLeavesOutBlanksAndKeepsTheBoardOnlyWhenTicked() async throws {
+        let p = await make()
+        await p.wrapUp.begin()
+        let w = p.wrapUp
+        w.reaction = .notForMe
+        w.next = "  A ghost  "
+        w.name = " "
+        var body = try json(w)
+        XCTAssertEqual(body["schema"] as? Int, 1)
+        XCTAssertEqual(body["season"] as? Int, 2026)
+        XCTAssertEqual(body["appVersion"] as? String, "0.12.0")
+        XCTAssertEqual(body["reaction"] as? String, "notForMe")
+        XCTAssertEqual(body["next"] as? String, "A ghost")
+        XCTAssertNil(body["enjoyed"])
+        XCTAssertNil(body["name"])
+        XCTAssertNil(body["replyEmail"])
+        let board = try XCTUnwrap(body["board"] as? [String: Any])
+        XCTAssertEqual(board["name"] as? String, "Frosty Gingerbread")
+        XCTAssertEqual(board["place"] as? Int, w.final?.place)
+        let counts = try XCTUnwrap(board["counts"] as? [String: Int])
+        XCTAssertEqual(Set(counts.keys), ["santa", "reindeer", "elf", "krampus"])
+
+        w.includeBoard = false
+        body = try json(w)
+        XCTAssertNil(body["board"])
+    }
+
+    func testNoBoardWithoutAPlace() async throws {
+        let p = await make(source: FailingBoard())
+        await p.wrapUp.begin()
+        p.wrapUp.reaction = .loved
+        XCTAssertNil(try json(p.wrapUp)["board"], "The Worker refuses a board with no place")
+    }
+
+    func testSendingEndsTheWindowOnSuccessOnly() async {
+        let p = await make()
+        await p.wrapUp.begin()
+        let w = p.wrapUp
+        w.reaction = .loved
+        w.replyEmail = "me@example.com"
+        var status = 503
+        var sent: URLRequest?
+        w.configure(base: URL(string: "https://reports.example/")!, appVersion: "0.12.0", contactEmail: "c@example.com",
+                    tip: URL(string: "https://tip.example")!, send: { request in
+                        sent = request
+                        return (Data(), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+                    })
+        await w.sendFeedback()
+        XCTAssertEqual(w.sendState, .failed(busy: false))
+        XCTAssertNotEqual(w.step, .sent)
+        XCTAssertEqual(sent?.url?.absoluteString, "https://reports.example/v1/holiday-feedback")
+        XCTAssertEqual(sent?.httpMethod, "POST")
+
+        status = 429
+        await w.sendFeedback()
+        XCTAssertEqual(w.sendState, .failed(busy: true))
+
+        status = 204
+        await w.sendFeedback()
+        XCTAssertEqual(w.step, .sent)
+        XCTAssertEqual(w.sentReplyEmail, "me@example.com")
+        XCTAssertFalse(w.isDue, "Sent counts as done")
+    }
+
+    func testMailFallbackCarriesTheAnswers() async throws {
+        let w = await make().wrapUp
+        w.reaction = .loved
+        w.enjoyed = "The sleigh"
+        let url = try XCTUnwrap(w.mailURL)
+        let parts = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(parts.scheme, "mailto")
+        XCTAssertEqual(parts.path, "contact@example.com")
+        let body = try XCTUnwrap(parts.queryItems?.first { $0.name == "body" }?.value)
+        XCTAssertTrue(body.contains("Loved it"))
+        XCTAssertTrue(body.contains("The sleigh"))
+    }
+}
+
+/// Joins like the mock, then can't be reached for the final board.
+@MainActor
+private final class FailingBoard: HolidayBoardSource {
+    private let mock = HolidayMockBoard(players: 10)
+    func join(name: String) async throws -> HolidayJoinReply { try await mock.join(name: name) }
+    func score(_ counts: [HolidayCharacter: Int]) async throws -> Int { try await mock.score(counts) }
+    func leave() async throws {}
+    func board(you: HolidayPlayer?) async throws -> HolidayBoard { throw URLError(.notConnectedToInternet) }
+    func presents(opened: Set<Int>) async throws -> HolidayPresentsReply { try await mock.presents(opened: opened) }
+}
