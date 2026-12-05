@@ -6,6 +6,8 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+## [0.12.1] — 2026-12-05
+
 ### Fixed
 - **The old version closes after an update.** When a Santa score was waiting to be sent, the
   old copy hung while quitting: it stayed in the menu bar saying "Restarting…", and its Quit
