@@ -580,7 +580,10 @@ struct FeedbackPage: View {
                               : "It couldn't be sent. Check your connection and try again, or email me at \(model.contactEmail).")
                         .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                     if let mail = model.mailURL {
-                        Button("Open in Mail") { NSWorkspace.shared.open(mail) }.controlSize(.small)
+                        Button("Open in Mail") {
+                            model.handedToMail = true
+                            NSWorkspace.shared.open(mail)
+                        }.controlSize(.small)
                     }
                 }
             }
@@ -666,4 +669,32 @@ struct ThanksPage: View {
     }
 
     private let waving: [(HolidayCharacter, CGFloat)] = [(.elf, 34), (.reindeer, 40), (.santa, 48), (.krampus, 44), (.elf, 32)]
+}
+
+// MARK: - Link
+
+/// "Leave feedback on the holiday theme": opens the wrap-up's form, for a few days after it
+/// first showed (`HolidayWrapUp.popoverLinkDays`, `settingsLinkDays`), until a note is sent.
+public struct HolidayFeedbackLink: View {
+    @ObservedObject private var model = HolidayWrapUp.shared
+    private let days: Int
+
+    public init(days: Int) { self.days = days }
+
+    public var body: some View {
+        if model.showsFeedbackLink(days: days) {
+            Button { model.openFromLink() } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "text.bubble.fill").font(.system(size: 10)).foregroundStyle(HolidayColor.gold)
+                    Text("Leave feedback on the holiday theme").font(.system(size: 11, weight: .semibold))
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .foregroundStyle(HolidayColor.red)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Leave feedback on the holiday theme")
+        }
+    }
 }

@@ -374,6 +374,9 @@ struct PopoverView: View {
                 HolidayPresentsCard()
             }
             HolidayScoreLine(onLeaderboard: { page = .leaderboard })
+            // January, after the wrap-up first showed: back to its form for three days.
+            HolidayFeedbackLink(days: HolidayWrapUp.popoverLinkDays)
+                .padding(.horizontal, 4)
             footer
         }
         .padding(12)

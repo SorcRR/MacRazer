@@ -270,6 +270,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         HolidayWrapUp.shared.configure(base: WorkerEndpoint.base, appVersion: AppInfo.version ?? "",
                                        contactEmail: ProjectLinks.contactEmail, tip: ProjectLinks.tip,
                                        send: { try await WorkerSession.shared.data(for: $0) })
+        // The "Leave feedback" links in the popover and in Settings.
+        HolidayWrapUp.shared.onOpen = { [weak self] in
+            guard let self else { return }
+            if self.popover.isShown { self.popover.performClose(nil) }
+            self.present(self.holidayWrapUpWindow)
+        }
 
         controller.start()
 

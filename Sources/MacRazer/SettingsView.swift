@@ -66,6 +66,7 @@ struct SettingsView: View {
     @ObservedObject var supportPrompt: SupportPrompt = .shared
     /// The December decorations' switch, shown in Appearance only in season.
     @ObservedObject private var holiday: Holiday = .shared
+    @ObservedObject private var wrapUp: HolidayWrapUp = .shared
     /// The Santa leaderboard, for its row in Privacy once joined.
     @ObservedObject private var leaderboard: HolidayLeaderboard = .shared
     @State var pane: SettingsPane = .general
@@ -379,12 +380,18 @@ struct SettingsView: View {
             rowDivider
             twoColumnsRow
         }
-        // Only in season: the switch for the December decorations.
-        if holiday.showsSettingsRow {
+        // In season, the switch for the December decorations. In January, after the wrap-up
+        // first showed, a week's link back to its form.
+        let feedbackLink = wrapUp.showsFeedbackLink(days: HolidayWrapUp.settingsLinkDays)
+        if holiday.showsSettingsRow || feedbackLink {
             settingsGroup("Holidays") {
-                HolidaySettingsRow()
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                VStack(alignment: .leading, spacing: 10) {
+                    if holiday.showsSettingsRow { HolidaySettingsRow() }
+                    if feedbackLink { HolidayFeedbackLink(days: HolidayWrapUp.settingsLinkDays) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
             }
         }
     }

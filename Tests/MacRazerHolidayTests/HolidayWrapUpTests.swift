@@ -81,15 +81,69 @@ final class HolidayWrapUpTests: XCTestCase {
         XCTAssertFalse(due(1, 10, configured: false), "A build without the Worker")
     }
 
-    func testShownOnceThenNeverAgain() async {
+    func testClosedWithoutSendingAsksOnceMoreOnALaterDay() async {
         let p = await make()
         XCTAssertTrue(p.wrapUp.isDue)
         p.wrapUp.finish()
-        XCTAssertFalse(p.wrapUp.isDue)
-        let again = HolidayWrapUp(holiday: p.holiday, game: p.game, leaderboard: p.board)
-        again.configure(base: URL(string: "https://reports.example/")!, appVersion: "", contactEmail: "",
-                        tip: URL(string: "https://tip.example")!, send: { _ in throw URLError(.badURL) })
-        XCTAssertFalse(again.isDue, "Remembered across launches")
+        XCTAssertFalse(p.wrapUp.isDue, "Not again the same day")
+        XCTAssertFalse(relaunched(p).isDue, "Remembered across launches")
+
+        at(2027, 1, 11)
+        let nextDay = relaunched(p)
+        XCTAssertTrue(nextDay.isDue, "Once more the next day")
+        XCTAssertFalse(p.holiday.pendingChanges.contains(.wrapUpDismissed), "Not counted after the first close")
+        nextDay.finish()
+        at(2027, 1, 14)
+        XCTAssertFalse(relaunched(p).isDue, "Twice is enough")
+        XCTAssertEqual(p.holiday.pendingChanges.filter { $0 == .wrapUpDismissed }.count, 1, "Counted for the report")
+        relaunched(p).finish()
+        XCTAssertEqual(p.holiday.pendingChanges.filter { $0 == .wrapUpDismissed }.count, 1, "Counted once")
+    }
+
+    func testFeedbackLinkShowsForItsDaysUntilSent() async {
+        let p = await make()
+        let w = p.wrapUp
+        XCTAssertFalse(w.showsFeedbackLink(days: 3), "Not before the window showed")
+        w.shown()
+        w.finish()
+        XCTAssertTrue(w.showsFeedbackLink(days: 3))
+        at(2027, 1, 12)
+        XCTAssertTrue(w.showsFeedbackLink(days: 3), "The third day")
+        at(2027, 1, 13)
+        XCTAssertFalse(w.showsFeedbackLink(days: 3), "Gone from the popover")
+        XCTAssertTrue(w.showsFeedbackLink(days: 7), "Still in Settings")
+        at(2027, 1, 17)
+        XCTAssertFalse(w.showsFeedbackLink(days: 7), "Gone after a week")
+
+        at(2027, 1, 11)
+        w.handedToMail = true
+        w.finish()
+        XCTAssertFalse(w.showsFeedbackLink(days: 7), "Gone once sent")
+    }
+
+    func testOpeningFromTheLinkSkipsThePodium() async {
+        let p = await make()
+        var opened = false
+        p.wrapUp.onOpen = { opened = true }
+        p.wrapUp.openFromLink()
+        XCTAssertTrue(opened)
+        await p.wrapUp.begin()
+        XCTAssertEqual(p.wrapUp.step, .feedback)
+    }
+
+    func testSentOrHandedToMailIsDoneAtOnce() async {
+        let p = await make()
+        p.wrapUp.handedToMail = true
+        p.wrapUp.finish()
+        at(2027, 1, 11)
+        XCTAssertFalse(relaunched(p).isDue)
+    }
+
+    private func relaunched(_ p: Parts) -> HolidayWrapUp {
+        let w = HolidayWrapUp(holiday: p.holiday, game: p.game, leaderboard: p.board)
+        w.configure(base: URL(string: "https://reports.example/")!, appVersion: "", contactEmail: "",
+                    tip: URL(string: "https://tip.example")!, send: { _ in throw URLError(.badURL) })
+        return w
     }
 
     func testNotDueWithoutJoiningOrAWorker() async {
@@ -232,6 +286,8 @@ final class HolidayWrapUpTests: XCTestCase {
         XCTAssertEqual(w.step, .sent)
         XCTAssertEqual(w.sentReplyEmail, "me@example.com")
         XCTAssertFalse(w.isDue, "Sent counts as done")
+        at(2027, 1, 11)
+        XCTAssertFalse(w.isDue, "Even on a later day")
     }
 
     func testMailFallbackCarriesTheAnswers() async throws {

@@ -42,6 +42,7 @@ final class HolidayWrapUpWindowController: NSObject, AppWindowPresenter, NSWindo
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        model.shown()
     }
 
     /// The window resized to its page, its top edge where it was.
@@ -59,7 +60,7 @@ final class HolidayWrapUpWindowController: NSObject, AppWindowPresenter, NSWindo
         }
     }
 
-    /// However it's closed (Not now, Done, the close button), it doesn't come back.
+    /// Closed after sending, it's done. Closed without sending, it comes back once on a later day.
     func windowWillClose(_ notification: Notification) {
         model.finish()
     }

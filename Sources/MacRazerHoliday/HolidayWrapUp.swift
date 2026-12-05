@@ -53,8 +53,9 @@ public enum HolidayReaction: String, CaseIterable, Sendable {
 }
 
 /// The end of the season: a thank-you to everyone who joined the Santa leaderboard, with their
-/// final place (a podium for the top three) and a short feedback form. Shown once, from Jan 7
-/// to Jan 24: the Worker deletes the season's board on Jan 25, and with it the final place.
+/// final place (a podium for the top three) and a short feedback form. Shown from Jan 7
+/// to Jan 24, once, or twice if first closed without sending: the Worker deletes the
+/// season's board on Jan 25, and with it the final place.
 /// Nothing is sent but the feedback, and only when Send is pressed.
 @MainActor
 public final class HolidayWrapUp: ObservableObject {
@@ -68,6 +69,10 @@ public final class HolidayWrapUp: ObservableObject {
     static let maxAnswer = 1000
     static let maxName = 256
     static let maxEmail = 254
+    /// How many days, from the first time the window opened, the feedback link stays in the
+    /// popover's footer and in Settings, until a note is sent.
+    public static let popoverLinkDays = 3
+    public static let settingsLinkDays = 7
 
     @Published public private(set) var step: Step = .loading
     @Published public private(set) var final: HolidayFinal?
@@ -112,13 +117,16 @@ public final class HolidayWrapUp: ObservableObject {
     // MARK: When
 
     /// Whether the window should open now: in its January days, for a player who joined and
-    /// caught something, once, unless the holiday was switched off for everyone.
+    /// caught something, unless the holiday was switched off for everyone. Closed without
+    /// sending, it waits for a later day and comes back once.
     public var isDue: Bool {
+        let done = stored(Bool.self, "wrapUp.done") == true
+        let closedToday = closedOn.map { holiday.calendar.isDate($0, inSameDayAs: holiday.now()) } ?? false
         #if DEBUG
-        if Self.debugPlace != nil { return stored(Bool.self, "wrapUp.done") != true }
+        if Self.debugPlace != nil { return !done && !closedToday }
         #endif
         return Self.isDue(date: holiday.now(), calendar: holiday.calendar, joined: leaderboard.joined,
-                          score: game.score, done: stored(Bool.self, "wrapUp.done") == true,
+                          score: game.score, done: done || closedToday,
                           allowed: holiday.remoteAllowed, configured: base != nil && leaderboard.hasSource)
     }
 
@@ -129,9 +137,67 @@ public final class HolidayWrapUp: ObservableObject {
         return joined && score > 0 && !done && allowed && configured
     }
 
-    /// Shown, closed: never again this season, whatever was pressed.
+    /// When the window was first closed without a note going out.
+    private var closedOn: Date? { storedDate("wrapUp.closedOn") }
+    /// When the window first opened: the feedback links count their days from it.
+    private var firstShown: Date? { storedDate("wrapUp.firstShown") }
+
+    private func storedDate(_ key: String) -> Date? {
+        stored(Double.self, key).map { Date(timeIntervalSince1970: $0) }
+    }
+
+    /// Set when the player takes their note to Mail after a failed send: as good as sent,
+    /// since there's no way to know whether they pressed Send there.
+    public var handedToMail = false
+
+    /// The window is on screen.
+    public func shown() {
+        guard firstShown == nil else { return }
+        setStored(holiday.now().timeIntervalSince1970, "wrapUp.firstShown")
+        objectWillChange.send()
+    }
+
+    /// The window closed. After a note went out, or the second time it's closed without one,
+    /// it's done for the season, and a second close is counted in the holiday report. The
+    /// first time without one, it asks again on a later day.
     public func finish() {
-        setStored(true, "wrapUp.done")
+        defer { objectWillChange.send() }
+        let sent = sendState == .sent || handedToMail
+        if sent { setStored(true, "wrapUp.sent") }
+        // Opened again from a link after it was done: nothing more to count.
+        guard stored(Bool.self, "wrapUp.done") != true else { return }
+        if sent {
+            setStored(true, "wrapUp.done")
+        } else if closedOn != nil {
+            setStored(true, "wrapUp.done")
+            holiday.recordAfterSeason(.wrapUpDismissed)
+        } else {
+            setStored(holiday.now().timeIntervalSince1970, "wrapUp.closedOn")
+        }
+    }
+
+    // MARK: Links
+
+    /// Opens the window: set by the app, which owns the window.
+    public var onOpen: (() -> Void)?
+    /// Opened from a link: straight to the form, the podium was seen already.
+    private var skipPodium = false
+
+    /// The "Leave feedback" link, for `days` days from the first time the window opened,
+    /// until a note is sent.
+    public func showsFeedbackLink(days: Int) -> Bool {
+        guard stored(Bool.self, "wrapUp.sent") != true, let firstShown, base != nil, leaderboard.hasSource,
+              holiday.remoteAllowed else { return false }
+        let calendar = holiday.calendar
+        let elapsed = calendar.dateComponents([.day], from: calendar.startOfDay(for: firstShown),
+                                              to: calendar.startOfDay(for: holiday.now())).day ?? .max
+        return (0..<days).contains(elapsed)
+    }
+
+    public func openFromLink() {
+        skipPodium = true
+        if step == .podium { step = .feedback }
+        onOpen?()
     }
 
     // MARK: Steps
@@ -141,7 +207,7 @@ public final class HolidayWrapUp: ObservableObject {
         guard step == .loading, final == nil else { return }
         let found = await findFinal()
         final = found
-        step = found.isPodium ? .podium : .feedback
+        step = found.isPodium && !skipPodium ? .podium : .feedback
     }
 
     public func continueToFeedback() { step = .feedback }
