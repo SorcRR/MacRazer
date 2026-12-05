@@ -42,6 +42,14 @@ public enum HolidayReaction: String, CaseIterable, Sendable {
         case .notForMe: "Not for me"
         }
     }
+
+    public var symbol: String {
+        switch self {
+        case .loved: "heart.fill"
+        case .fine: "hand.thumbsup"
+        case .notForMe: "hand.thumbsdown"
+        }
+    }
 }
 
 /// The end of the season: a thank-you to everyone who joined the Santa leaderboard, with their

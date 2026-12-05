@@ -7,6 +7,7 @@ import XCTest
 @MainActor
 final class HolidayWrapUpTests: XCTestCase {
     private var defaults: UserDefaults!
+    private var suite = ""
     private var clock = Date()
     private let calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)
@@ -15,8 +16,14 @@ final class HolidayWrapUpTests: XCTestCase {
     }()
 
     override func setUp() async throws {
-        defaults = UserDefaults(suiteName: "HolidayWrapUpTests.\(UUID().uuidString)")
+        suite = "HolidayWrapUpTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
         at(2026, 12, 20)
+    }
+
+    /// No plist left behind in ~/Library/Preferences for every test run.
+    override func tearDown() async throws {
+        UserDefaults().removePersistentDomain(forName: suite)
     }
 
     private func at(_ y: Int, _ m: Int, _ d: Int) {

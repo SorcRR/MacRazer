@@ -31,6 +31,8 @@ public struct HolidayWrapUpView: View {
             }
         }
         .frame(width: 440)
+        // Each page at its own height: the window fits to it rather than squeezing it.
+        .fixedSize(horizontal: false, vertical: true)
         .task { await model.begin() }
     }
 
@@ -466,21 +468,21 @@ struct FeedbackPage: View {
                     Spacer()
                     if model.sendState == .sending { ProgressView().controlSize(.small) }
                     // No Return shortcut: Return in a field would send a half-written note.
-                    Button("Send to Zsolt") { Task { await model.sendFeedback() } }
+                    Button { Task { await model.sendFeedback() } } label: { Label("Send to Zsolt", systemImage: "paperplane.fill") }
                         .buttonStyle(WrapUpPrimaryButton())
                         .disabled(!model.canSend)
                 }
                 .controlSize(.large)
             }
-            .padding(20)
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 22)
         }
     }
 
     private func strip(_ final: HolidayFinal) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 badge(final)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(title(final)).font(.system(size: 13, weight: .semibold))
                     Text(subtitle(final)).font(.system(size: 11)).foregroundStyle(WrapUpColor.nightText)
                 }
@@ -488,7 +490,7 @@ struct FeedbackPage: View {
             }
             CatchStats(counts: final.you.counts, compact: true)
         }
-        .padding(.horizontal, 20).padding(.vertical, 12)
+        .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 16)
         .foregroundStyle(.white)
         .background(WrapUpColor.night)
         .environment(\.colorScheme, .dark)
@@ -524,7 +526,7 @@ struct FeedbackPage: View {
                 ForEach(HolidayReaction.allCases, id: \.self) { r in
                     let on = model.reaction == r
                     Button { model.reaction = on ? nil : r } label: {
-                        Text(r.label).font(.system(size: 13, weight: on ? .semibold : .regular))
+                        Label(r.label, systemImage: r.symbol).font(.system(size: 13, weight: on ? .semibold : .regular))
                             .frame(maxWidth: .infinity, minHeight: 32)
                             .foregroundStyle(on ? Color(hex: 0x14520A) : Color.primary)
                             .background(on ? Color(hex: 0xE6F9E2) : Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
