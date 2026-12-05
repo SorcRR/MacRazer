@@ -6,6 +6,14 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Fixed
+- **The old version closes after an update.** When a Santa score was waiting to be sent, the
+  old copy hung while quitting: it stayed in the menu bar saying "Restarting…", and its Quit
+  did nothing. The quit after an update, or after Reopen MacRazer, now gets the score out and
+  closes. A copy left hanging by 0.11.0 or 0.12.0 is closed by the new version when it starts:
+  asked to quit first, then forced after 10 seconds. A copy that still won't go gets a note in
+  the Updated window on how to close it by hand.
+
 ## [0.12.0] — 2026-12-05
 
 ### Added

@@ -126,6 +126,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // Button remapping additionally needs Accessibility (optional; surfaced in the same window).
         // A mouse MacRazer controls over Bluetooth needs neither, so it doesn't trigger the window.
         permissions.recheck()
+        // An older copy left hanging by its own quit (0.11.0 and 0.12.0 after an update).
+        OldCopyCloser.shared.closeStaleCopies()
         // Before anything records that the app has run: the check-up is for new installs only.
         supportPrompt.noteLaunch(firstRun: UpdateChecker.isFirstRun())
         // Before any mouse is read, so the first prompt decision already has the kept list.
