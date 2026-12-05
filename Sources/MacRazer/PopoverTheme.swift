@@ -183,7 +183,7 @@ enum WindowBackdrop {
         // light mode under a dark window, so there the content is told directly. That means
         // the hosting view itself, as in the popover: set only on the container above it, the
         // appearance didn't always reach the SwiftUI text, and Settings kept black text on the
-        // Dark and Razer Green themes (a tester's report, 0.12.0).
+        // Dark and Razer Green themes (a tester's report on the Ventura test build).
         if #unavailable(macOS 14) {
             container.view.appearance = window.appearance
             container.content.view.appearance = window.appearance
