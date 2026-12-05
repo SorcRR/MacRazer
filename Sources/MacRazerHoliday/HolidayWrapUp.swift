@@ -238,7 +238,7 @@ public final class HolidayWrapUp: ObservableObject {
     /// A reaction or one answer at least, and a reply address that looks like one if typed.
     public var canSend: Bool {
         sendState != .sending && emailProblem == nil
-            && (reaction != nil || ![enjoyed, change, next].allSatisfy(Self.isBlank))
+            && (reaction != nil || [enjoyed, change, next].contains { Self.answer($0) != nil })
     }
 
     public var emailProblem: String? {
@@ -284,14 +284,14 @@ public final class HolidayWrapUp: ObservableObject {
         var json: [String: Any] = ["schema": 1, "season": holiday.storageYear ?? 0, "appVersion": appVersion]
         if let reaction { json["reaction"] = reaction.rawValue }
         for (key, value) in [("enjoyed", enjoyed), ("change", change), ("next", next)] {
-            if let text = trimmed(value) { json[key] = text }
+            if let text = Self.answer(value) { json[key] = text }
         }
-        if let name = trimmed(name) { json["name"] = name }
-        if let email = trimmed(replyEmail) { json["replyEmail"] = email }
+        if let name = Self.cleaned(name, units: Self.maxName, multiline: false) { json["name"] = name }
+        if let email = Self.cleaned(replyEmail, units: Self.maxEmail, multiline: false) { json["replyEmail"] = email }
         if includeBoard, let final, let place = final.place, let count = final.playerCount {
             let c = final.you.counts
             json["board"] = [
-                "name": final.you.name, "place": place, "playerCount": count, "score": final.you.score,
+                "name": Self.cleaned(final.you.name, units: 64, multiline: false) ?? "", "place": place, "playerCount": count, "score": final.you.score,
                 "counts": ["santa": c[.santa] ?? 0, "reindeer": c[.reindeer] ?? 0, "elf": c[.elf] ?? 0, "krampus": c[.krampus] ?? 0],
             ] as [String: Any]
         }
@@ -318,7 +318,34 @@ public final class HolidayWrapUp: ObservableObject {
 
     // MARK: Helpers
 
-    private static func isBlank(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// An answer as it goes to the Worker, nil when nothing's left of it.
+    private static func answer(_ s: String) -> String? { cleaned(s, units: maxAnswer, multiline: true) }
+
+    /// Text the way the Worker's `str` check takes it (src/validate.ts): no control characters
+    /// (tabs and line breaks allowed in answers), and at most `units` UTF-16 units, which is
+    /// how JavaScript counts. An emoji is one character here but two or more units there, so
+    /// the boxes' character caps alone could send a note the Worker refuses. Cut at a whole
+    /// character. Nil when blank, the way the Worker's `trim()` sees it.
+    static func cleaned(_ s: String, units: Int, multiline: Bool) -> String? {
+        let kept = String(String.UnicodeScalarView(s.unicodeScalars.filter { !isControl($0, multiline: multiline) }))
+            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(["\u{FEFF}"]))
+        var out = ""
+        var count = 0
+        for character in kept {
+            let n = String(character).utf16.count
+            guard count + n <= units else { break }
+            out.append(character)
+            count += n
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    /// `CONTROL_ANY` and `CONTROL_MULTILINE` in src/validate.ts.
+    private static func isControl(_ scalar: Unicode.Scalar, multiline: Bool) -> Bool {
+        let v = scalar.value
+        if multiline, v == 0x09 || v == 0x0A { return false }
+        return v <= 0x1F || (0x7F...0x9F).contains(v) || v == 0x2028 || v == 0x2029
+    }
 
     private func trimmed(_ s: String) -> String? {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)

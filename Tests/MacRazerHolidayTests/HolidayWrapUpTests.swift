@@ -224,6 +224,27 @@ final class HolidayWrapUpTests: XCTestCase {
         XCTAssertEqual(w.name.count, 256)
     }
 
+    func testTextIsCleanedTheWayTheWorkerChecksIt() async throws {
+        let w = await make().wrapUp
+        // 1000 characters fit the box, but each emoji is two UTF-16 units to the Worker.
+        w.enjoyed = String(repeating: "🎅", count: 1000)
+        XCTAssertEqual(w.enjoyed.count, 1000)
+        w.change = "Line one\r\nline\ttwo\u{7}\u{2028}"
+        w.name = "Zs\nolt\t"
+        var body = try json(w)
+        let enjoyed = try XCTUnwrap(body["enjoyed"] as? String)
+        XCTAssertEqual(enjoyed.utf16.count, 1000)
+        XCTAssertEqual(enjoyed.count, 500, "Cut at a whole emoji")
+        XCTAssertEqual(body["change"] as? String, "Line one\nline\ttwo", "Line breaks and tabs stay in answers")
+        XCTAssertEqual(body["name"] as? String, "Zsolt", "Nothing but text in a one-line field")
+
+        w.enjoyed = "\u{7}\u{FEFF} \u{1B}"
+        w.change = ""
+        XCTAssertFalse(w.canSend, "Nothing left once cleaned")
+        body = try json(w)
+        XCTAssertNil(body["enjoyed"])
+    }
+
     func testBodyLeavesOutBlanksAndKeepsTheBoardOnlyWhenTicked() async throws {
         let p = await make()
         await p.wrapUp.begin()
