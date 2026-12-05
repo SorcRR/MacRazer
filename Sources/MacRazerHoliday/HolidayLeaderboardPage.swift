@@ -3,8 +3,9 @@
 
 import SwiftUI
 
-/// The popover's leaderboard page: join with a festive name, then the top ten and your own
-/// place. The board is fetched when the page opens, never in the background.
+/// The popover's leaderboard page: join with a festive name, then every player and your own
+/// place. The popover scrolls the page once the list is taller than it. The board is fetched
+/// when the page opens, never in the background.
 public struct HolidayLeaderboardPage: View {
     @ObservedObject private var holiday = Holiday.shared
     @ObservedObject private var board = HolidayLeaderboard.shared
@@ -263,8 +264,9 @@ public struct HolidayLeaderboardPage: View {
         .padding(.horizontal, 4)
     }
 
+    /// Lazy: a long board builds only the rows scrolled into view.
     private var rows: some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 0) {
             ForEach(board.visibleRows, id: \.player.id) { row in
                 if row.gapAbove {
                     Image(systemName: "ellipsis").font(.system(size: 10)).foregroundStyle(.tertiary)

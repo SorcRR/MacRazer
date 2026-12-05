@@ -413,27 +413,60 @@ final class HolidayLeaderboardTests: XCTestCase {
 
     // MARK: The board
 
-    func testYourRowIsSlottedInWithAGapBelowTheTopTen() async throws {
+    func testEveryPlayerIsShownWithYouInYourPlace() async throws {
         let parts = make()
         parts.board.previewJoin("Jolly Sprout")
         XCTAssertTrue(parts.board.hasPlayers)
         XCTAssertEqual(parts.board.board?.playerCount, 129)
         let rows = parts.board.visibleRows
-        XCTAssertEqual(rows.count, HolidayLeaderboard.topRows + 1)
+        XCTAssertEqual(rows.count, 129, "Every player, not only the top ten")
+        XCTAssertFalse(rows.contains(where: \.gapAbove))
+        let me = try XCTUnwrap(rows.first { $0.player.isYou })
+        XCTAssertEqual(me.rank, parts.board.rank)
+        XCTAssertEqual(rows.map(\.player.score), rows.map(\.player.score).sorted(by: >))
+    }
+
+    /// A Worker from before 0.12.2 sends the top ten only.
+    func testATopTenOnlyBoardStillShowsYouAfterAGap() async throws {
+        let source = FakeSource()
+        let others = (1...10).map { HolidayPlayer(id: "p\($0)", name: "P\($0)", score: 120 - $0 * 10, counts: [:], gifts: [], isYou: false) }
+        source.board = HolidayBoard(playerCount: 40, top: others,
+                                    you: HolidayPlayer(id: "me", name: "Jolly Sprout", score: 1, counts: [:], gifts: [], isYou: true),
+                                    yourRank: 30)
+        let parts = make(source)
+        await parts.board.join(as: "Jolly Sprout")
+        await parts.board.refreshNow()
+        let rows = parts.board.visibleRows
+        XCTAssertEqual(rows.count, 11)
         let last = try XCTUnwrap(rows.last)
         XCTAssertTrue(last.player.isYou)
         XCTAssertTrue(last.gapAbove)
-        XCTAssertEqual(last.rank, parts.board.rank)
-        XCTAssertEqual(rows.map(\.rank).prefix(10), Array(1...10)[...])
+        XCTAssertEqual(last.rank, 30)
+    }
+
+    /// Joined since the Worker last built its board: you're missing from it, and go in where
+    /// your score puts you.
+    func testYouGoInPlaceWhenTheBoardHasntGotYouYet() async throws {
+        let source = FakeSource()
+        let others = (1...3).map { HolidayPlayer(id: "p\($0)", name: "P\($0)", score: 40 - $0 * 10, counts: [:], gifts: [], isYou: false) }
+        source.board = HolidayBoard(playerCount: 3, top: others,
+                                    you: HolidayPlayer(id: "me", name: "Jolly Sprout", score: 15, counts: [:], gifts: [], isYou: true),
+                                    yourRank: 3)
+        let parts = make(source)
+        await parts.board.join(as: "Jolly Sprout")
+        await parts.board.refreshNow()
+        let rows = parts.board.visibleRows
+        XCTAssertEqual(rows.map(\.player.id), ["p1", "p2", "me", "p3"])
+        XCTAssertEqual(rows.map(\.rank), [1, 2, 3, 4])
+        XCTAssertFalse(rows.contains(where: \.gapAbove))
     }
 
     func testYourRowShowsYourScoreNowAndMovesUp() async throws {
         let source = FakeSource()
-        // You at 12 on the Worker, 11th; the tenth has 20.
+        // You at 12 on the Worker, 11th; the tenth has 20. Every player is sent.
         let others = (1...10).map { HolidayPlayer(id: "p\($0)", name: "P\($0)", score: 120 - $0 * 10, counts: [:], gifts: [], isYou: false) }
-        source.board = HolidayBoard(playerCount: 40, top: others,
-                                    you: HolidayPlayer(id: "me", name: "Jolly Sprout", score: 12, counts: [:], gifts: [], isYou: true),
-                                    yourRank: 11)
+        let you = HolidayPlayer(id: "me", name: "Jolly Sprout", score: 12, counts: [:], gifts: [], isYou: true)
+        source.board = HolidayBoard(playerCount: 11, top: others + [you], you: you, yourRank: 11)
         let parts = make(source)
         await parts.board.join(as: "Jolly Sprout")
         await parts.board.refreshNow()
@@ -445,11 +478,12 @@ final class HolidayLeaderboardTests: XCTestCase {
         source.board?.yourRank = 10
         await parts.board.refreshNow()
         let rows = parts.board.visibleRows
-        XCTAssertEqual(rows.count, 10, "In the top ten, the old tenth drops out")
+        XCTAssertEqual(rows.count, 11, "Nobody drops out")
         let me = try XCTUnwrap(rows.first { $0.player.isYou })
         XCTAssertEqual(me.player.score, 25, "Your score as it is on this Mac")
         XCTAssertEqual(me.rank, 10)
-        XCTAssertFalse(rows.contains { $0.player.id == "p10" })
+        XCTAssertEqual(rows.last?.player.id, "p10")
+        XCTAssertEqual(rows.last?.rank, 11)
         XCTAssertEqual(source.boardScoreSent, 25)
     }
 

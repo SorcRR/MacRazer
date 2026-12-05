@@ -6,6 +6,12 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Changed
+- **The Santa leaderboard shows every player.** It showed the top ten, then your own row after
+  a gap. Now the list has everyone, best first, with your row in its place, and the page
+  scrolls once it's taller than the popover. It needs the Worker from the same day, which
+  sends every player. Against an older Worker the page still shows the top ten and your row.
+
 ## [0.12.1] — 2026-12-05
 
 ### Fixed
