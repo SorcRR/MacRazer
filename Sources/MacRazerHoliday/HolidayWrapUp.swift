@@ -162,6 +162,8 @@ public final class HolidayWrapUp: ObservableObject {
     /// first time without one, it asks again on a later day.
     public func finish() {
         defer { objectWillChange.send() }
+        // Closed with a note on its way: `sendFeedback` finishes it once the Worker answers.
+        if sendState == .sending { closedWhileSending = true; return }
         let sent = sendState == .sent || handedToMail
         if sent { setStored(true, "wrapUp.sent") }
         // Opened again from a link after it was done: nothing more to count.
@@ -177,6 +179,9 @@ public final class HolidayWrapUp: ObservableObject {
     }
 
     // MARK: Links
+
+    /// The window was closed while a note was sending.
+    private var closedWhileSending = false
 
     /// Opens the window: set by the app, which owns the window.
     public var onOpen: (() -> Void)?
@@ -206,6 +211,8 @@ public final class HolidayWrapUp: ObservableObject {
     public func begin() async {
         guard step == .loading, final == nil else { return }
         let found = await findFinal()
+        // Closed while loading: the request was cut off, not refused. Try again next time.
+        guard !Task.isCancelled else { return }
         final = found
         step = found.isPodium && !skipPodium ? .podium : .feedback
     }
@@ -263,6 +270,11 @@ public final class HolidayWrapUp: ObservableObject {
             }
         } catch {
             sendState = .failed(busy: false)
+        }
+        // Closed mid-send and it didn't go: now it counts as a close without a note.
+        if closedWhileSending {
+            closedWhileSending = false
+            if sendState != .sent { finish() }
         }
     }
 

@@ -290,6 +290,47 @@ final class HolidayWrapUpTests: XCTestCase {
         XCTAssertFalse(w.isDue, "Even on a later day")
     }
 
+    func testClosingWhileSendingWaitsForTheAnswer() async {
+        for status in [204, 503] {
+            // A fresh player each time.
+            defaults.removePersistentDomain(forName: suite)
+            at(2026, 12, 20)
+            let p = await make()
+            await p.wrapUp.begin()
+            let w = p.wrapUp
+            w.finish() // The first close, yesterday's.
+            at(2027, 1, 11)
+            w.reaction = .loved
+            var answer: CheckedContinuation<Int, Never>?
+            w.configure(base: URL(string: "https://reports.example/")!, appVersion: "", contactEmail: "",
+                        tip: URL(string: "https://tip.example")!, send: { request in
+                            let code = await withCheckedContinuation { answer = $0 }
+                            return (Data(), HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!)
+                        })
+            let sending = Task { await w.sendFeedback() }
+            while answer == nil { await Task.yield() }
+            w.finish() // Closed while the note is on its way.
+            XCTAssertFalse(p.holiday.pendingChanges.contains(.wrapUpDismissed), "Not yet: \(status)")
+            answer?.resume(returning: status)
+            await sending.value
+            let dismissed = p.holiday.pendingChanges.contains(.wrapUpDismissed)
+            XCTAssertEqual(dismissed, status != 204, "Counted only when the note didn't go: \(status)")
+            XCTAssertFalse(relaunched(p).isDue, "Done either way: \(status)")
+        }
+    }
+
+    func testClosingWhileLoadingTriesAgainNextTime() async {
+        let slow = SlowBoard()
+        let p = await make(source: slow)
+        slow.slow = true
+        let loading = Task { await p.wrapUp.begin() }
+        await Task.yield()
+        loading.cancel()
+        await loading.value
+        XCTAssertNil(p.wrapUp.final, "Not stored without a place")
+        XCTAssertEqual(p.wrapUp.step, .loading, "begin() runs again on the next open")
+    }
+
     func testMailFallbackCarriesTheAnswers() async throws {
         let w = await make().wrapUp
         w.reaction = .loved
@@ -312,5 +353,21 @@ private final class FailingBoard: HolidayBoardSource {
     func score(_ counts: [HolidayCharacter: Int]) async throws -> Int { try await mock.score(counts) }
     func leave() async throws {}
     func board(you: HolidayPlayer?) async throws -> HolidayBoard { throw URLError(.notConnectedToInternet) }
+    func presents(opened: Set<Int>) async throws -> HolidayPresentsReply { try await mock.presents(opened: opened) }
+}
+
+/// Joins like the mock, then takes its time over the final board, until cancelled.
+@MainActor
+private final class SlowBoard: HolidayBoardSource {
+    private let mock = HolidayMockBoard(players: 10)
+    /// Off while joining, which reads the board too.
+    var slow = false
+    func join(name: String) async throws -> HolidayJoinReply { try await mock.join(name: name) }
+    func score(_ counts: [HolidayCharacter: Int]) async throws -> Int { try await mock.score(counts) }
+    func leave() async throws {}
+    func board(you: HolidayPlayer?) async throws -> HolidayBoard {
+        if slow { try await Task.sleep(nanoseconds: 30_000_000_000) }
+        return try await mock.board(you: you)
+    }
     func presents(opened: Set<Int>) async throws -> HolidayPresentsReply { try await mock.presents(opened: opened) }
 }
