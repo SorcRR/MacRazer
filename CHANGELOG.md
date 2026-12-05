@@ -6,7 +6,17 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Added
+- **Viper Mini Signature Edition on its dongle.** Battery, DPI and polling rate passed a
+  device test over the dongle, as they did on the cable. It has no lighting.
+
 ### Changed
+- **Cobra Pro on its dongle is fully supported.** Three device tests passed battery, DPI and
+  polling rate. Two passed lighting too: the brightness dimmed and a red landed. The cable
+  still waits for a report.
+- **Thunderbolt 5 Dock Chroma and Huntsman Mini lighting are confirmed.** Each passed a
+  lighting test: the brightness dimmed and came back, and a static red landed. Their cards no
+  longer ask for a test. The Huntsman Mini's JP layout still does.
 - **The Santa leaderboard shows every player.** It showed the top ten, then your own row after
   a gap. Now the list has everyone, best first, with your row in its place, and the page
   scrolls once it's taller than the popover. It needs the Worker from the same day, which

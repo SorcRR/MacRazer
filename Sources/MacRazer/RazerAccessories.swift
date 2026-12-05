@@ -74,8 +74,12 @@ enum RazerAccessories {
         keyboard(0x023F, "Razer Cynosa Lite", verified: true, transactionId: 0x3F),
         // Asked for by a tester with one (email, 2026-12-01). OpenRazer drives both layouts
         // exactly like the Cynosa Chroma: every effect and the brightness on BACKLIGHT_LED
-        // with 0x3F. Untested, so the card offers the test.
-        keyboard(0x0257, "Razer Huntsman Mini", transactionId: 0x3F),
+        // with 0x3F. The US layout passed an in-app test (a 0.11.0 dev build, firmware v1.12,
+        // 2026-12-05, no credit given): BACKLIGHT dimmed and came back, and a static red
+        // landed. The JP layout is still untested.
+        .init(pid: 0x0257, name: "Razer Huntsman Mini", kind: .keyboard, verified: true, transactionId: 0x3F,
+              effectLed: Razer.backlightLed, brightnessLed: Razer.backlightLed,
+              untestedEffects: [.breathing, .spectrum, .wave, .off]),
         keyboard(0x0269, "Razer Huntsman Mini (JP)", transactionId: 0x3F),
         // #75 (MaxL34): an Ornata V3 next to a Naga V3 Pro.
         // Hardware-verified from in-app reports, 2026-11-10: brightness on BACKLIGHT dimmed and
@@ -148,9 +152,15 @@ enum RazerAccessories {
         // Docks: their own underglow, not a mouse's. OpenRazer drives the Thunderbolt 4 Dock
         // Chroma with every effect and the brightness on ZERO_LED, with 0x1F. It has no
         // Thunderbolt 5 Dock Chroma: an owner's report (0.11.0, credit Kartas) gave its id,
-        // and it's guessed to work the same way until a lighting test says.
+        // and it was guessed to work the same way. Its lighting test (0.12.1, firmware v1.0,
+        // 2026-12-05, credit Kartas) passed with 0x1F: ZERO_LED dimmed and came back, and a
+        // static red landed. BACKLIGHT answers brightness too, and dimmed with it. The dock's
+        // reply to the red on ZERO_LED named LED 5 (BACKLIGHT), so the firmware may route
+        // effects there. Only static was tried.
         dock(0x0F21, "Razer Thunderbolt 4 Dock Chroma"),
-        dock(0x0F52, "Razer Thunderbolt 5 Dock Chroma"),
+        .init(pid: 0x0F52, name: "Razer Thunderbolt 5 Dock Chroma", kind: .dock, verified: true, transactionId: 0x1F,
+              effectLed: Razer.zeroLed, brightnessLed: Razer.zeroLed,
+              untestedEffects: [.breathing, .spectrum, .wave, .off]),
     ]
 
     private static func keyboard(_ pid: Int, _ name: String, verified: Bool = false,

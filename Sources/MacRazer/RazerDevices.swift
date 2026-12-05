@@ -263,9 +263,16 @@ enum RazerDevices {
         // credit given) passed DPI, polling and lighting with these ids: LOGO dimmed and turned
         // red, and everything came back. The zone read answers on ZERO_LED and LOGO.
         .init(pid: 0x00A3, name: "Razer Cobra", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 8500, transactionId: 0xff, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
-        // Cobra Pro: OpenRazer's values, the Cobra HyperSpeed's ids. No report yet on either link.
+        // Cobra Pro: OpenRazer's values, the Cobra HyperSpeed's ids. No report yet on the cable.
         .init(pid: 0x00AF, name: "Razer Cobra Pro (Wired)", unverified: [.battery, .dpi, .polling, .lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobraPro, dischargeCurveModelKey: nil),
-        .init(pid: 0x00B0, name: "Razer Cobra Pro (Wireless)", unverified: [.battery, .dpi, .polling, .lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobraPro, dischargeCurveModelKey: nil),
+        // Its dongle, from three in-app reports on 0.12.1 (firmware v2.50, 2026-12-05, one with
+        // credit Eduard): battery, DPI and polling passed every time with 0x1f. Lighting passed
+        // twice, on onboard slot 1 with no Razer software running: LOGO and SCROLL dimmed, a
+        // static red landed, and everything came back. The one miss (neither dim nor red seen)
+        // looks like the same mouse nine minutes earlier, on slot 2 with Razer's services
+        // running. Either could explain it, so it isn't counted. The firmware echoed a 45000
+        // DPI write; 30000 is the vendor spec.
+        .init(pid: 0x00B0, name: "Razer Cobra Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobraPro, dischargeCurveModelKey: nil),
         // OpenRazer uses 0xFF for the Atheris, but 0x1f is what this app was hardware-tested
         // with (README) — verified behavior wins over the reference here.
         .init(pid: 0x0062, name: "Razer Atheris", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 7200, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .atheris, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false),
@@ -637,8 +644,12 @@ enum RazerDevices {
         // Viper Mini Signature Edition on its cable (in-app report on 0.9.0, firmware v1.5, no
         // credit given): battery (charging), DPI and polling passed with 0x1f, and every id
         // answers. No lighting: every group answers 0x05. It holds a single DPI stage. 30000 is
-        // the vendor spec. Its dongle (0x009F) has no row yet.
+        // the vendor spec. Its dongle is the next row.
         .init(pid: 0x009E, name: "Razer Viper Mini Signature Edition (Wired)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
+        // Its dongle (in-app report on 0.12.1, firmware v1.5, 2026-12-05, no credit given):
+        // battery, DPI and polling passed with 0x1f. As on the cable, no lighting: no group
+        // answers brightness, and every zone read answers 0x05. It holds a single DPI stage.
+        .init(pid: 0x009F, name: "Razer Viper Mini Signature Edition (Wireless)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
         // DeathAdder V2 Mini (two in-app reports on 0.9.0, no credit given): DPI and stages, and
         // polling passed with 0x1f on firmware v1.0 and v1.2, and every id answers. The battery
         // read answers 0x05. Only LOGO answers brightness, and it dimmed both times, but the red

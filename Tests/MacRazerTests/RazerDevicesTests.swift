@@ -896,6 +896,20 @@ final class RazerDevicesTests: XCTestCase {
         }
     }
 
+    func testMiceFromTheDecemberFifthReports() {
+        // Cobra Pro dongle: three passes of battery, DPI and polling, two of lighting. The
+        // cable has no report yet.
+        XCTAssertEqual(RazerDevices.support(pid: 0x00B0), .full)
+        XCTAssertTrue(RazerDevices.hasLighting(pid: 0x00B0))
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00B0), 30000, "the 45000 echo doesn't raise it")
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00AF), [.battery, .dpi, .polling, .lighting])
+        // Viper Mini Signature Edition dongle: same as its cable, no lighting.
+        XCTAssertEqual(RazerDevices.support(pid: 0x009F), .full)
+        XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x009F), [.lighting])
+        XCTAssertTrue(RazerDevices.hasBattery(pid: 0x009F))
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x009F))
+    }
+
     /// Only a mouse whose id is a guess gets searched: one not on record, or on record with
     /// nothing shown working. A verified row is left alone.
     func testGuessesProtocol() {
