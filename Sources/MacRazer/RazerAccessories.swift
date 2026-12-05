@@ -83,7 +83,11 @@ enum RazerAccessories {
         .init(pid: 0x02A1, name: "Razer Ornata V3", kind: .keyboard, verified: true, transactionId: 0x1F,
               effectLed: Razer.backlightLed, brightnessLed: Razer.backlightLed,
               untestedEffects: [.breathing, .spectrum, .wave, .off]),
-        keyboard(0x028F, "Razer Ornata V3", transactionId: 0x1F),
+        // Its other id, from two in-app reports on 0.11.0 (firmware v1.1, 2026-12-05, no credit
+        // given): brightness on BACKLIGHT dimmed and came back, and a static red landed, with 0x1F.
+        .init(pid: 0x028F, name: "Razer Ornata V3", kind: .keyboard, verified: true, transactionId: 0x1F,
+              effectLed: Razer.backlightLed, brightnessLed: Razer.backlightLed,
+              untestedEffects: [.breathing, .spectrum, .wave, .off]),
         keyboard(0x0294, "Razer Ornata V3 X", transactionId: 0x1F),
         .init(pid: 0x02A2, name: "Razer Ornata V3 X", kind: .keyboard, verified: true, transactionId: 0x1F,
               effectLed: Razer.backlightLed, brightnessLed: Razer.backlightLed,

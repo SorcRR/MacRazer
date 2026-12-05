@@ -122,6 +122,8 @@ expect rough edges until 1.0.
   device-mode changes and the DPI button's private keys.
 
 ### Changed
+- **Ornata V3 lighting is confirmed on its other id.** Two device tests passed: brightness
+  dimmed and came back, and a static red landed. Its card no longer asks for a test.
 - **Mamba Elite lighting.** Its colour, effect and brightness controls are on now, side strips
   included. The first device test that also dims the side strips passed in full.
 - **The Naga Trinity's test reads its side keypad on the profile in use.** The test already

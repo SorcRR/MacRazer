@@ -25,8 +25,8 @@ final class AccessoryTestTests: XCTestCase {
         }
     }
 
-    /// The Ornata V3: 0x1F, effects and brightness on BACKLIGHT.
-    private let ornata = RazerAccessories.info(pid: 0x028F)!
+    /// The Ornata V3 X, still untested: 0x1F, effects and brightness on BACKLIGHT.
+    private let untestedKeyboard = RazerAccessories.info(pid: 0x0294)!
 
     /// A keyboard lit only on BACKLIGHT, answering lighting commands on `id` alone.
     private func keyboard(answering id: UInt8, brightness: UInt8 = 200) -> Spy {
@@ -38,7 +38,7 @@ final class AccessoryTestTests: XCTestCase {
     }
 
     func testIdentifyPassesWhenTheModelsOwnIdAnswers() {
-        let (record, sweep) = DeviceTestSteps.identifyAccessory(keyboard(answering: 0x1F), info: ornata)
+        let (record, sweep) = DeviceTestSteps.identifyAccessory(keyboard(answering: 0x1F), info: untestedKeyboard)
         XCTAssertEqual(record.outcome, .passed)
         XCTAssertEqual(record.data?.lightingId, 0x1F)
         XCTAssertEqual(sweep?.compactMap { (try? $0.result.get()) != nil ? $0.name : nil }, ["BACKLIGHT"])
@@ -47,16 +47,16 @@ final class AccessoryTestTests: XCTestCase {
     func testIdentifyFailsWhenOnlyAnotherIdAnswers() {
         // The card stamps 0x1F on everything: a keyboard that answers 0x3F alone means the
         // row is wrong, which is what the report has to say.
-        let (record, _) = DeviceTestSteps.identifyAccessory(keyboard(answering: 0x3F), info: ornata)
+        let (record, _) = DeviceTestSteps.identifyAccessory(keyboard(answering: 0x3F), info: untestedKeyboard)
         XCTAssertEqual(record.outcome, .failed)
         XCTAssertEqual(record.data?.lightingId, 0x3F, "still finds the id that works")
     }
 
     func testLightingRunsOnTheAccessorysLedsAndPutsThemBack() throws {
         let spy = keyboard(answering: 0x1F)
-        let restore = RazerAccessories.report(for: .spectrum, color: RGB(r: 0, g: 0, b: 0), on: ornata)
+        let restore = RazerAccessories.report(for: .spectrum, color: RGB(r: 0, g: 0, b: 0), on: untestedKeyboard)
         var waits: [Double] = []
-        var (identify, lighting) = DeviceTestSteps.accessoryLighting(spy, info: ornata, restoreEffect: restore,
+        var (identify, lighting) = DeviceTestSteps.accessoryLighting(spy, info: untestedKeyboard, restoreEffect: restore,
                                                                      seconds: 3, wait: { waits.append($0) })
         XCTAssertEqual(identify.outcome, .passed)
         XCTAssertEqual(waits, [3, 3], "dark, then red")
@@ -77,7 +77,7 @@ final class AccessoryTestTests: XCTestCase {
 
     func testWithNothingToPutBackTheColoursAreLeftAlone() {
         let spy = keyboard(answering: 0x1F)
-        let (_, lighting) = DeviceTestSteps.accessoryLighting(spy, info: ornata, restoreEffect: nil,
+        let (_, lighting) = DeviceTestSteps.accessoryLighting(spy, info: untestedKeyboard, restoreEffect: nil,
                                                               seconds: 0, wait: { _ in })
         XCTAssertEqual(lighting.data?.dimShown, true)
         XCTAssertEqual(lighting.data?.redShown, false)
@@ -87,7 +87,7 @@ final class AccessoryTestTests: XCTestCase {
     // MARK: Report
 
     private func report(lighting outcome: DeviceReport.Outcome, verified: Bool = false) -> DeviceReport {
-        var info = ornata
+        var info = untestedKeyboard
         if verified { info = RazerAccessories.info(pid: 0x022A)! }
         var report = DeviceTestSteps.accessoryReport(
             info: info, name: info.name, interfaces: [], control: nil,
@@ -120,12 +120,12 @@ final class AccessoryTestTests: XCTestCase {
         XCTAssertEqual(accessory.transactionId, 0x1F)
         XCTAssertEqual(accessory.effectLed, Razer.backlightLed)
         XCTAssertNil(r.registry, "the mouse registry has nothing to say about a keyboard")
-        XCTAssertEqual(DeviceReportOutput.issueTitle(r), "New keyboard: all passed: Razer Ornata V3 (0x028F)")
+        XCTAssertEqual(DeviceReportOutput.issueTitle(r), "New keyboard: all passed: Razer Ornata V3 X (0x0294)")
     }
 
     func testAnAccessoryThatWentAwayIsAPartialReportNotAFailure() {
         // Nothing was asked, so the maintainer mustn't read it as refused commands.
-        var r = DeviceTestSteps.accessoryReport(info: ornata, name: ornata.name, interfaces: [], control: nil,
+        var r = DeviceTestSteps.accessoryReport(info: untestedKeyboard, name: untestedKeyboard.name, interfaces: [], control: nil,
                                                 identify: .init(outcome: .skipped), lighting: .init(outcome: .skipped))
         r.verdict = r.currentVerdict()
         XCTAssertEqual(r.verdict?.kind, .partlyTested)
@@ -135,8 +135,8 @@ final class AccessoryTestTests: XCTestCase {
     func testNothingIsPutBackOverSynapse() {
         let defaults = UserDefaults(suiteName: "AccessoryTestTests.\(UUID())")!
         AccessoryController.store(AccessoryLighting(effect: .staticColor, color: RGB(r: 0, g: 255, b: 0), brightness: 50),
-                                  pid: ornata.pid, defaults: defaults)
-        let accessory = AccessoryController(id: .init(pid: ornata.pid, locationID: 1), info: ornata, defaults: defaults)
+                                  pid: untestedKeyboard.pid, defaults: defaults)
+        let accessory = AccessoryController(id: .init(pid: untestedKeyboard.pid, locationID: 1), info: untestedKeyboard, defaults: defaults)
         XCTAssertNotNil(accessory.lightingRestoreReport(), "MacRazer's own effect goes back")
         accessory.loadPreviewState(synapse: true)
         XCTAssertFalse(accessory.canWrite)
@@ -155,7 +155,7 @@ final class AccessoryTestTests: XCTestCase {
     /// Verified by the first reports from the lighting test: each keeps OpenRazer's other
     /// effects marked untried, and the Goliathus reads brightness where it answered.
     func testReportedAccessoriesAreVerified() throws {
-        for pid in [0x02A1, 0x02A2, 0x02A3, 0x0C02] {
+        for pid in [0x028F, 0x02A1, 0x02A2, 0x02A3, 0x0C02] {
             let info = try XCTUnwrap(RazerAccessories.info(pid: pid))
             XCTAssertTrue(info.verified, String(format: "0x%04X", pid))
             XCTAssertTrue(info.isTested(.staticColor))
@@ -166,7 +166,7 @@ final class AccessoryTestTests: XCTestCase {
         XCTAssertEqual(goliathus.effectLed, Razer.zeroLed)
         XCTAssertFalse(goliathus.supports(.wave))
         XCTAssertFalse(RazerAccessories.info(pid: 0x0C06)!.verified, "the other Goliathus pads are still untried")
-        XCTAssertFalse(RazerAccessories.info(pid: 0x028F)!.verified, "the Ornata V3's other id is still untried")
+        XCTAssertFalse(RazerAccessories.info(pid: 0x0294)!.verified, "the Ornata V3 X's other id is still untried")
     }
 
     func testThankYouSaysWhatHappensNext() {
