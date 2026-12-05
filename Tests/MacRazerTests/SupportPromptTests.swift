@@ -92,7 +92,7 @@ final class SupportPromptWordingTests: XCTestCase {
         XCTAssertTrue(RazerDevices.needsReport(pid: 0x00EC), "its other links still have something to confirm")
         let card = SupportPromptView.card(pid: 0x00EC)
         XCTAssertTrue(card.otherLinksOnly, "no test to run on Bluetooth")
-        XCTAssertEqual(card.title, "Test its other connection")
+        XCTAssertEqual(card.title, "Test its other connections", "the cable and the dongle")
         XCTAssertTrue(card.detail.contains("dongle"), card.detail)
         XCTAssertFalse(SupportPromptView.card(pid: 0x00EA).otherLinksOnly, "a USB row still runs its own test")
     }

@@ -111,7 +111,7 @@ final class RazerAccessoriesTests: XCTestCase {
             XCTAssertEqual(dock.transactionId, 0x1F, dock.name)
             XCTAssertEqual(dock.effectLed, Razer.zeroLed, dock.name)
             XCTAssertEqual(dock.brightnessLed, Razer.zeroLed, dock.name)
-            XCTAssertEqual(dock.effects, LightingEffect.allCases, dock.name)
+            XCTAssertEqual(dock.effects, LightingEffect.classic, dock.name)
         }
         XCTAssertFalse(try XCTUnwrap(RazerAccessories.info(pid: 0x0F21)).verified)
         let tb5 = try XCTUnwrap(RazerAccessories.info(pid: 0x0F52))
@@ -145,7 +145,7 @@ final class RazerAccessoriesTests: XCTestCase {
         for kb in RazerAccessories.known where kb.kind == .keyboard {
             XCTAssertEqual(kb.effectLed, kb.pid == 0x02CD ? Razer.zeroLed : Razer.backlightLed, kb.name)
             XCTAssertEqual(kb.brightnessLed, Razer.backlightLed, kb.name)
-            XCTAssertEqual(kb.effects, LightingEffect.allCases, kb.name)
+            XCTAssertEqual(kb.effects, LightingEffect.classic, kb.name)
         }
     }
 
