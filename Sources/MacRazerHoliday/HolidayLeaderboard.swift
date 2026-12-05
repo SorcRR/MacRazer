@@ -30,8 +30,8 @@ extension HolidayGiftRarity {
     }
 }
 
-/// What the Worker sends back: how many have joined and the top ten, plus your own row and
-/// place when you're joined.
+/// What the Worker sends back: how many have joined and every player, best first, plus your own
+/// row and place when you're joined. An older Worker sent only the top ten.
 public struct HolidayBoard: Equatable, Sendable {
     public var playerCount: Int
     /// Best first. Empty until someone joins.
@@ -49,8 +49,6 @@ public final class HolidayLeaderboard: ObservableObject {
     public static let shared = HolidayLeaderboard(holiday: .shared, game: .shared, presents: .shared,
                                                   source: HolidayLeaderboard.debugSource())
 
-    /// The rows shown above your own.
-    public static let topRows = 10
     static let nameLength = 3...24
     /// How often a changed score goes to the Worker, on the update check's own rhythm: at
     /// launch, every three hours, and at quit. The Worker runs on Cloudflare's free plan and
@@ -161,24 +159,34 @@ public final class HolidayLeaderboard: ObservableObject {
     /// Your place, 1 for the top, once joined.
     public var rank: Int? { board?.yourRank }
 
-    /// The rows to show: the top ten, then yours with a gap above it if it's further down.
+    /// Every player, best first, yours among them. The page scrolls once they outgrow it.
+    ///
+    /// Your row goes where you are, even when the Worker's board doesn't have you yet: it's
+    /// kept for a few seconds, so someone who just joined can be missing from it. If an older
+    /// Worker sends only the top ten, a row further down still comes last, after a gap, with
+    /// the place the Worker gave it.
     public var visibleRows: [(rank: Int, player: HolidayPlayer, gapAbove: Bool)] {
         guard let board else { return [] }
         let me = board.you.map(current)
-        var top = board.top.map(current)
-        // Caught up into the top ten since the Worker last stored your score: in you go.
-        if let me, let rank = board.yourRank, rank <= Self.topRows, !top.contains(where: \.isYou) {
-            top.append(me)
+        var all = board.top.map(current)
+        // Every player but perhaps you: the Worker counts you even when its board is older.
+        let complete = all.count + 1 >= board.playerCount
+        if let me, !all.contains(where: \.isYou), complete || (board.yourRank ?? .max) <= all.count + 1 {
+            all.append(me)
         }
         // Best first by the scores as they are now; equal scores keep the Worker's order.
-        top = top.enumerated().sorted { $0.element.score != $1.element.score ? $0.element.score > $1.element.score : $0.offset < $1.offset }
+        all = all.enumerated().sorted { $0.element.score != $1.element.score ? $0.element.score > $1.element.score : $0.offset < $1.offset }
             .map(\.element)
-        top = Array(top.prefix(Self.topRows))
-        // Players on the same score share a place, as the Worker counts them.
-        var rows = top.map { player in (rank: 1 + top.filter { $0.score > player.score }.count, player: player, gapAbove: false) }
-        if let me, let rank = board.yourRank, !top.contains(where: \.isYou) {
-            // Straight after the tenth there's nobody in between to leave out.
-            rows.append((rank: rank, player: me, gapAbove: rank > top.count + 1))
+        // Players on the same score share a place, as the Worker counts them. One pass: the
+        // list is sorted, so the place moves on only where the score drops.
+        var rows: [(rank: Int, player: HolidayPlayer, gapAbove: Bool)] = []
+        rows.reserveCapacity(all.count + 1)
+        for (i, player) in all.enumerated() {
+            let rank = i > 0 && player.score == all[i - 1].score ? rows[i - 1].rank : i + 1
+            rows.append((rank: rank, player: player, gapAbove: false))
+        }
+        if let me, let rank = board.yourRank, !all.contains(where: \.isYou) {
+            rows.append((rank: rank, player: me, gapAbove: rank > all.count + 1))
         }
         return rows
     }
