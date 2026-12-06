@@ -19,6 +19,9 @@ extension DeviceTestSteps {
         .staticColor,
     ]
 
+    /// Whether the checks may write `key`: only the keys in `bluetoothWriteKeys`.
+    static func mayWrite(_ key: BLEProtocol.Key) -> Bool { bluetoothWriteKeys.contains(key) }
+
     /// The lights the checks dim, by the names the report and the Worker use for them.
     static let bluetoothDimLeds: [(name: String, led: UInt8)] = [("SCROLL", Razer.scrollLed), ("LOGO", Razer.logoLed)]
 
@@ -139,12 +142,15 @@ extension DeviceTestSteps {
         data.groups = Dictionary(lit.map { ($0.0, $0.2) }, uniquingKeysWith: { first, _ in first })
 
         // Read before anything is written, so the red decision doesn't depend on the dim.
-        let effects = bluetoothEffectLeds.compactMap { led in
-            (try? channel.read(Key(0x10, 0x83, 0x01, led))).map { Array($0) }
-        }
-        let colours = effects.map(staticColour(fromEffect:))
+        let effects = Dictionary(bluetoothEffectLeds.compactMap { led in
+            (try? channel.read(Key(0x10, 0x83, 0x01, led))).map { (led, Array($0)) }
+        }, uniquingKeysWith: { first, _ in first })
+        let colours = effects.values.map(staticColour(fromEffect:))
+        // Every lit light must have said its colour: the colour write has no LED byte, and a
+        // light that didn't say could be left red.
         let original: RGB? = {
-            guard let first = colours.first, let colour = first,
+            guard lit.allSatisfy({ effects[$0.1] != nil }),
+                  let first = colours.first, let colour = first,
                   colours.allSatisfy({ $0 == colour }) else { return nil }
             return colour
         }()
@@ -160,17 +166,16 @@ extension DeviceTestSteps {
         if let original {
             let red = RGB(r: 255, g: 0, b: 0)
             data.redShown = (try? channel.write(.staticColor, payload: staticColourPayload(red))) != nil
-            if data.redShown {
-                wait(seconds)
-                _ = try? channel.write(.staticColor, payload: staticColourPayload(original))
-                // Every zone that answered before reads as the colour it had.
-                let back = bluetoothEffectLeds.compactMap { led in
-                    (try? channel.read(Key(0x10, 0x83, 0x01, led))).map { staticColour(fromEffect: Array($0)) }
-                }
-                allBack = back.count == effects.count && back.allSatisfy { $0 == original } && allBack
-                // A colour write can carry a brightness of its own.
-                allBack = restoreBrightness(channel, lit) && allBack
+            if data.redShown { wait(seconds) }
+            // Put back even when the red write said nothing: it may have landed before a lost
+            // reply. Then every zone that answered before reads as the colour it had.
+            _ = try? channel.write(.staticColor, payload: staticColourPayload(original))
+            let back = effects.keys.map { led in
+                (try? channel.read(Key(0x10, 0x83, 0x01, led))).flatMap { staticColour(fromEffect: Array($0)) }
             }
+            allBack = back.allSatisfy { $0 == original } && allBack
+            // A colour write can carry a brightness of its own.
+            allBack = restoreBrightness(channel, lit) && allBack
         } else {
             data.redSkipped = true
         }

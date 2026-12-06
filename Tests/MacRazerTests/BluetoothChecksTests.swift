@@ -65,6 +65,15 @@ final class BluetoothChecksTests: XCTestCase {
         ])
     }
 
+    /// The probe's guard: nothing outside the list reaches a mouse.
+    func testOnlyTheListedKeysMayBeWritten() {
+        for key in DeviceTestSteps.bluetoothWriteKeys { XCTAssertTrue(DeviceTestSteps.mayWrite(key)) }
+        XCTAssertFalse(DeviceTestSteps.mayWrite(.powerTimeoutSet))
+        XCTAssertFalse(DeviceTestSteps.mayWrite(.dpiButtonSet))
+        XCTAssertFalse(DeviceTestSteps.mayWrite(.deviceModeSet))
+        XCTAssertFalse(DeviceTestSteps.mayWrite(.brightnessSet(led: 0x0A)), "not a light the app sets")
+    }
+
     // MARK: DPI
 
     func testDPISelectsTheNextStageAndPutsTheFirstBack() {
@@ -153,6 +162,33 @@ final class BluetoothChecksTests: XCTestCase {
     func testLightingSkipsRedWhenZonesDiffer() {
         let mouse = cobra()
         mouse.effects[0x0A] = [0x01, 0, 0, 0x01, 0xFF, 0xFF, 0xFF, 0, 0, 0]
+        let record = DeviceTestSteps.bluetoothLighting(mouse, seconds: 0) { _ in }
+        XCTAssertEqual(record.data?.redSkipped, true)
+        XCTAssertFalse(mouse.writes.contains(BLEProtocol.Key.staticColor.bytes))
+    }
+
+    /// A red reply lost after the mouse took it: the colour still goes back.
+    func testLightingPutsTheColourBackWhenTheRedWriteSaysNothing() {
+        final class LosesRedReply: BluetoothWriteChannel {
+            let mouse: BluetoothWriteChannel
+            init(_ mouse: BluetoothWriteChannel) { self.mouse = mouse }
+            func read(_ key: BLEProtocol.Key) throws -> Data { try mouse.read(key) }
+            func write(_ key: BLEProtocol.Key, payload: [UInt8]) throws {
+                try mouse.write(key, payload: payload)
+                if key == .staticColor, payload[5] == 255, payload[6] == 0 { throw HIDDevice.HIDError.timeout }
+            }
+        }
+        let mouse = cobra()
+        let record = DeviceTestSteps.bluetoothLighting(LosesRedReply(mouse), seconds: 0) { _ in }
+        XCTAssertEqual(record.data?.redShown, false)
+        XCTAssertEqual(record.data?.restored, true)
+        XCTAssertEqual(mouse.effects[0x04], [0x01, 0, 0, 0x01, 0x44, 0xD6, 0x2C, 0, 0, 0])
+    }
+
+    /// A lit light that won't say its effect could be left red, so red isn't tried.
+    func testLightingSkipsRedWhenALitLightHidesItsEffect() {
+        let mouse = cobra()
+        mouse.effects[0x04] = nil
         let record = DeviceTestSteps.bluetoothLighting(mouse, seconds: 0) { _ in }
         XCTAssertEqual(record.data?.redSkipped, true)
         XCTAssertFalse(mouse.writes.contains(BLEProtocol.Key.staticColor.bytes))

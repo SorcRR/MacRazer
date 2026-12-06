@@ -200,7 +200,9 @@ struct DeviceTestView: View {
     private var bluetooth: some View {
         VStack(alignment: .leading, spacing: 10) {
             stepTitle("Bluetooth", changes: model.bluetoothChecksRan)
-            reportNote("What your mouse shares over Bluetooth, and which of Razer's commands it answers there. This part only reads. macOS may ask you to allow Bluetooth first.")
+            reportNote(model.bluetoothChecksRan
+                ? "What your mouse shares over Bluetooth, and how it took the DPI and lighting checks."
+                : "What your mouse shares over Bluetooth, and which of Razer's commands it answers there. This part only reads. macOS may ask you to allow Bluetooth first.")
             if model.running && model.bluetoothChecksRan {
                 reportRunning("Watch your mouse: its DPI changes and comes back, then its lights go dark, then red…")
             } else if model.running {

@@ -154,7 +154,7 @@ final class BluetoothProbe: NSObject, BluetoothWriteChannel, @unchecked Sendable
     }
 
     func write(_ key: BLEProtocol.Key, payload: [UInt8]) throws {
-        guard DeviceTestSteps.bluetoothWriteKeys.contains(key) else { throw HIDDevice.HIDError.notSupported }
+        guard DeviceTestSteps.mayWrite(key) else { throw HIDDevice.HIDError.notSupported }
         _ = try exchange(.init(key: key, payload: payload, reply: .ack))
     }
 
