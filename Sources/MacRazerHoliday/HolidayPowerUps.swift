@@ -60,19 +60,23 @@ extension HolidayGift {
 }
 
 /// The opened presents as power-ups: each can be used once, from Christmas Day until the
-/// season ends, and runs for two minutes. Kept per season on this Mac; nothing here goes to
+/// season ends, for two minutes of play. The clock runs only while the game does (the popover
+/// or Settings open, with the decorations on and moving): using one from the presents window,
+/// with the popover closed, loses nothing. Kept per season on this Mac; nothing here goes to
 /// the Worker, and the score is counted as always, catch by catch.
 @MainActor
 public final class HolidayPowerUps: ObservableObject {
     public static let shared = HolidayPowerUps(holiday: .shared, presents: .shared)
 
-    /// How long one runs. Using the same kind again while it runs adds this to what's left.
+    /// How long one runs. Using the same kind again adds this to what's left.
     public static let duration: TimeInterval = 120
 
     /// The boxes whose gift has been used.
     @Published public private(set) var used: Set<Int> = []
-    /// When each running power-up ends.
-    @Published public private(set) var endsAt: [HolidayPowerUp: Date] = [:]
+    /// Seconds of play each power-up had left when the clock last stopped or started.
+    @Published private var left: [HolidayPowerUp: TimeInterval] = [:]
+    /// Since when the game has been running, while it is: the clock runs from here.
+    @Published public private(set) var playingSince: Date?
 
     private let holiday: Holiday
     private let presents: HolidayPresents
@@ -99,9 +103,10 @@ public final class HolidayPowerUps: ObservableObject {
         }
     }
 
-    /// Whether this box's gift can be used now: opened, not used, and while the game runs.
+    /// Whether this box's gift can be used now: opened, not used, and in a season where the
+    /// characters come out (not with Reduce Motion or Low Power Mode, when nobody peeks).
     public func canUse(_ box: Int) -> Bool {
-        holiday.isFestive && !used.contains(box) && presents.gift(in: box) != nil
+        holiday.isFestive && !holiday.stillMode && !used.contains(box) && presents.gift(in: box) != nil
     }
 
     public func isUsed(_ box: Int) -> Bool { used.contains(box) }
@@ -110,50 +115,73 @@ public final class HolidayPowerUps: ObservableObject {
     @discardableResult
     public func use(_ box: Int) -> [HolidayPowerUp]? {
         guard canUse(box), let gift = presents.gift(in: box) else { return nil }
-        let now = holiday.now()
-        endsAt = endsAt.filter { $0.value > now }
-        for kind in gift.powerUps {
-            let from = max(now, endsAt[kind] ?? now)
-            endsAt[kind] = from.addingTimeInterval(Self.duration)
-        }
+        settle(at: holiday.now())
+        for kind in gift.powerUps { left[kind, default: 0] += Self.duration }
         used.insert(box)
         save()
         return gift.powerUps
     }
 
-    public func isActive(_ kind: HolidayPowerUp) -> Bool {
-        guard let end = endsAt[kind] else { return false }
-        return end > holiday.now()
+    /// Whether the game is running now. The game says so whenever that changes.
+    public var isPlaying: Bool { playingSince != nil }
+
+    func setPlaying(_ playing: Bool) {
+        guard playing != isPlaying else { return }
+        let now = holiday.now()
+        settle(at: now)
+        playingSince = playing ? now : nil
+        save()
     }
 
-    /// The running ones and the seconds each has left, longest first.
+    /// Seconds of play left for a power-up.
+    public func timeLeft(_ kind: HolidayPowerUp, at now: Date) -> TimeInterval {
+        let l = left[kind] ?? 0
+        guard let since = playingSince else { return l }
+        return max(0, l - now.timeIntervalSince(since))
+    }
+
+    /// Changing the game now: some time left, and the game running.
+    public func isActive(_ kind: HolidayPowerUp) -> Bool {
+        isPlaying && timeLeft(kind, at: holiday.now()) > 0
+    }
+
+    /// The ones with time left, longest first. They count down only while playing.
     public func running(at now: Date) -> [(kind: HolidayPowerUp, left: TimeInterval)] {
-        endsAt.compactMap { kind, end in end > now ? (kind, end.timeIntervalSince(now)) : nil }
-            .sorted { $0.left != $1.left ? $0.left > $1.left : $0.kind.rawValue < $1.kind.rawValue }
+        HolidayPowerUp.allCases.compactMap { kind in
+            let l = timeLeft(kind, at: now)
+            return l > 0 ? (kind, l) : nil
+        }
+        .sorted { $0.left != $1.left ? $0.left > $1.left : $0.kind.rawValue < $1.kind.rawValue }
+    }
+
+    /// Brings `left` up to now, so it counts from here.
+    private func settle(at now: Date) {
+        for kind in HolidayPowerUp.allCases { left[kind] = timeLeft(kind, at: now) }
+        left = left.filter { $0.value > 0 }
+        if playingSince != nil { playingSince = now }
     }
 
     // MARK: Storage
 
     private func load() {
         used = Set(holiday.stored([Int].self, "powerups.used") ?? [])
-        let raw = holiday.stored([String: Double].self, "powerups.ends") ?? [:]
-        let now = holiday.now()
-        endsAt = Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in
-            HolidayPowerUp(rawValue: k).map { ($0, Date(timeIntervalSince1970: v)) }
-        }).filter { $0.value > now }
+        let raw = holiday.stored([String: Double].self, "powerups.left") ?? [:]
+        left = Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in HolidayPowerUp(rawValue: k).map { ($0, v) } })
+            .filter { $0.value > 0 }
+        playingSince = nil
         #if DEBUG
-        // `MACRAZER_HOLIDAY_POWERUP=slowMo` (or rush, lucky) starts one running, as if box 1's
-        // present were used, for still renders.
+        // `MACRAZER_HOLIDAY_POWERUP=slowMo` (or rush, lucky) starts one with 1:37 left, as if
+        // box 1's present were used, for still renders.
         if let name = ProcessInfo.processInfo.environment["MACRAZER_HOLIDAY_POWERUP"], let kind = HolidayPowerUp(rawValue: name) {
-            endsAt[kind] = holiday.now().addingTimeInterval(Self.duration - 23)
+            left[kind] = Self.duration - 23
             used = [0]
         }
         #endif
     }
 
+    /// What's left as of now. Quitting while playing keeps the time as of the last save.
     private func save() {
         holiday.setStored(Array(used).sorted(), "powerups.used")
-        holiday.setStored(Dictionary(uniqueKeysWithValues: endsAt.map { ($0.key.rawValue, $0.value.timeIntervalSince1970) }),
-                          "powerups.ends")
+        holiday.setStored(Dictionary(uniqueKeysWithValues: left.map { ($0.key.rawValue, $0.value) }), "powerups.left")
     }
 }

@@ -171,8 +171,6 @@ public struct HolidayPresentsView: View {
         }
         .padding(18)
         .frame(width: Self.width, alignment: .leading)
-        // Once joined, the Worker picks what's inside: asked before a box opens.
-        .onAppear { HolidayLeaderboard.shared.presentsChanged() }
     }
 
     private func header(_ stage: HolidayPresentsStage) -> some View {
@@ -249,9 +247,12 @@ public struct HolidayPresentsView: View {
     private var powerUpList: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Power-ups").font(.system(size: 13, weight: .semibold))
-            Text(holiday.presentsStage == .waiting
+            Text(holiday.stillMode
+                 ? "Power-ups need the characters, and they don't come out while Reduce Motion or Low Power Mode is on."
+                 : holiday.presentsStage == .waiting
                  ? "From Christmas Day, each present you open is a two-minute boost for catching Santa."
-                 : "Use each present once, while you play, for a two-minute boost. They last until Jan 6.")
+                 : "Use each present once for two minutes of play. The clock runs only while the popover or "
+                    + "Settings is open. Use them until Jan 6.")
                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 0) {
@@ -300,20 +301,30 @@ struct HolidayPowerUpTimers: View {
     @ObservedObject private var holiday = Holiday.shared
     @ObservedObject private var powerUps = HolidayPowerUps.shared
 
+    var topPadding: CGFloat = 0
+
     var body: some View {
         if !holiday.stillMode, !powerUps.running(at: holiday.now()).isEmpty {
             // Ticks every second; the time is the holiday clock's, which tests and renders set.
             TimelineView(.periodic(from: .now, by: 1)) { _ in
-                HStack(spacing: 5) {
-                    ForEach(powerUps.running(at: holiday.now()), id: \.kind) { item in
-                        Label("\(item.kind.name) \(Self.clock(item.left))", systemImage: item.kind.symbol)
-                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(HolidayColor.blush)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(HolidayColor.deepRed, in: Capsule())
-                            .accessibilityLabel("\(item.kind.name) running, \(Int(item.left)) seconds left. \(item.kind.effect)")
-                    }
+                let running = powerUps.running(at: holiday.now())
+                if !running.isEmpty {
+                    timers(running).padding(.top, topPadding)
                 }
+            }
+        }
+    }
+
+    private func timers(_ running: [(kind: HolidayPowerUp, left: TimeInterval)]) -> some View {
+        HStack(spacing: 5) {
+            ForEach(running, id: \.kind) { item in
+                Label("\(item.kind.name) \(Self.clock(item.left))\(powerUps.isPlaying ? "" : ", paused")",
+                      systemImage: item.kind.symbol)
+                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(HolidayColor.blush)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(HolidayColor.deepRed, in: Capsule())
+                    .accessibilityLabel("\(item.kind.name), \(Int(item.left)) seconds left\(powerUps.isPlaying ? "" : ", paused"). \(item.kind.effect)")
             }
         }
     }

@@ -53,6 +53,7 @@ final class HolidayPowerUpsTests: XCTestCase {
         let gift = try XCTUnwrap(parts.presents.open(0))
         XCTAssertTrue(parts.powerUps.canUse(0))
         XCTAssertEqual(parts.powerUps.unused.map(\.box), [0])
+        parts.powerUps.setPlaying(true)
         XCTAssertEqual(parts.powerUps.use(0), gift.powerUps)
         for kind in gift.powerUps { XCTAssertTrue(parts.powerUps.isActive(kind)) }
         XCTAssertNil(parts.powerUps.use(0), "Once only")
@@ -72,11 +73,52 @@ final class HolidayPowerUpsTests: XCTestCase {
         presents.open(0)
         presents.open(1)
         XCTAssertEqual(presents.gifts.prefix(2), [.goldenChocolate, .socks])
+        powerUps.setPlaying(true)
         powerUps.use(0)
         clock.addTimeInterval(30)
         powerUps.use(1)
         let left = try XCTUnwrap(powerUps.running(at: clock).first { $0.kind == .slowMo }?.left)
         XCTAssertEqual(left, 2 * HolidayPowerUps.duration - 30, accuracy: 0.01)
+    }
+
+    /// Used from the presents window with the popover closed: nothing counts down until the
+    /// game runs again.
+    func testTheClockRunsOnlyWhilePlaying() throws {
+        let parts = make()
+        let gift = try XCTUnwrap(parts.presents.open(0))
+        let kind = try XCTUnwrap(gift.powerUps.first)
+        parts.powerUps.use(0)
+        XCTAssertFalse(parts.powerUps.isActive(kind), "Not while nothing is playing")
+        clock.addTimeInterval(600)
+        XCTAssertEqual(parts.powerUps.timeLeft(kind, at: clock), HolidayPowerUps.duration, "Paused")
+        parts.powerUps.setPlaying(true)
+        clock.addTimeInterval(50)
+        XCTAssertTrue(parts.powerUps.isActive(kind))
+        parts.powerUps.setPlaying(false)
+        clock.addTimeInterval(3600)
+        XCTAssertEqual(parts.powerUps.timeLeft(kind, at: clock), HolidayPowerUps.duration - 50, accuracy: 0.01)
+        // Kept as it was over a relaunch.
+        let again = HolidayPowerUps(holiday: parts.holiday, presents: HolidayPresents(holiday: parts.holiday))
+        XCTAssertEqual(again.timeLeft(kind, at: clock), HolidayPowerUps.duration - 50, accuracy: 0.01)
+    }
+
+    /// The game starts and stops the clock as the popover opens and closes.
+    func testTheGameRunsTheClock() {
+        let parts = make()
+        XCTAssertFalse(parts.powerUps.isPlaying)
+        parts.game.setVisible(.popover, true)
+        XCTAssertTrue(parts.powerUps.isPlaying)
+        parts.game.setVisible(.popover, false)
+        XCTAssertFalse(parts.powerUps.isPlaying)
+    }
+
+    func testNotWithReduceMotion() throws {
+        let h = Holiday(defaults: defaults, calendar: calendar, now: { [unowned self] in clock }, watchSystem: false, stillness: { true })
+        let presents = HolidayPresents(holiday: h)
+        let powerUps = HolidayPowerUps(holiday: h, presents: presents)
+        presents.open(0)
+        XCTAssertFalse(powerUps.canUse(0))
+        XCTAssertNil(powerUps.use(0))
     }
 
     func testUsedPresentsLeaveTheListToUse() throws {

@@ -235,7 +235,7 @@ public struct HolidayScoreLine: View {
             Text(breakdown).font(.system(size: 10.5)).foregroundStyle(.secondary)
             Text(next).font(.system(size: 10.5)).foregroundStyle(.secondary)
             // A present used as a power-up, while it runs.
-            HolidayPowerUpTimers().padding(.top, 2)
+            HolidayPowerUpTimers(topPadding: 2)
         }
         .accessibilityElement(children: .combine)
     }
@@ -280,6 +280,7 @@ public struct HolidaySettingsRow: View {
     @ObservedObject private var holiday = Holiday.shared
     @ObservedObject private var game = HolidayGame.shared
     @ObservedObject private var presents = HolidayPresents.shared
+    @ObservedObject private var powerUps = HolidayPowerUps.shared
     public init() {}
 
     public var body: some View {
@@ -299,15 +300,15 @@ public struct HolidaySettingsRow: View {
                 }
                 .toggleStyle(.switch)
                 .tint(HolidayColor.deepRed)
-                // Dec 24 to 26: brings back presents hidden from the popover.
-                if holiday.presentsStage != nil {
+                // Whenever the popover's presents line can show: brings it back after hiding.
+                if holiday.presentsStage != nil || !powerUps.unused.isEmpty {
                     Toggle(isOn: Binding(get: { !presents.hidden }, set: { presents.setHidden(!$0) })) {
                         HStack(spacing: 8) {
                             Image(systemName: "gift").font(.system(size: 12)).foregroundStyle(HolidayColor.red)
                                 .frame(width: 16, height: 16)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text("Presents under the tree").font(.system(size: 13))
-                                Text("In the popover on Dec 25 and 26.")
+                                Text("In the popover from Dec 24, until the presents are used.")
                                     .font(.system(size: 11)).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 8)

@@ -177,7 +177,15 @@ public final class HolidayGame: ObservableObject {
             let gap = powerUps?.isActive(.rush) == true ? HolidayGameRules.rushGap
                 : HolidayGameRules.gap(score: score, justCaught: justCaught[surface] ?? false)
             justCaught[surface] = false
-            try? await Task.sleep(for: .seconds(pick(in: gap)))
+            // In short steps, so a Rush used mid-wait cuts the wait short at once.
+            let wait = pick(in: gap)
+            var waited = 0.0
+            while waited < wait, !Task.isCancelled {
+                if waited >= HolidayGameRules.rushGap.upperBound, powerUps?.isActive(.rush) == true { break }
+                let step = min(0.25, wait - waited)
+                try? await Task.sleep(for: .seconds(step))
+                waited += step
+            }
             // Wait for a moment with no real click and a card that isn't under the pointer.
             var spot = eligibleSpot(on: surface)
             while !Task.isCancelled, spot == nil {
@@ -224,6 +232,8 @@ public final class HolidayGame: ObservableObject {
     /// Watches clicks and drags in the app's own windows, only while a game is running on an
     /// open surface: never off season. It only notes the time; the event goes on untouched.
     private func updateClickMonitor() {
+        // The power-ups' clock runs exactly while the game can: the same test.
+        powerUps?.setPlaying(!(visibleSurfaces.isEmpty || !holiday.isFestive || holiday.stillMode))
         if visibleSurfaces.isEmpty || !holiday.isFestive || holiday.stillMode {
             if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
             clickMonitor = nil
