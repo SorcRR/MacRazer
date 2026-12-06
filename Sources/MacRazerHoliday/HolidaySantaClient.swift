@@ -163,12 +163,8 @@ final class HolidaySantaClient: HolidayBoardSource {
 
     // MARK: Shapes
 
-    /// Every count, but `scrooge` only once there is one: it's optional on the Worker, so a
-    /// player who never reached level 8 sends exactly what older apps send.
     static func json(_ counts: [HolidayCharacter: Int]) -> [String: Int] {
-        Dictionary(uniqueKeysWithValues: HolidayCharacter.allCases
-            .filter { $0 != .scrooge || (counts[$0] ?? 0) > 0 }
-            .map { ($0.rawValue, counts[$0] ?? 0) })
+        Dictionary(uniqueKeysWithValues: HolidayCharacter.allCases.map { ($0.rawValue, counts[$0] ?? 0) })
     }
 
     static func counts(_ value: Any?) -> [HolidayCharacter: Int] {

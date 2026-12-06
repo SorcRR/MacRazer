@@ -357,8 +357,8 @@ struct PopoverView: View {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 10) {
                         statusCards
-                        // Dec 24 to 26 only: the presents, under the battery.
-                        HolidayPresentsCard()
+                        // From Dec 24: one line for the presents, which open in their own window.
+                        HolidayPresentsRow()
                         if !noMouse { accessoriesSection }
                     }
                     .frame(width: columnWidth, alignment: .top)
@@ -371,7 +371,7 @@ struct PopoverView: View {
                 statusCards
                 mouseSettings
                 accessoriesSection
-                HolidayPresentsCard()
+                HolidayPresentsRow()
             }
             HolidayScoreLine(onLeaderboard: { page = .leaderboard })
             // January, after the wrap-up first showed: back to its form for three days.

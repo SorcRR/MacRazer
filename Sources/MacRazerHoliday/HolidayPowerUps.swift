@@ -3,7 +3,6 @@
 
 import Foundation
 import Combine
-import SwiftUI
 
 /// What a present does when it's used. Every gift is one of the three; the golden ones are all
 /// three at once.
@@ -61,8 +60,8 @@ extension HolidayGift {
 }
 
 /// The opened presents as power-ups: each can be used once, from Christmas Day until the
-/// season ends, and runs for two minutes. Using the first opens level 8 for a player who has
-/// reached level 7. Kept per season on this Mac; nothing here goes to the Worker.
+/// season ends, and runs for two minutes. Kept per season on this Mac; nothing here goes to
+/// the Worker, and the score is counted as always, catch by catch.
 @MainActor
 public final class HolidayPowerUps: ObservableObject {
     public static let shared = HolidayPowerUps(holiday: .shared, presents: .shared)
@@ -91,9 +90,6 @@ public final class HolidayPowerUps: ObservableObject {
             .sink { [weak self] in self?.objectWillChange.send() }
             .store(in: &cancellables)
     }
-
-    /// Level 8 is open: a present has been used. The game adds level 7 to this.
-    public var heistUnlocked: Bool { !used.isEmpty }
 
     /// Opened boxes not used yet, in box order.
     public var unused: [(box: Int, gift: HolidayGift)] {
@@ -146,8 +142,8 @@ public final class HolidayPowerUps: ObservableObject {
             HolidayPowerUp(rawValue: k).map { ($0, Date(timeIntervalSince1970: v)) }
         }).filter { $0.value > now }
         #if DEBUG
-        // `MACRAZER_HOLIDAY_POWERUP=slowMo` (or rush, lucky) starts one running, and opens
-        // level 8, for still renders.
+        // `MACRAZER_HOLIDAY_POWERUP=slowMo` (or rush, lucky) starts one running, as if box 1's
+        // present were used, for still renders.
         if let name = ProcessInfo.processInfo.environment["MACRAZER_HOLIDAY_POWERUP"], let kind = HolidayPowerUp(rawValue: name) {
             endsAt[kind] = holiday.now().addingTimeInterval(Self.duration - 23)
             used = [0]
@@ -159,43 +155,5 @@ public final class HolidayPowerUps: ObservableObject {
         holiday.setStored(Array(used).sorted(), "powerups.used")
         holiday.setStored(Dictionary(uniqueKeysWithValues: endsAt.map { ($0.key.rawValue, $0.value.timeIntervalSince1970) }),
                           "powerups.ends")
-    }
-}
-
-/// Left-aligned rows that wrap, for the power-up buttons. The app's own `FlowLayout` is in the
-/// app module, out of reach here.
-struct HolidayFlowRow: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let frames = place(width: proposal.width ?? .infinity, subviews: subviews)
-        let height = frames.map(\.maxY).max() ?? 0
-        let width = proposal.width ?? frames.map(\.maxX).max() ?? 0
-        return CGSize(width: width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (frame, subview) in zip(place(width: bounds.width, subviews: subviews), subviews) {
-            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
-                          proposal: ProposedViewSize(frame.size))
-        }
-    }
-
-    private func place(width: CGFloat, subviews: Subviews) -> [CGRect] {
-        var frames: [CGRect] = []
-        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
-        for subview in subviews {
-            let natural = subview.sizeThatFits(.unspecified)
-            let size = CGSize(width: min(natural.width, width), height: natural.height)
-            if x > 0, x + size.width > width {
-                x = 0
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
-        return frames
     }
 }

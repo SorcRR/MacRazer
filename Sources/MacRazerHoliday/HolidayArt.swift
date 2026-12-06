@@ -102,8 +102,6 @@ public struct HolidayTreeIcon: View {
 struct HolidayCharacterArt: View {
     let character: HolidayCharacter
     var glow: Double = 0.5
-    /// For `.scrooge`: his apprentice instead of the old man himself.
-    var apprentice = false
 
     var body: some View {
         Canvas { ctx, size in
@@ -120,9 +118,6 @@ struct HolidayCharacterArt: View {
             case .krampus:
                 ctx.scaleBy(x: size.width / 64, y: size.height / 64)
                 drawKrampus(ctx)
-            case .scrooge:
-                ctx.scaleBy(x: size.width / 30, y: size.height / 30)
-                if apprentice { drawApprentice(ctx) } else { drawScrooge(ctx) }
             }
         }
     }
@@ -150,77 +145,6 @@ struct HolidayCharacterArt: View {
         ctx.fill(circle(12.2, 17.4, 1), with: .color(HolidayColor.ink))
         ctx.fill(circle(17.8, 17.4, 1), with: .color(HolidayColor.ink))
         ctx.fill(circle(15, 20, 1.4), with: .color(HolidayColor.red))
-    }
-
-    /// Dickens's old miser: a drooping nightcap with a tassel, white side-whiskers, spectacles,
-    /// a long nose and a frown, over a dark coat with a high collar.
-    private func drawScrooge(_ ctx: GraphicsContext) {
-        let cap = Color(hex: 0xC9C5B8), capLine = Color(hex: 0x8C887C), face = Color(hex: 0xEED8C6)
-        ctx.fill(Path(CGRect(x: 7, y: 25, width: 16, height: 6)), with: .color(HolidayColor.ink))
-        let collar = Path { p in
-            p.move(to: CGPoint(x: 10, y: 24)); p.addLine(to: CGPoint(x: 15, y: 28)); p.addLine(to: CGPoint(x: 20, y: 24))
-            p.addLine(to: CGPoint(x: 19, y: 27)); p.addLine(to: CGPoint(x: 15, y: 30)); p.addLine(to: CGPoint(x: 11, y: 27))
-            p.closeSubpath()
-        }
-        ctx.fill(collar, with: .color(.white))
-        let hat = Path { p in
-            p.move(to: CGPoint(x: 6.5, y: 14)); p.addQuadCurve(to: CGPoint(x: 22, y: 6), control: CGPoint(x: 12, y: 2))
-            p.addQuadCurve(to: CGPoint(x: 27, y: 16), control: CGPoint(x: 27, y: 8))
-            p.addQuadCurve(to: CGPoint(x: 23.5, y: 13), control: CGPoint(x: 25, y: 12))
-            p.addLine(to: CGPoint(x: 23.5, y: 14)); p.closeSubpath()
-        }
-        ctx.fill(hat, with: .color(cap)); ctx.stroke(hat, with: .color(capLine), lineWidth: 0.5)
-        ctx.fill(circle(27, 17, 1.8), with: .color(cap))
-        ctx.fill(circle(15, 18, 7), with: .color(face))
-        ctx.fill(ellipse(8.6, 20, 2.4, 3.8), with: .color(.white))
-        ctx.fill(ellipse(21.4, 20, 2.4, 3.8), with: .color(.white))
-        let brows = Path { p in
-            p.move(to: CGPoint(x: 10.5, y: 14.6)); p.addLine(to: CGPoint(x: 14, y: 15.8))
-            p.move(to: CGPoint(x: 19.5, y: 14.6)); p.addLine(to: CGPoint(x: 16, y: 15.8))
-        }
-        ctx.stroke(brows, with: .color(Color(hex: 0x8C887C)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
-        ctx.fill(circle(12.4, 17.6, 0.9), with: .color(HolidayColor.ink))
-        ctx.fill(circle(17.6, 17.6, 0.9), with: .color(HolidayColor.ink))
-        let specs = Path { p in
-            p.addEllipse(in: CGRect(x: 10.4, y: 15.6, width: 4, height: 4))
-            p.addEllipse(in: CGRect(x: 15.6, y: 15.6, width: 4, height: 4))
-            p.move(to: CGPoint(x: 14.4, y: 17.4)); p.addLine(to: CGPoint(x: 15.6, y: 17.4))
-        }
-        ctx.stroke(specs, with: .color(HolidayColor.bronze), lineWidth: 0.6)
-        let nose = Path { p in
-            p.move(to: CGPoint(x: 14.6, y: 18.2)); p.addLine(to: CGPoint(x: 16.4, y: 22.4)); p.addLine(to: CGPoint(x: 14.2, y: 21.8))
-            p.closeSubpath()
-        }
-        ctx.fill(nose, with: .color(Color(hex: 0xDDB7A0)))
-        let frown = Path { p in
-            p.move(to: CGPoint(x: 12.6, y: 24.4)); p.addQuadCurve(to: CGPoint(x: 17.4, y: 24.4), control: CGPoint(x: 15, y: 22.6))
-        }
-        ctx.stroke(frown, with: .color(Color(hex: 0x993C1D)), style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
-    }
-
-    /// Scrooge's young clerk: a flat cap, a quill behind his ear, a smudge of ink, and a
-    /// worried little mouth. A green scarf against the old man's black coat.
-    private func drawApprentice(_ ctx: GraphicsContext) {
-        ctx.fill(Path(CGRect(x: 8, y: 25, width: 14, height: 6)), with: .color(HolidayColor.brown))
-        ctx.fill(Path(roundedRect: CGRect(x: 8.5, y: 23.5, width: 13, height: 3.2), cornerRadius: 1.6), with: .color(HolidayColor.darkGreen))
-        let quill = Path { p in
-            p.move(to: CGPoint(x: 21, y: 15)); p.addQuadCurve(to: CGPoint(x: 28, y: 4), control: CGPoint(x: 28, y: 11))
-            p.addQuadCurve(to: CGPoint(x: 21, y: 15), control: CGPoint(x: 22.5, y: 7.5))
-        }
-        ctx.fill(quill, with: .color(.white)); ctx.stroke(quill, with: .color(Color(hex: 0xD3D1C7)), lineWidth: 0.5)
-        ctx.fill(circle(15, 17.5, 7), with: .color(HolidayColor.skin))
-        let cap = Path { p in
-            p.move(to: CGPoint(x: 7, y: 14)); p.addQuadCurve(to: CGPoint(x: 23, y: 13), control: CGPoint(x: 14, y: 4))
-            p.addQuadCurve(to: CGPoint(x: 7, y: 14), control: CGPoint(x: 15, y: 12))
-        }
-        ctx.fill(cap, with: .color(HolidayColor.bark))
-        ctx.fill(Path(roundedRect: CGRect(x: 4.5, y: 12.8, width: 10, height: 2.4), cornerRadius: 1.2), with: .color(HolidayColor.brown))
-        ctx.fill(circle(12.4, 17.8, 1), with: .color(HolidayColor.ink))
-        ctx.fill(circle(17.6, 17.8, 1), with: .color(HolidayColor.ink))
-        ctx.fill(circle(10.6, 20.6, 1.4), with: .color(HolidayColor.pink.opacity(0.7)))
-        ctx.fill(circle(19.4, 20.6, 1.4), with: .color(HolidayColor.pink.opacity(0.7)))
-        ctx.fill(circle(18.6, 22.4, 0.7), with: .color(HolidayColor.ink.opacity(0.7)))
-        ctx.fill(ellipse(15, 22.3, 1, 1.2), with: .color(Color(hex: 0x993C1D)))
     }
 
     private func drawReindeer(_ ctx: GraphicsContext) {

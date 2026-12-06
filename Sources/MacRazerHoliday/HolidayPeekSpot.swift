@@ -22,8 +22,7 @@ struct HolidayPeekSpot: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay {
-                // In a Scrooge heist the apprentice is out on another card at the same time.
-                if holiday.isFestive, let peek = [game.peek, game.partner].compactMap({ $0 }).first(where: { $0.spot == id }) {
+                if holiday.isFestive, let peek = game.peek, peek.spot == id {
                     GeometryReader { geo in
                         PeekingCharacter(peek: peek, edge: allowed(peek.edge), size: geo.size) { game.caught(peek.id) }
                             .id(peek.id)
@@ -67,16 +66,14 @@ private struct PeekingCharacter: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 20)) { timeline in
             let glow = 0.5 + 0.5 * sin(timeline.date.timeIntervalSinceReferenceDate * 2 * .pi)
-            HolidayCharacterArt(character: peek.character, glow: glow, apprentice: peek.apprentice)
+            HolidayCharacterArt(character: peek.character, glow: glow)
         }
         .frame(width: characterSize, height: characterSize)
         .rotationEffect(rotation)
         .contentShape(Circle())
         .onTapGesture(perform: onCatch)
         .accessibilityElement()
-        .accessibilityLabel(peek.apprentice ? "Scrooge's apprentice is peeking out. Catch him and Scrooge"
-            : peek.character == .scrooge ? "Scrooge is peeking out. Catch him and his apprentice"
-            : "\(peek.character.spokenName) is peeking out. Catch them")
+        .accessibilityLabel("\(peek.character.spokenName) is peeking out. Catch them")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onCatch() }
         .position(out ? shownCenter : hiddenCenter)
@@ -152,7 +149,6 @@ private struct CatchBubble: View {
         case .reindeer: HolidayColor.brown
         case .elf: HolidayColor.darkGreen
         case .krampus: HolidayColor.bark
-        case .scrooge: HolidayColor.ink
         }
     }
 }

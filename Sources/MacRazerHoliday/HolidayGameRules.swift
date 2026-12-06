@@ -7,9 +7,6 @@ import Foundation
 /// Little Krampus in the Settings window.
 public enum HolidayCharacter: String, CaseIterable, Codable, Sendable {
     case santa, reindeer, elf, krampus
-    /// One Scrooge heist foiled, at level 8: Scrooge and his apprentice peek out together, and
-    /// only catching both counts. His apprentice is drawn, never counted on his own.
-    case scrooge
 
     /// Points for a catch.
     public var points: Int {
@@ -17,7 +14,6 @@ public enum HolidayCharacter: String, CaseIterable, Codable, Sendable {
         case .santa, .elf: 1
         case .reindeer: 2
         case .krampus: 3
-        case .scrooge: 10
         }
     }
 
@@ -31,7 +27,6 @@ public enum HolidayCharacter: String, CaseIterable, Codable, Sendable {
         case .reindeer: "Rudolph! +2"
         case .elf: "Elf! +1"
         case .krampus: "Krampus caught! +3"
-        case .scrooge: "Heist foiled! +10"
         }
     }
 
@@ -43,7 +38,6 @@ public enum HolidayCharacter: String, CaseIterable, Codable, Sendable {
         case .reindeer: "reindeer"
         case .elf: n == 1 ? "elf" : "elves"
         case .krampus: "Krampus"
-        case .scrooge: n == 1 ? "Scrooge heist" : "Scrooge heists"
         }
     }
 
@@ -53,7 +47,6 @@ public enum HolidayCharacter: String, CaseIterable, Codable, Sendable {
         case .reindeer: "Rudolph"
         case .elf: "An elf"
         case .krampus: "Little Krampus"
-        case .scrooge: "Scrooge"
         }
     }
 }
@@ -72,17 +65,9 @@ public enum HolidaySurface: String, CaseIterable, Sendable {
 /// mockups: seven levels that get faster, a bonus character that's quicker still, and short
 /// gaps once someone's clearly playing.
 public enum HolidayGameRules {
-    /// The score each level starts at. Level 8 has no score of its own: it opens once level 7
-    /// is reached and a present has been used as a power-up (`HolidayPowerUps`).
+    /// The score each level starts at.
     public static let levelThresholds = [0, 10, 25, 50, 100, 150, 200]
-    /// The levels counting level 8, once it's open.
-    public static let levelCountWithHeist = 8
-    /// At level 8, one popover peek in this many is a Scrooge heist.
-    public static let heistOneIn = 5
-    /// How long Scrooge and his apprentice stay out: long enough to catch two, at the pace of
-    /// level 7 where everything else is.
-    public static let heistSeconds = 2.4
-    /// Slow-mo: everything stays out this much longer.
+    /// Slow-mo (`HolidayPowerUps`): everything stays out this much longer.
     public static let slowMoFactor = 1.5
     /// Rush: the wait between peeks.
     static let rushGap: ClosedRange<Double> = 0.3...0.6

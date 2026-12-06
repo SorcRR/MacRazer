@@ -33,15 +33,14 @@ private struct Wrapping {
     ]
 }
 
-/// "Under the tree": three presents on December 25 and 26, wrapped and greyed on the 24th.
-/// Opening one happens in place. The card can be hidden; Settings brings it back. The plain
-/// nothing on every other day, and whenever the decorations are off.
-public struct HolidayPresentsCard: View {
+/// The popover's line for the presents, from December 24 while there are presents to open or
+/// to use: what's waiting, and Open for their window. The scene itself is in the window
+/// (`HolidayPresentsView`), so the popover stays its usual height. The line can be hidden;
+/// Settings brings it back. Nothing on other days, and whenever the decorations are off.
+public struct HolidayPresentsRow: View {
     @ObservedObject private var holiday = Holiday.shared
     @ObservedObject private var presents = HolidayPresents.shared
-    @ObservedObject private var leaderboard = HolidayLeaderboard.shared
-    /// When each box started opening in this view, for the animation.
-    @State private var openedAt: [Int: Date] = [:]
+    @ObservedObject private var powerUps = HolidayPowerUps.shared
     @State private var undoShown = false
     /// Each hide gets its own five seconds: an older timer never cuts a newer notice short.
     @State private var undoToken = UUID()
@@ -49,46 +48,33 @@ public struct HolidayPresentsCard: View {
     public init() {}
 
     public var body: some View {
-        if let stage = holiday.presentsStage {
+        if holiday.isFestive, holiday.presentsStage != nil || !powerUps.unused.isEmpty {
             if presents.hidden {
                 if undoShown { hiddenNotice }
             } else {
-                card(stage)
-                    // Once joined, the Worker picks what's inside: asked before a box opens.
-                    .onAppear { HolidayLeaderboard.shared.presentsChanged() }
+                row
             }
         }
     }
 
-    private func card(_ stage: HolidayPresentsStage) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            header(stage)
-            VStack(spacing: 0) {
-                scene(stage)
-                // Always there, at one height, so opening a present never makes the card grow.
-                // It names a gift only once it's out of the box: no spoilers mid-shake.
-                if let box = presents.featured, openedAt[box] == nil, let gift = presents.gift(in: box) {
-                    GiftStrip(content: .gift(gift))
-                } else {
-                    GiftStrip(content: stage == .waiting ? .waiting : leaderboard.presentsOffBoard.map(GiftStrip.Content.offBoard) ?? .unopened)
+    private var row: some View {
+        HStack(spacing: 10) {
+            Button { presents.onShowWindow?() } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "gift.fill").font(.system(size: 15)).foregroundStyle(HolidayColor.red)
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).font(.system(size: 12.5, weight: .semibold))
+                        Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    Text("Open").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(HolidayColor.red)
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
                 }
+                .contentShape(Rectangle())
             }
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
-    }
-
-    private func header(_ stage: HolidayPresentsStage) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "gift.fill").font(.system(size: 13)).foregroundStyle(HolidayColor.red)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(presents.allOpened ? "Your presents" : "Under the tree")
-                    .font(.system(size: 12.5, weight: .semibold))
-                Text(subtitle(stage)).font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(title). \(subtitle). Open")
             Button(action: hide) {
                 Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
                     .frame(width: 18, height: 18).contentShape(Rectangle())
@@ -97,6 +83,107 @@ public struct HolidayPresentsCard: View {
             .help("Hide the presents")
             .accessibilityLabel("Hide the presents")
         }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+    }
+
+    private var title: String {
+        holiday.presentsStage == nil || presents.allOpened ? "Your presents" : "Under the tree"
+    }
+
+    private var subtitle: String {
+        let toUse = powerUps.unused.count
+        let ready = toUse == 1 ? "1 power-up to use" : "\(toUse) power-ups to use"
+        guard let stage = holiday.presentsStage else { return ready }
+        if stage == .waiting { return "Do not open until Christmas" }
+        let left = HolidayPresents.count - presents.opened.count
+        switch left {
+        case 0: return toUse > 0 ? ready : "All opened and used. Merry Christmas."
+        case HolidayPresents.count: return "Three presents for you"
+        default: return left == 1 ? "One more to open" : "\(left) more to open"
+        }
+    }
+
+    private func hide() {
+        presents.setHidden(true)
+        undoShown = true
+        let token = UUID()
+        undoToken = token
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            if undoToken == token { undoShown = false }
+        }
+    }
+
+    private var hiddenNotice: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "gift").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text("Presents hidden. Bring them back in Settings.")
+                .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            Spacer(minLength: 4)
+            Button("Undo") {
+                undoShown = false
+                presents.setHidden(false)
+            }
+            .buttonStyle(HolidayPillButton(filled: false))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+    }
+}
+
+/// The presents window: three presents under the tree on December 25 and 26, wrapped and
+/// greyed on the 24th, opened in place; then each opened gift as a power-up to use once.
+/// After the 26th only the power-ups are left.
+public struct HolidayPresentsView: View {
+    @ObservedObject private var holiday = Holiday.shared
+    @ObservedObject private var presents = HolidayPresents.shared
+    @ObservedObject private var powerUps = HolidayPowerUps.shared
+    @ObservedObject private var leaderboard = HolidayLeaderboard.shared
+    /// When each box started opening in this view, for the animation.
+    @State private var openedAt: [Int: Date] = [:]
+
+    public static let width: CGFloat = 400
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let stage = holiday.presentsStage {
+                VStack(alignment: .leading, spacing: 8) {
+                    header(stage)
+                    VStack(spacing: 0) {
+                        scene(stage)
+                        // Always there, at one height, so opening a present never makes the window grow.
+                        // It names a gift only once it's out of the box: no spoilers mid-shake.
+                        if let box = presents.featured, openedAt[box] == nil, let gift = presents.gift(in: box) {
+                            GiftStrip(content: .gift(gift))
+                        } else {
+                            GiftStrip(content: stage == .waiting ? .waiting : leaderboard.presentsOffBoard.map(GiftStrip.Content.offBoard) ?? .unopened)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+            }
+            powerUpList
+        }
+        .padding(18)
+        .frame(width: Self.width, alignment: .leading)
+        // Once joined, the Worker picks what's inside: asked before a box opens.
+        .onAppear { HolidayLeaderboard.shared.presentsChanged() }
+    }
+
+    private func header(_ stage: HolidayPresentsStage) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "gift.fill").font(.system(size: 15)).foregroundStyle(HolidayColor.red)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(presents.allOpened ? "Your presents" : "Under the tree")
+                    .font(.system(size: 15, weight: .semibold))
+                Text(subtitle(stage)).font(.system(size: 11.5)).foregroundStyle(.secondary)
+            }
+        }
     }
 
     private func subtitle(_ stage: HolidayPresentsStage) -> String {
@@ -104,7 +191,7 @@ public struct HolidayPresentsCard: View {
         let left = HolidayPresents.count - presents.opened.count
         switch left {
         case 0: return "All opened. Merry Christmas."
-        case HolidayPresents.count: return "Three presents for you"
+        case HolidayPresents.count: return "Three presents for you. Click one to open it."
         default: return left == 1 ? "One more to open" : "\(left) more to open"
         }
     }
@@ -157,32 +244,84 @@ public struct HolidayPresentsCard: View {
                                         .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     }
 
-    private func hide() {
-        presents.setHidden(true)
-        undoShown = true
-        let token = UUID()
-        undoToken = token
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(5))
-            if undoToken == token { undoShown = false }
+    // MARK: Power-ups
+
+    private var powerUpList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Power-ups").font(.system(size: 13, weight: .semibold))
+            Text(holiday.presentsStage == .waiting
+                 ? "From Christmas Day, each present you open is a two-minute boost for catching Santa."
+                 : "Use each present once, while you play, for a two-minute boost. They last until Jan 6.")
+                .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 0) {
+                ForEach(0..<HolidayPresents.count, id: \.self) { box in
+                    if box > 0 { Divider().padding(.leading, 44) }
+                    powerUpRow(box)
+                }
+            }
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+            HolidayPowerUpTimers()
         }
     }
 
-    private var hiddenNotice: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "gift").font(.system(size: 12)).foregroundStyle(.secondary)
-            Text("Presents hidden. Bring them back in Settings.")
-                .font(.system(size: 11.5)).foregroundStyle(.secondary)
-            Spacer(minLength: 4)
-            Button("Undo") {
-                undoShown = false
-                presents.setHidden(false)
+    @ViewBuilder
+    private func powerUpRow(_ box: Int) -> some View {
+        HStack(spacing: 10) {
+            if let gift = presents.gift(in: box) {
+                Text(gift.emoji).font(.system(size: 20)).frame(width: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(gift.name): \(gift.powerUpName)").font(.system(size: 12, weight: .semibold))
+                    Text(gift.powerUps.map(\.effect).joined(separator: ". "))
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 6)
+                if powerUps.isUsed(box) {
+                    Label("Used", systemImage: "checkmark").font(.system(size: 11)).foregroundStyle(.secondary)
+                } else {
+                    Button("Use") { powerUps.use(box) }
+                        .buttonStyle(HolidayPillButton(filled: true))
+                        .disabled(!powerUps.canUse(box))
+                        .accessibilityLabel("Use \(gift.name): \(gift.powerUpName), for two minutes")
+                }
+            } else {
+                Image(systemName: "gift").font(.system(size: 16)).foregroundStyle(.tertiary).frame(width: 26)
+                Text(holiday.presentsStage == .open ? "Present \(box + 1): open it above" : "Present \(box + 1): not opened")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                Spacer(minLength: 6)
             }
-            .buttonStyle(HolidayPillButton(filled: false))
         }
-        .padding(.horizontal, 12).padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+        .padding(.horizontal, 10).padding(.vertical, 8)
+    }
+}
+
+/// The power-ups running now, each with its time left: "Rush 1:37". Nothing when none is.
+struct HolidayPowerUpTimers: View {
+    @ObservedObject private var holiday = Holiday.shared
+    @ObservedObject private var powerUps = HolidayPowerUps.shared
+
+    var body: some View {
+        if !holiday.stillMode, !powerUps.running(at: holiday.now()).isEmpty {
+            // Ticks every second; the time is the holiday clock's, which tests and renders set.
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                HStack(spacing: 5) {
+                    ForEach(powerUps.running(at: holiday.now()), id: \.kind) { item in
+                        Label("\(item.kind.name) \(Self.clock(item.left))", systemImage: item.kind.symbol)
+                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(HolidayColor.blush)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(HolidayColor.deepRed, in: Capsule())
+                            .accessibilityLabel("\(item.kind.name) running, \(Int(item.left)) seconds left. \(item.kind.effect)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// "1:42".
+    static func clock(_ seconds: TimeInterval) -> String {
+        let s = max(0, Int(seconds.rounded(.up)))
+        return "\(s / 60):" + String(format: "%02d", s % 60)
     }
 }
 

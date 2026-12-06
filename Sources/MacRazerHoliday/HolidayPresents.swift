@@ -176,6 +176,8 @@ public final class HolidayPresents: ObservableObject {
     private let random: () -> Double
     /// A box was opened: the leaderboard tells the Worker, once joined.
     var onOpened: (() -> Void)?
+    /// Opens the presents window. The app sets it; the popover's presents line calls it.
+    public var onShowWindow: (() -> Void)?
     /// The leaderboard is asking the Worker for the picks: the boxes wait a moment, so the
     /// first one opened shows what the board will.
     @Published public internal(set) var awaitingPicks = false

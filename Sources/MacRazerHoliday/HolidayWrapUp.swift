@@ -290,12 +290,9 @@ public final class HolidayWrapUp: ObservableObject {
         if let email = Self.cleaned(replyEmail, units: Self.maxEmail, multiline: false) { json["replyEmail"] = email }
         if includeBoard, let final, let place = final.place, let count = final.playerCount {
             let c = final.you.counts
-            var counts = ["santa": c[.santa] ?? 0, "reindeer": c[.reindeer] ?? 0, "elf": c[.elf] ?? 0, "krampus": c[.krampus] ?? 0]
-            // Only when there are some: an optional field, so it's never more than the Worker knows.
-            if let heists = c[.scrooge], heists > 0 { counts["scrooge"] = heists }
             json["board"] = [
                 "name": Self.cleaned(final.you.name, units: 64, multiline: false) ?? "", "place": place, "playerCount": count, "score": final.you.score,
-                "counts": counts,
+                "counts": ["santa": c[.santa] ?? 0, "reindeer": c[.reindeer] ?? 0, "elf": c[.elf] ?? 0, "krampus": c[.krampus] ?? 0],
             ] as [String: Any]
         }
         return try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])

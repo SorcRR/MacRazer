@@ -523,6 +523,13 @@ case "render-leaderboard":
     writeHostedPNG(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth),
                    look: renderLook(args), to: outputPath(args.dropFirst(), default: "leaderboard-preview.png"))
 
+case "render-presents":
+    _ = NSApplication.shared
+    // The presents window. Set `MACRAZER_HOLIDAY_DATE` (Dec 24 to 26 for the boxes),
+    // `MACRAZER_HOLIDAY_PRESENTS=2` to open some and `MACRAZER_HOLIDAY_POWERUP=rush` for a used one.
+    writeHostedPNG(HolidayPresentsView(), look: renderLook(args),
+                   to: outputPath(args.dropFirst(), default: "presents-preview.png"))
+
 case "render-wrapup":
     _ = NSApplication.shared
     // The holiday wrap-up window, one step at a time:
