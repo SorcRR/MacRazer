@@ -10,14 +10,23 @@ protocol BluetoothReadChannel {
     func read(_ key: BLEProtocol.Key) throws -> Data
 }
 
+/// Reads, and the few writes the device test's Bluetooth checks make
+/// (`DeviceTestSteps.bluetoothWriteKeys`). A key outside that list is refused here, before
+/// anything reaches the mouse.
+protocol BluetoothWriteChannel: BluetoothReadChannel {
+    func write(_ key: BLEProtocol.Key, payload: [UInt8]) throws
+}
+
 /// The device test's look at a mouse over Bluetooth: which GATT services it has, its PnP ID,
-/// the standard battery level, and reads over Razer's service when it has one.
+/// the standard battery level, and reads over Razer's service when it has one. When the person
+/// asks for the DPI and lighting checks, also the writes in `DeviceTestSteps.bluetoothWriteKeys`
+/// (`check(hidName:_:)`), framed by `BLEProtocol` as `BluetoothDevice` frames them.
 ///
 /// Its own connection, not `BluetoothDevice`: that one only opens a model the registry lists,
-/// and only once the PnP ID matches it, where the test is for the mice it doesn't know. Reads
-/// only, and frame ids from 0xF0 up, clear of `BluetoothDevice`'s 0x30-0xEF in case the app's
-/// own connection to the same mouse is still subscribed.
-final class BluetoothProbe: NSObject, BluetoothReadChannel, @unchecked Sendable {
+/// and only once the PnP ID matches it, where the test is for the mice it doesn't know. Frame
+/// ids from 0xF0 up, clear of `BluetoothDevice`'s 0x30-0xEF in case the app's own connection
+/// to the same mouse is still subscribed.
+final class BluetoothProbe: NSObject, BluetoothWriteChannel, @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.macrazer.bluetooth-probe")
     private let razerService = CBUUID(string: BLEProtocol.serviceUUID)
     private let writeUUID = CBUUID(string: BLEProtocol.writeUUID)
@@ -40,6 +49,16 @@ final class BluetoothProbe: NSObject, BluetoothReadChannel, @unchecked Sendable 
     private var data = DeviceReport.BluetoothData()
     private var pending: Exchange?
     private var nextID: UInt8 = 0xF0
+    /// The mouse went off Bluetooth after setup, before `close`.
+    private var dropped = false
+    /// The last request got no reply in time. A mouse that goes off Bluetooth stops answering
+    /// before macOS says it's gone.
+    private var lastTimedOut = false
+    /// Signalled when the mouse goes off Bluetooth.
+    private let disconnected = DispatchSemaphore(value: 0)
+    /// How long to wait for macOS to say a mouse that stopped answering has gone: longer than
+    /// a Bluetooth link's usual supervision timeout.
+    static let dropGrace: TimeInterval = 6
 
     private final class Exchange: @unchecked Sendable {
         var frames: [Data]
@@ -78,6 +97,35 @@ final class BluetoothProbe: NSObject, BluetoothReadChannel, @unchecked Sendable 
         let usable = probe.queue.sync { probe.writeCharacteristic != nil && probe.notifyReady }
         let result = usable ? body(probe) : nil
         return (probe.queue.sync { probe.data }, result)
+    }
+
+    /// Connects as `describe` does and runs `body` over Razer's service, for the checks that
+    /// write. Nil when the mouse couldn't be reached there, with the reason. Blocks: call it off
+    /// the main thread.
+    /// `dropped` says the mouse went off Bluetooth while `body` ran, so its answers stopped
+    /// partway: they say nothing about the mouse.
+    static func check<T>(hidName: String, _ body: (BluetoothWriteChannel) -> T) -> (result: T?, error: String?, dropped: Bool) {
+        let probe = BluetoothProbe()
+        defer { probe.close() }
+        do {
+            try probe.connect(hidName: hidName)
+        } catch {
+            return (nil, String(describing: error), false)
+        }
+        guard probe.queue.sync(execute: { probe.writeCharacteristic != nil && probe.notifyReady }) else {
+            return (nil, probe.queue.sync { probe.data.error } ?? "No Razer control service over Bluetooth.", false)
+        }
+        let result = body(probe)
+        return (result, nil, probe.droppedDuringBody())
+    }
+
+    /// Whether the mouse went off Bluetooth while the checks ran. When the last request got no
+    /// reply, waits for macOS to catch up: otherwise a drop near the end reads as a failure.
+    private func droppedDuringBody() -> Bool {
+        let (dropped, timedOut) = queue.sync { (self.dropped, lastTimedOut) }
+        if dropped { return true }
+        guard timedOut else { return false }
+        return disconnected.wait(timeout: .now() + Self.dropGrace) == .success
     }
 
     private func connect(hidName: String) throws {
@@ -124,17 +172,30 @@ final class BluetoothProbe: NSObject, BluetoothReadChannel, @unchecked Sendable 
     }
 
     func read(_ key: BLEProtocol.Key) throws -> Data {
+        try exchange(.init(key: key, payload: [], reply: .ack))
+    }
+
+    func write(_ key: BLEProtocol.Key, payload: [UInt8]) throws {
+        guard DeviceTestSteps.mayWrite(key) else { throw HIDDevice.HIDError.notSupported }
+        _ = try exchange(.init(key: key, payload: payload, reply: .ack))
+    }
+
+    private func exchange(_ request: BLEProtocol.Request) throws -> Data {
         let id = queue.sync { () -> UInt8 in
             let id = nextID
             nextID = nextID >= 0xFE ? 0xF0 : nextID + 1
             return id
         }
-        let exchange = Exchange(frames: BLEProtocol.frames(id: id, request: .init(key: key, payload: [], reply: .ack)), id: id)
+        let exchange = Exchange(frames: BLEProtocol.frames(id: id, request: request), id: id)
         queue.async { self.start(exchange) }
         guard exchange.done.wait(timeout: .now() + Self.requestTimeout) == .success else {
-            queue.sync { if self.pending === exchange { self.pending = nil } }
+            queue.sync {
+                if self.pending === exchange { self.pending = nil }
+                lastTimedOut = true
+            }
             throw HIDDevice.HIDError.timeout
         }
+        queue.sync { lastTimedOut = false }
         if let error = exchange.error { throw error }
         return try exchange.assembler.result()
     }
@@ -190,6 +251,8 @@ extension BluetoothProbe: CBCentralManagerDelegate, CBPeripheralDelegate {
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         notifyReady = false
+        dropped = true
+        disconnected.signal()
         if let pending { finish(pending, error: HIDDevice.HIDError.notFound) }
         // During setup, `connect` is waiting: say why now rather than after its timeout.
         if onChange != nil {

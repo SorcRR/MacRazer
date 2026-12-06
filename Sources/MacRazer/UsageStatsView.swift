@@ -38,7 +38,7 @@ struct UsageStatsConsentView: View {
             titledSection("Never sent") {
                 sectionNote("Your name, email or IP address. Your files. What you click, type or set up in the app.")
             }
-            sectionNote("It's sent once when you install, once after each update, and when you plug in a "
+            sectionNote("It's sent once when you install, once after each update, and when you connect a "
                 + "mouse this Mac hasn't reported yet. You can turn it off or delete what's stored any "
                 + "time in Settings.")
             HStack(spacing: 10) {

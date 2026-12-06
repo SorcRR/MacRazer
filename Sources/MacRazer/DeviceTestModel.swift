@@ -2,6 +2,7 @@
 // Part of MacRazer, a control app for Razer mice on macOS. See LICENSE and NOTICE.md.
 
 import AppKit
+import Combine
 import IOKit.hid
 
 /// Drives the device test window: which screen is showing, running each step on the mouse
@@ -119,6 +120,12 @@ final class DeviceTestModel: ObservableObject {
     }
     /// The run is the Bluetooth test, whose steps are its own screen, then the button step.
     @Published private(set) var bluetoothRun = false
+    /// The Bluetooth test's DPI and lighting checks ran (`startBluetoothChecks`), so its
+    /// screen asks the lighting questions instead of offering them.
+    @Published private(set) var bluetoothChecksRan = false
+    /// Why the last try at the checks couldn't reach the mouse, shown with the offer to try
+    /// again. Nil once they ran, or before any try.
+    @Published private(set) var bluetoothChecksProblem: String?
     @Published var comment = ""
     /// Which mouse sits on the dock or mat under test. Its PID is the dock's, so the report
     /// can't tell otherwise. Sent as the first line of the comment.
@@ -173,7 +180,20 @@ final class DeviceTestModel: ObservableObject {
         self.controller = controller
         self.permissions = permissions
         self.reportEndpoint = reportEndpoint
+        // A mouse that wakes on its dongle, or connects over Bluetooth, plugs nothing in: the
+        // intro's Bluetooth offer is worked out again when the open mouse changes.
+        controllerWatch = controller.$connected.combineLatest(controller.$deviceIsBluetooth)
+            .removeDuplicates { $0 == $1 }
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.stage == .intro else { return }
+                    self.refreshBluetoothOffer()
+                }
+            }
     }
+    private var controllerWatch: AnyCancellable?
 
     var canSend: Bool { reportEndpoint != nil }
 
@@ -296,7 +316,7 @@ final class DeviceTestModel: ObservableObject {
 
     /// A Razer device was plugged in or unplugged. Lists them again if the intro is showing.
     func devicesMayHaveChanged() {
-        if stage == .intro { refreshDevices() }
+        if stage == .intro { refreshDevices(); refreshBluetoothOffer() }
     }
 
     /// The devices as the hint names them: each by its name, with the link the registry knows
@@ -389,6 +409,8 @@ final class DeviceTestModel: ObservableObject {
         guard !running else { return }
         blocker = nil
         bluetoothRun = false
+        bluetoothChecksRan = false
+        bluetoothChecksProblem = nil
         if missingOnly, case .partly(_, let missing) = support { focus = missing } else { focus = nil }
         // A mouse on Bluetooth with the dongle still plugged in gets this far. Identify finds
         // that out on the device queue, which knows the link for certain.
@@ -455,32 +477,77 @@ final class DeviceTestModel: ObservableObject {
         Task { await runIdentify() }
     }
 
-    /// Whether to offer the Bluetooth test: the full test found the mouse on Bluetooth, or
-    /// there's no mouse on a cable or dongle and there is one on Bluetooth. Stored, not
-    /// computed: working it out lists devices twice, and the footer reads it on every redraw.
-    @Published private(set) var offersBluetoothTest = false
+    /// How the intro offers the Bluetooth test.
+    enum BluetoothOffer: Equatable {
+        /// No Razer mouse on Bluetooth, or something else blocks the test.
+        case none
+        /// A Razer mouse is on Bluetooth while another answers by cable or dongle: a second
+        /// button beside the full test.
+        case alongside
+        /// The mouse to test is on Bluetooth: the main action. `usbPlugged` is a Razer
+        /// mouse's dongle or cable still plugged in. The Bluetooth test reads over
+        /// CoreBluetooth by the mouse's Bluetooth name, so it runs with them in.
+        case main(name: String, usbPlugged: Bool)
+    }
 
-    /// Works `offersBluetoothTest` out again: when the blocker changes and each time the
-    /// window comes to the front, the moments the answer can have changed.
-    func refreshBluetoothOffer() {
-        let offers: Bool
-        if case .bluetoothOnly? = blocker {
-            offers = true
-        } else {
-            offers = blocker == nil && !Self.razerMousePresent && HIDDevice.bluetoothRazerMouse() != nil
+    /// Works out the offer. Pure, so each case is tested without devices.
+    /// - bluetoothMouse: the Razer mouse macOS has on Bluetooth (`HIDDevice.bluetoothRazerMouse`).
+    /// - usbPlugged: any Razer mouse interface on USB, a dongle with its mouse away included.
+    /// - usbAnswering: MacRazer has a mouse open over cable or dongle and it answers.
+    nonisolated static func bluetoothOffer(bluetoothMouse: String?, usbPlugged: Bool, usbAnswering: Bool,
+                                           blocker: Blocker?) -> BluetoothOffer {
+        guard let name = bluetoothMouse else { return .none }
+        switch blocker {
+        case .bluetoothOnly?: return .main(name: name, usbPlugged: usbPlugged)
+        case .noMouse?, .heldByAnotherApp?: return .none
+        case nil: return usbAnswering ? .alongside : .main(name: name, usbPlugged: usbPlugged)
         }
-        if offers != offersBluetoothTest { offersBluetoothTest = offers }
+    }
+
+    /// Stored, not computed: working it out lists devices, and the footer reads it on every
+    /// redraw.
+    @Published private(set) var bluetoothOffer: BluetoothOffer = .none
+
+    /// Whether to offer the Bluetooth test at all.
+    var offersBluetoothTest: Bool { bluetoothOffer != .none }
+
+    /// Works `bluetoothOffer` out again: when the blocker changes, each time the window comes
+    /// to the front, and when a device comes or goes, so pulling a dongle out or connecting the
+    /// mouse over Bluetooth shows at once.
+    func refreshBluetoothOffer() {
+        let offer = Self.bluetoothOffer(
+            bluetoothMouse: HIDDevice.bluetoothRazerMouse()?.name, usbPlugged: Self.razerMousePresent,
+            usbAnswering: controller.connected && !controller.deviceIsBluetooth, blocker: blocker)
+        if offer != bluetoothOffer { bluetoothOffer = offer }
+    }
+
+    /// The intro leads with the Bluetooth test: the mouse to test is on Bluetooth, where the
+    /// full test can't run. Not on a fully supported mouse, whose intro has its own buttons.
+    var bluetoothTestFirst: Bool {
+        if case .main = bluetoothOffer { return support != .full }
+        return false
+    }
+
+    /// Whether the popover's "Test it over Bluetooth" may start the Bluetooth test itself:
+    /// only from the start screen, never over a test the window is already running.
+    nonisolated static func startsBluetoothDirectly(stage: Stage, running: Bool) -> Bool {
+        stage == .intro && !running
     }
 
     /// The window was closed and opened again while a step it started is still running (the
     /// Bluetooth test can take half a minute): Start waits for it, so the intro says so.
     var finishingEarlierTest: Bool { stage == .intro && running }
 
-    /// The shorter, read-only test for a mouse on Bluetooth (`DeviceTestSteps.bluetoothTest`).
+    /// The shorter test for a mouse on Bluetooth (`DeviceTestSteps.bluetoothTest`): reads,
+    /// then the DPI and lighting checks if the person asks for them (`startBluetoothChecks`).
     /// Needs no Input Monitoring: nothing goes through IOHID but the interface list.
-    func startBluetooth() {
+    /// `preferring` names the mouse to test when more than one Razer mouse is on Bluetooth,
+    /// as the popover's notice does for the one MacRazer can't control.
+    func startBluetooth(preferring name: String? = nil) {
         guard !running else { return }
-        guard let mouse = HIDDevice.bluetoothRazerMouse() else {
+        bluetoothChecksRan = false
+        bluetoothChecksProblem = nil
+        guard let mouse = HIDDevice.bluetoothRazerMouse(preferring: name) else {
             blocker = Self.unavailable()
             return
         }
@@ -505,7 +572,61 @@ final class DeviceTestModel: ObservableObject {
         bluetoothRunning = false
         // Closed and reset while it ran: the result is for a window that has moved on.
         if stage == .bluetooth { report = result }
-        // Nothing more will touch the mouse.
+        // Nothing more touches the mouse unless the person asks for the checks, which open a
+        // session of their own.
+        endSession()
+    }
+
+    nonisolated static let droppedNote = "Your mouse went off Bluetooth during the checks. Its DPI or lights may not be back yet. Check them, then try again."
+
+    /// The Bluetooth test's reads found something its checks can change.
+    var offersBluetoothChecks: Bool {
+        stage == .bluetooth && !running && !bluetoothChecksRan
+            && report.map(DeviceTestSteps.offersBluetoothChecks) == true
+    }
+
+    /// The DPI and lighting checks over Bluetooth (`DeviceTestSteps.bluetoothChecks`), on the
+    /// person's word: they write to the mouse, and the lights need watching.
+    func startBluetoothChecks() {
+        guard offersBluetoothChecks, let report else { return }
+        let name = report.device.name
+        let stagesAnswered = DeviceTestSteps.stagesAnswered(report)
+        if !sessionOpen {
+            controller.beginDeviceTest()
+            sessionOpen = true
+        }
+        bluetoothChecksRan = true
+        bluetoothChecksProblem = nil
+        dimmed = nil
+        turnedRed = nil
+        Task { await runBluetoothChecks(name: name, stagesAnswered: stagesAnswered) }
+    }
+
+    private func runBluetoothChecks(name: String, stagesAnswered: Bool) async {
+        running = true
+        bluetoothRunning = true
+        defer { running = false }
+        await controller.releaseBluetoothForDeviceTest()
+        let result = await Task.detached { DeviceTestSteps.bluetoothChecks(name: name, stagesAnswered: stagesAnswered) }.value
+        bluetoothRunning = false
+        if stage == .bluetooth, report != nil {
+            switch result {
+            case .ran(let dpi, let lighting):
+                report?.dpi = dpi
+                report?.lighting = lighting
+                report?.verdict = report?.currentVerdict()
+            case .unreached(let problem):
+                // Nothing was asked, so the report keeps what the reads found, and the offer
+                // comes back to try again.
+                bluetoothChecksRan = false
+                bluetoothChecksProblem = "The checks couldn't reach your mouse, so nothing was changed. " + problem
+            case .dropped:
+                // Answers that stopped partway say nothing about the mouse: kept out of the
+                // report, and offered again.
+                bluetoothChecksRan = false
+                bluetoothChecksProblem = Self.droppedNote
+            }
+        }
         endSession()
     }
 
@@ -1033,6 +1154,8 @@ final class DeviceTestModel: ObservableObject {
         software = .init()
         razerSoftware = []
         bluetoothRun = false
+        bluetoothChecksRan = false
+        bluetoothChecksProblem = nil
         comment = ""
         dockMouse = ""
         credit = ""

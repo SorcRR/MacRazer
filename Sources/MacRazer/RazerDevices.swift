@@ -1094,7 +1094,7 @@ enum RazerDevices {
         /// Still unverified on this link, and a test on it can confirm it (`askable`).
         let here: [RazerFeature]
         /// Still unverified on this link, but only another link's test can confirm it: over
-        /// Bluetooth, whatever the read-only test would have to set.
+        /// Bluetooth, the polling rate.
         let elsewhere: [RazerFeature]
         /// The model's other links still worth a report.
         let links: [LinkToTest]
@@ -1121,15 +1121,16 @@ enum RazerDevices {
     /// another way the same model connects. What the support prompt asks about.
     static func needsReport(pid: Int) -> Bool { ask(pid: pid).needsReport }
 
-    /// What a report from `link` could confirm out of `missing`. The Bluetooth test only reads,
-    /// so there it can confirm the battery and nothing it would have to set.
+    /// What a report from `link` could confirm out of `missing`. The Bluetooth test reads the
+    /// battery and, with its checks (`DeviceTestSteps.bluetoothChecks`), sets DPI and lighting
+    /// the way the app does there. It has no polling rate to set.
     static func askable(_ missing: [RazerFeature], on link: RazerConnection) -> [RazerFeature] {
-        link == .bluetooth ? missing.filter { $0 == .battery } : missing
+        link == .bluetooth ? missing.filter { $0 != .polling } : missing
     }
 
     /// Whether the app may change `pid`'s DPI. Over USB an unverified DPI is still offered, as
-    /// the README says. Over Bluetooth it isn't: the Bluetooth test can't show it working, so
-    /// a model whose DPI nobody has set there only shows its stages.
+    /// the README says. Over Bluetooth it isn't: until a Bluetooth test's DPI check shows it
+    /// working, a model whose DPI nobody has set there only shows its stages.
     static func writesDPI(pid: Int) -> Bool {
         guard let info = info(pid: pid), info.connection == .bluetooth else { return true }
         return !unverified(info).contains(.dpi)

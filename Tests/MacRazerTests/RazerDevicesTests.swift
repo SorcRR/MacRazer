@@ -233,8 +233,10 @@ final class RazerDevicesTests: XCTestCase {
         // A row for the other link that isn't fully supported: named, with what it needs.
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EC), [Link(connection: .wirelessDongle, missing: [.polling])],
                        "Basilisk V4 HyperSpeed: its dongle's polling rate still waits")
-        // Polling counts too on a polling_rate2 mouse: the test now checks it there.
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EB), [Link(connection: .wirelessDongle, missing: [.polling])])
+        // Polling counts too on a polling_rate2 mouse: the test now checks it there. Its
+        // Bluetooth row waits for the Bluetooth checks.
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EB),
+                       [Link(connection: .wirelessDongle, missing: [.polling]), Link(connection: .bluetooth, missing: [.dpi, .lighting])])
         // Fully supported on every link it has a row for.
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00E8), [])
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0090), [], "Naga Pro, both links verified")
@@ -470,7 +472,8 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.support(pid: 0x0039), .full)
     }
 
-    /// Over Bluetooth only the battery is confirmed: the Bluetooth test reads, it never writes.
+    /// Over Bluetooth the battery is confirmed. DPI and lighting wait for a Bluetooth test with
+    /// its checks, which set them the way the app does there.
     func testBasiliskV3Pro35KBluetooth() {
         XCTAssertEqual(RazerDevices.connection(pid: 0x00CE), .bluetooth)
         XCTAssertTrue(RazerDevices.hasBattery(pid: 0x00CE))
@@ -480,21 +483,22 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00CE), RazerDevices.maxDPI(pid: 0x00CC))
         XCTAssertEqual(RazerDevices.support(pid: 0x00CE), .partly(works: [.battery], missing: [.dpi, .lighting]),
                        "polling never counts as working over Bluetooth")
-        XCTAssertEqual(RazerDevices.askable([.dpi, .lighting], on: .bluetooth), [],
-                       "a read-only Bluetooth report can't confirm DPI or lighting")
+        XCTAssertEqual(RazerDevices.askable([.battery, .dpi, .polling, .lighting], on: .bluetooth),
+                       [.battery, .dpi, .lighting], "the Bluetooth checks set DPI and lighting, never the polling rate")
         let ask = RazerDevices.ask(pid: 0x00CE)
-        XCTAssertEqual(ask.elsewhere, [.dpi, .lighting])
-        XCTAssertEqual(ask.here, [])
-        XCTAssertTrue(ask.nothingToRunHere)
-        XCTAssertFalse(ask.needsReport, "its cable has confirmed lighting, so no other link has anything to show")
+        XCTAssertEqual(ask.elsewhere, [])
+        XCTAssertEqual(ask.here, [.dpi, .lighting])
+        XCTAssertFalse(ask.nothingToRunHere)
+        XCTAssertTrue(ask.needsReport, "a Bluetooth test with its checks can confirm both")
         XCTAssertEqual(RazerDevices.ask(pid: 0x00E3).elsewhere, [], "a USB test checks its own link")
         XCTAssertFalse(RazerDevices.writesDPI(pid: 0x00CE), "nobody has set its DPI over Bluetooth")
         XCTAssertTrue(RazerDevices.writesDPI(pid: 0x00BA), "the V3 X's Bluetooth DPI is verified")
         XCTAssertTrue(RazerDevices.writesDPI(pid: 0x00E3), "over USB an unverified DPI is still offered")
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00CE).map(\.connection), [],
                        "its cable and dongle have confirmed everything, so it asks for neither")
-        XCTAssertFalse(RazerDevices.linksToTest(besides: 0x00CC).contains { $0.connection == .bluetooth },
-                       "the cable isn't sent to a Bluetooth test that can't help")
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00CC).filter { $0.connection == .bluetooth },
+                       [.init(connection: .bluetooth, missing: [.dpi, .lighting])],
+                       "the cable is sent to the Bluetooth test, whose checks can confirm both")
     }
 
     /// The Viper V3 HyperSpeed has no lighting and a 26K sensor. Its firmware echoes DPI writes
@@ -533,9 +537,11 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.connection(pid: 0x00EB), .wired)
         // Polling is all either link lacked, and the test checks it with polling_rate2. Both
         // cables have passed it since, so only the V4 HyperSpeed's cable names its dongle.
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00E6), [])
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EA), [])
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EB), [.init(connection: .wirelessDongle, missing: [.polling])])
+        // Each also names its Bluetooth row, whose DPI and lighting the Bluetooth checks confirm.
+        let bluetooth = RazerDevices.LinkToTest(connection: .bluetooth, missing: [.dpi, .lighting])
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00E6), [], "the Viper V4 Pro has no Bluetooth row")
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EA), [bluetooth])
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EB), [.init(connection: .wirelessDongle, missing: [.polling]), bluetooth])
 
         // Pro Click V2: effects only, like the Vertical, until the red step lands.
         for pid in [0x00D0, 0x00D1] {

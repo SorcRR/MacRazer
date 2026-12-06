@@ -81,6 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// controller opened. Listed at launch and again on each plug, like `razerMiceOnUSB`, but
     /// whatever the support prompt's setting.
     private let pluggedRazerMice = CurrentValueSubject<[HIDDevice.USBMouse], Never>([])
+    /// Razer mice on Bluetooth by their Bluetooth product ID, for the counts, listed with
+    /// `pluggedRazerMice`. Only the ones MacRazer can't control there get counted from it.
+    private let bluetoothRazerMice = CurrentValueSubject<[HIDDevice.BluetoothProduct], Never>([])
     private var relistRazerMiceWork: DispatchWorkItem?
     private var rescanAccessoriesWork: DispatchWorkItem?
     /// Closing it re-asks the auto-install gate, for the same reason as `updatedWindow`.
@@ -198,6 +201,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                 guard let self else { return }
                 self.popover.performClose(nil)
                 self.present(self.deviceTestWindow)
+            },
+            onTestOverBluetooth: { [weak self] in
+                guard let self else { return }
+                self.popover.performClose(nil)
+                self.present(self.deviceTestWindow)
+                // Straight into the Bluetooth test, even with another mouse's dongle plugged
+                // in (the intro offers it only without one). Not over a run already under way.
+                let model = self.deviceTestWindow.model
+                if DeviceTestModel.startsBluetoothDirectly(stage: model.stage, running: model.running) {
+                    // The mouse the notice names, not another one on Bluetooth that MacRazer
+                    // can control.
+                    model.startBluetooth(preferring: self.controller.bluetoothMouse?.name)
+                }
             },
             onTestAccessory: { [weak self] accessory in
                 guard let self else { return }
@@ -317,13 +333,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // only an observed removal invalidates it before the next probe.
         bluetoothMonitor = HIDMonitor(
             vendorId: BLEProtocol.vendorId,
-            onAppear: { pids in
+            onAppear: { [weak self] pids in
+                // Any Razer mouse on Bluetooth, known or not, may change the counts.
+                MainActor.assumeIsolated { self?.relistRazerMice() }
                 guard pids.isEmpty || pids.contains(where: RazerDevices.bluetoothPIDs.contains) else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                     ctrl.beginBluetoothWakeRecovery()
                 }
             },
-            onRemove: { pids in
+            onRemove: { [weak self] pids in
+                MainActor.assumeIsolated { self?.relistRazerMice() }
                 guard pids.contains(where: RazerDevices.bluetoothPIDs.contains) else { return }
                 DispatchQueue.main.async { ctrl.beginBluetoothWakeRecovery(discardBluetoothSession: true) }
             }
@@ -717,14 +736,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         listRazerMice()
         Publishers.CombineLatest4(controller.$connected, controller.$deviceID,
                                   controller.$deviceName, controller.$deviceIsBluetooth)
-            .combineLatest(controller.$deviceSupported, pluggedRazerMice.removeDuplicates())
+            .combineLatest(controller.$deviceSupported, pluggedRazerMice.removeDuplicates(),
+                           bluetoothRazerMice.removeDuplicates())
             .debounce(for: .seconds(2), scheduler: RunLoop.main)
-            .sink { [weak self] device, supported, plugged in
+            .sink { [weak self] device, supported, plugged, onBluetooth in
                 let (connected, pid, name, bluetooth) = device
                 let opened = connected ? pid.map {
                     UsageStatsPolicy.mouse(pid: $0, productName: name, isBluetooth: bluetooth, supported: supported)
                 } : nil
-                let mice = UsageStatsPolicy.connectedMice(opened: opened, plugged: plugged)
+                let mice = UsageStatsPolicy.connectedMice(opened: opened, plugged: plugged, bluetooth: onBluetooth)
                 self?.usageStats.setConnectedMice(mice)
                 // A mouse just found goes out now, not at the next update check. No mouse waits
                 // for the count below, so a launch doesn't send once without the mouse and
@@ -864,10 +884,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         }
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let all = HIDDevice.razerMice()
+            let bluetooth = counts ? HIDDevice.razerBluetoothProducts() : []
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.razerMiceOnUSB = prompt ? all : []
                 self.pluggedRazerMice.send(counts ? all : [])
+                self.bluetoothRazerMice.send(bluetooth)
             }
         }
     }
@@ -913,7 +935,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     }
 
     /// The connected mouse if a report would still help, else one plugged in that the app can't
-    /// open. On Bluetooth `needsReport` only counts what the read-only test can confirm, so a
+    /// open. On Bluetooth `needsReport` only counts what the Bluetooth test can confirm, so a
     /// mouse there is asked about only for that or for its other links.
     private var unsupportedMouse: UnsupportedMouse? {
         if controller.connected, let pid = controller.deviceID {
