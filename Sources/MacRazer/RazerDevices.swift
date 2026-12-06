@@ -256,6 +256,17 @@ enum RazerDevices {
         // V3 Pro 35K, nobody has set DPI or lighting over Bluetooth yet, so both stay unverified
         // and lighting stays hidden, as it is on the cable. 26000 is the vendor spec.
         .init(pid: 0x00EC, name: "Razer Basilisk V4 HyperSpeed (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Cobra Pro over Bluetooth (Eduard's report on 0.12.1, 2026-12-06). It advertises as
+        // "Cobra Pro" and has Razer's Bluetooth service, as the Cobra HyperSpeed does. The
+        // read-only test passed battery (35%), and the DPI stages (one stage, 2000), sleep
+        // timeout, low battery level, profile slots, button table, brightness on 0x01, 0x04 and
+        // 0x0A, and a static colour on zones 0x00, 0x01, 0x04 and 0x0A all answered. Nobody has
+        // set DPI or lighting over Bluetooth yet, so both stay unverified and lighting stays
+        // hidden until a Bluetooth test with its checks confirms them. Its two DPI buttons
+        // weren't heard: the button table lists them as entries 11 and 12 with a DPI function,
+        // so the mouse handles them itself. No DPI button binding until someone checks that
+        // the HyperSpeed's keys work here. 30000 as on its dongle.
+        .init(pid: 0x00B1, name: "Razer Cobra Pro (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobraPro, dischargeCurveModelKey: nil),
         // Plain Cobra per razermouse_driver.c: 0xFF for standard/misc (serial :1509,
         // polling :2011/:2193, DPI :2600/:2781) but 0x1f for every extended-matrix
         // command (brightness :4202/:4312, spectrum :4622, static :5085, none :5301).

@@ -183,6 +183,7 @@ says so.
 | Razer Basilisk Essential | DPI, polling, lighting, brightness; its DPI button keeps its own stages | anonymous reports |
 | Razer Basilisk V3 Pro 35K (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous reports |
 | Razer Basilisk V4 HyperSpeed (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous report |
+| Razer Cobra Pro (Bluetooth) | Battery; DPI and lighting not tried yet | Eduard |
 | Razer Pro Click V2 Vertical Edition (wired + wireless) | Battery, DPI, DPI stages, polling, a static color, effects (it has no brightness) | [@k6n7frbrtc-hub](https://github.com/k6n7frbrtc-hub), tekumara and an anonymous report |
 | Razer DeathAdder Essential (2018) | DPI, polling, brightness (its one light is green only) | anonymous report |
 | Razer DeathAdder Essential (White Edition) | DPI, polling, brightness (its one light is white only) | anonymous report |
@@ -202,7 +203,8 @@ already verified, the test lists what works and offers to check only what's miss
 says which of the mouse's other connections (cable, dongle, Bluetooth) still need a report. On
 a verified mouse the item reads **Test This Mouse…**. The window says no test is needed, but you
 can still run one to confirm it works on your firmware. The full
-test needs the dongle or a cable. A mouse on Bluetooth gets a shorter test that only reads.
+test needs the dongle or a cable. A mouse on Bluetooth gets a shorter test. It reads first,
+then offers to check DPI and lighting.
 
 You don't have to find the menu item. When an unverified mouse connects by cable or dongle,
 MacRazer asks once, when no other window is open. A partly verified mouse is asked about just

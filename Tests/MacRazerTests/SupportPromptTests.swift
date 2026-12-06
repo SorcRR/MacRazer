@@ -263,7 +263,7 @@ final class CheckupPolicyTests: XCTestCase {
         guard let bluetooth = RazerDevices.known.first(where: {
             $0.connection == .bluetooth && $0.fullySupported && !RazerDevices.needsReport(pid: $0.pid)
         })?.pid else { throw XCTSkip("no fully supported Bluetooth row") }
-        XCTAssertFalse(ask(bluetooth, daysUsed: third), "the test there only reads")
+        XCTAssertFalse(ask(bluetooth, daysUsed: third), "nothing left to test over Bluetooth")
     }
 
     func testSettingOffDeclinedOrReportedSilenceIt() {
