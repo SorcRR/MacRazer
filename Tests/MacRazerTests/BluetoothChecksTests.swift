@@ -248,11 +248,31 @@ final class BluetoothChecksTests: XCTestCase {
         XCTAssertFalse(DeviceTestModel.startsBluetoothDirectly(stage: .dpi, running: false), "mid-test")
     }
 
-    func testTheIntroLeadsWithTheBluetoothTestForAMouseOnBluetooth() {
-        let partly = RazerDevices.LinkSupport.partly(works: [.battery], missing: [.dpi, .lighting])
-        XCTAssertTrue(DeviceTestModel.bluetoothTestFirst(offers: true, openedOnBluetooth: true, support: partly))
-        XCTAssertFalse(DeviceTestModel.bluetoothTestFirst(offers: true, openedOnBluetooth: false, support: partly))
-        XCTAssertFalse(DeviceTestModel.bluetoothTestFirst(offers: false, openedOnBluetooth: true, support: partly))
-        XCTAssertFalse(DeviceTestModel.bluetoothTestFirst(offers: true, openedOnBluetooth: true, support: .full))
+    /// The mouse on Bluetooth with its dongle still in: the Bluetooth test reads over
+    /// CoreBluetooth, so it leads with no unplug step.
+    func testBluetoothMouseWithItsDonglePluggedIn() {
+        XCTAssertEqual(DeviceTestModel.bluetoothOffer(bluetoothMouse: "Cobra Pro", usbPlugged: true, usbAnswering: false, blocker: nil),
+                       .main(name: "Cobra Pro", usbPlugged: true))
+        XCTAssertEqual(DeviceTestModel.bluetoothOffer(bluetoothMouse: "Cobra Pro", usbPlugged: true, usbAnswering: false,
+                                                      blocker: .bluetoothOnly("Cobra Pro")),
+                       .main(name: "Cobra Pro", usbPlugged: true), "after Start found it on Bluetooth")
+    }
+
+    func testBluetoothMouseAlone() {
+        XCTAssertEqual(DeviceTestModel.bluetoothOffer(bluetoothMouse: "Cobra Pro", usbPlugged: false, usbAnswering: false, blocker: nil),
+                       .main(name: "Cobra Pro", usbPlugged: false))
+    }
+
+    func testDongleOnly() {
+        XCTAssertEqual(DeviceTestModel.bluetoothOffer(bluetoothMouse: nil, usbPlugged: true, usbAnswering: true, blocker: nil), .none)
+        XCTAssertEqual(DeviceTestModel.bluetoothOffer(bluetoothMouse: nil, usbPlugged: true, usbAnswering: false, blocker: nil), .none)
+    }
+
+    /// Another mouse answers over USB: the full test stays first, the Bluetooth one beside it.
+    func testABluetoothMouseBesideAnotherInUse() {
+        XCTAssertEqual(DeviceTestModel.bluetoothOffer(bluetoothMouse: "BSK V3 X HS", usbPlugged: true, usbAnswering: true, blocker: nil),
+                       .alongside)
+        XCTAssertEqual(DeviceTestModel.bluetoothOffer(bluetoothMouse: "BSK V3 X HS", usbPlugged: true, usbAnswering: false,
+                                                      blocker: .heldByAnotherApp), .none)
     }
 }

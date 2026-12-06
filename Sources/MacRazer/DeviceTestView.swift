@@ -128,6 +128,9 @@ struct DeviceTestView: View {
                 reportNote("About two minutes. Keep the mouse on, nearby, and connected by cable or dongle.")
                 privacyNotes
             }
+            if model.blocker == nil, case .main(let name, usbPlugged: true) = model.bluetoothOffer {
+                reportNote("Your \(name) is connected over Bluetooth. The Bluetooth test works without unplugging anything.")
+            }
             switch model.blocker {
             case .noMouse?:
                 reportWarning("No Razer mouse is connected by cable or dongle right now. Connect it and press Start again.")

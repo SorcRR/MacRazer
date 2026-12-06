@@ -19,7 +19,8 @@ expect rough edges until 1.0.
   that still needs them are asked for a test again.
 - **"Test it over Bluetooth" in the popover.** When a Razer mouse is on Bluetooth and
   MacRazer can't control it there, the notice now has a button that opens the Bluetooth test
-  straight away. It works even with another mouse's dongle plugged in.
+  straight away. The test window also leads with the Bluetooth test when the mouse is on
+  Bluetooth, even with its dongle or cable still plugged in. Nothing needs unplugging.
 - **Usage stats count Razer mice on Bluetooth.** A Razer mouse on Bluetooth that MacRazer
   can't control there is now counted, with its Bluetooth product ID and name. It shows in
   "What's sent" first. Only shared if you turned usage stats on.
