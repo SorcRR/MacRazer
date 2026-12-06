@@ -126,6 +126,15 @@ final class DeviceTestModel: ObservableObject {
     /// Why the last try at the checks couldn't reach the mouse, shown with the offer to try
     /// again. Nil once they ran, or before any try.
     @Published private(set) var bluetoothChecksProblem: String?
+    enum DpiButtonRun: Equatable { case normal, driver }
+    /// The run of the DPI button check going on now (DeviceTestDpiButton.swift).
+    @Published private(set) var dpiButtonRun: DpiButtonRun?
+    /// The run is listening: time to press. Before that, it's still connecting.
+    @Published private(set) var dpiButtonListening = false
+    /// Why the last try at a run got nowhere, shown with the offer to try again.
+    @Published private(set) var dpiButtonProblem: String?
+    /// Signalled to end the listening early: Done, or the window closing.
+    private var dpiButtonStop = DispatchSemaphore(value: 0)
     @Published var comment = ""
     /// Which mouse sits on the dock or mat under test. Its PID is the dock's, so the report
     /// can't tell otherwise. Sent as the first line of the comment.
@@ -547,6 +556,7 @@ final class DeviceTestModel: ObservableObject {
         guard !running else { return }
         bluetoothChecksRan = false
         bluetoothChecksProblem = nil
+        dpiButtonProblem = nil
         guard let mouse = HIDDevice.bluetoothRazerMouse(preferring: name) else {
             blocker = Self.unavailable()
             return
@@ -568,7 +578,10 @@ final class DeviceTestModel: ObservableObject {
         bluetoothRunning = true
         defer { running = false }
         await controller.releaseBluetoothForDeviceTest()
-        let result = await Task.detached { DeviceTestSteps.bluetoothTest(name: name) }.value
+        let result = await Task.detached {
+            if DpiButtonLeftover.name() == name { Self.recoverLeftover(name) }
+            return DeviceTestSteps.bluetoothTest(name: name)
+        }.value
         bluetoothRunning = false
         // Closed and reset while it ran: the result is for a window that has moved on.
         if stage == .bluetooth { report = result }
@@ -628,6 +641,134 @@ final class DeviceTestModel: ObservableObject {
             }
         }
         endSession()
+    }
+
+    // MARK: - DPI buttons over Bluetooth
+
+    /// Last on the Bluetooth screen: after the DPI and lighting checks, or when they aren't
+    /// offered, so a link this costs can't take their results with it.
+    var offersDpiButtonCheck: Bool {
+        stage == .bluetooth && !running && !offersBluetoothChecks
+            && report.map(DeviceTestSteps.offersDpiButtonCheck) == true
+    }
+
+    /// The run to offer next, or nil once both are done. One whose link dropped in normal mode
+    /// says nothing about driver mode, so it's offered again first.
+    nonisolated static func nextDpiButtonRun(_ data: DeviceReport.DpiButtonData?) -> DpiButtonRun? {
+        guard let normal = data?.normal, !normal.linkDropped else { return .normal }
+        return data?.driver == nil ? .driver : nil
+    }
+
+    nonisolated static let dpiButtonNeedsAccess = "MacRazer needs Input Monitoring to hear the buttons. Allow it in System Settings, then reopen MacRazer and run the Bluetooth test again."
+    nonisolated static let dpiButtonNotHeard = "MacRazer couldn't listen to your mouse, so nothing was changed. If you just allowed Input Monitoring, reopen MacRazer and run the Bluetooth test again."
+
+    func startDpiButtonRun() {
+        guard offersDpiButtonCheck, let report, let run = Self.nextDpiButtonRun(report.dpiButton) else { return }
+        dpiButtonProblem = nil
+        guard Self.inputMonitoringGranted else {
+            permissions.grantInputMonitoring()
+            dpiButtonProblem = Self.dpiButtonNeedsAccess
+            return
+        }
+        // Listening before anything is written: driver mode with no way to hear is no use.
+        let recorder = DpiButtonRecorder()
+        let capture = DpiButtonCapture()
+        guard capture.start(vendorID: report.device.vendorID, productID: report.device.productID, recorder: recorder) else {
+            dpiButtonProblem = Self.dpiButtonNotHeard
+            return
+        }
+        if !sessionOpen {
+            controller.beginDeviceTest()
+            sessionOpen = true
+        }
+        dpiButtonStop = DispatchSemaphore(value: 0)
+        dpiButtonRun = run
+        dpiButtonListening = false
+        running = true
+        bluetoothRunning = true
+        Task { await runDpiButton(run, name: report.device.name, pid: report.device.productID, recorder: recorder, capture: capture) }
+    }
+
+    /// Done: stop listening now rather than when the time is up.
+    func finishDpiButtonListening() { dpiButtonStop.signal() }
+
+    private func runDpiButton(_ run: DpiButtonRun, name: String, pid: Int, recorder: DpiButtonRecorder,
+                              capture: DpiButtonCapture) async {
+        await controller.releaseBluetoothForDeviceTest()
+        let stop = dpiButtonStop
+        // `MouseController` looks after the mode of a mouse with private keys.
+        let keepsLeftover = RazerDevices.dpiButtonPrivateKeys(pid: pid) == nil
+        let wait: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor in self?.dpiButtonListening = true }
+            _ = stop.wait(timeout: .now() + DeviceTestSteps.dpiButtonSeconds)
+            Task { @MainActor in self?.dpiButtonListening = false }
+        }
+        let (data, error) = await Task.detached { () -> (DeviceReport.DpiButtonData?, String?) in
+            var data = DeviceReport.DpiButtonData()
+            switch run {
+            case .normal:
+                let (phase, error, dropped) = BluetoothProbe.check(hidName: name, onUnsolicited: recorder.heardOverService) {
+                    DeviceTestSteps.dpiButtonNormal($0, recorder: recorder, wait: wait)
+                }
+                guard var phase else { return (nil, error) }
+                phase.linkDropped = dropped
+                data.normal = phase
+            case .driver:
+                let (result, error, dropped) = BluetoothProbe.check(hidName: name, onUnsolicited: recorder.heardOverService) {
+                    DeviceTestSteps.dpiButtonDriver($0, recorder: recorder, beforeWrite: {
+                        if keepsLeftover { DpiButtonLeftover.mark(name) }
+                    }, wait: wait)
+                }
+                guard var result else { return (nil, error) }
+                result.phase.linkDropped = dropped
+                data.driver = result.phase
+                data.driverWrite = result.write
+                data.restored = result.restored
+                if keepsLeftover, let restored = result.restored {
+                    if restored { DpiButtonLeftover.clear() } else { DpiButtonLeftover.mark(name) }
+                }
+            }
+            return (data, nil)
+        }.value
+        capture.stop()
+        bluetoothRunning = false
+        running = false
+        dpiButtonRun = nil
+        dpiButtonListening = false
+        // Closed and reset while it ran: the result is for a window that has moved on.
+        if stage == .bluetooth, report != nil {
+            if var data {
+                if run == .driver { data.normal = report?.dpiButton?.normal }
+                report?.dpiButton = data
+            } else {
+                dpiButtonProblem = "MacRazer couldn't reach your mouse, so nothing was changed. " + (error ?? "")
+            }
+        }
+        endSession()
+    }
+
+    /// Puts back normal mode on a mouse an earlier run may have left in driver mode. Blocks.
+    nonisolated private static func recoverLeftover(_ name: String) {
+        if BluetoothProbe.check(hidName: name, DeviceTestSteps.recoverNormalMode).result == true { DpiButtonLeftover.clear() }
+    }
+
+    /// At launch: MacRazer quit or crashed while a mouse was in driver mode for the check. The
+    /// app's own connection is closed for it, as for a test: with both open, the probe's reads
+    /// go unanswered. A mouse that isn't connected is left for the next launch or Bluetooth test.
+    func recoverLeftoverMode() {
+        guard !running, !sessionOpen, let name = DpiButtonLeftover.name(),
+              HIDDevice.bluetoothRazerMice().contains(where: { $0.name == name }) else { return }
+        controller.beginDeviceTest()
+        sessionOpen = true
+        running = true
+        bluetoothRunning = true
+        Task {
+            await controller.releaseBluetoothForDeviceTest()
+            await Task.detached { Self.recoverLeftover(name) }.value
+            bluetoothRunning = false
+            running = false
+            endSession()
+        }
     }
 
     // MARK: - Steps
@@ -1133,6 +1274,9 @@ final class DeviceTestModel: ObservableObject {
 
     /// Back to the start, for the next time the window opens.
     func reset() {
+        // Ends the listening, so a mouse in driver mode goes back to normal now.
+        finishDpiButtonListening()
+        dpiButtonProblem = nil
         endSession()
         stage = .intro
         checkup = false
@@ -1184,6 +1328,18 @@ extension DeviceTestModel {
     /// registry doesn't know.
     /// For `render-device-test intro razer-software`.
     func loadPreviewRazerSoftware(_ names: [String]) { razerSoftware = names }
+
+    /// For `render-device-test dpibutton [recorded|listening|done]`: the Bluetooth screen at
+    /// the DPI button check.
+    func loadPreviewDpiButton(_ data: DeviceReport.DpiButtonData?, listening: Bool) {
+        bluetoothRun = true
+        bluetoothChecksRan = true
+        report?.device.connection = .bluetooth
+        report?.bluetooth = .init(services: [BLEProtocol.serviceUUID], razerService: true)
+        report?.dpiButton = data
+        dpiButtonRun = listening ? .driver : nil
+        dpiButtonListening = listening
+    }
 
     func loadPreview(_ stage: Stage, pid: Int, ranSteps: Bool) {
         previewPID = pid

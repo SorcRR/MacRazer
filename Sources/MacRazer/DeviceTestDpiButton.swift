@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Part of MacRazer, a control app for Razer mice on macOS. See LICENSE and NOTICE.md.
+
+import Foundation
+import IOKit.hid
+
+/// The Bluetooth test's DPI button check: what a mouse sends when its DPI buttons are tapped
+/// and held, first as it is, then in driver mode (`BLEProtocol.DeviceMode`). It answers what
+/// `RazerDevices.dpiButtonPrivateKeys` needs to know before a model can have its DPI buttons
+/// remapped. The Cobra HyperSpeed's were found the same way, with `GestureDebugLog`.
+///
+/// Two runs, each on the person's word. The first only reads and listens. The second writes
+/// driver mode, listens, and writes normal mode back.
+extension DeviceReport {
+    static let maxTraceEvents = 48
+
+    /// Schema 8.
+    struct DpiButtonData: Codable, Equatable, Sendable {
+        var normal: DpiButtonPhase?
+        var driver: DpiButtonPhase?
+        var driverWrite: DriverWrite?
+        /// Normal mode was read back after the driver run. Nil when nothing was written.
+        var restored: Bool?
+    }
+
+    /// How the switch to driver mode went (`BluetoothDevice.setDeviceMode`).
+    enum DriverWrite: String, Codable, Sendable {
+        case written, alreadySet, unreadable, notTaken, notReadBack
+    }
+
+    /// One stretch of listening.
+    struct DpiButtonPhase: Codable, Equatable, Sendable {
+        var events: [TraceEvent] = []
+        /// The mouse went off Bluetooth during the run. Kept, unlike in the DPI and lighting
+        /// checks: whether driver mode costs a mouse its link is part of what this asks.
+        var linkDropped = false
+        /// When the person was asked to press, on the events' clock. Nil when they never were.
+        var askedAt: Int?
+        /// The device mode read before and after listening.
+        var mode: Int?
+        var modeAfter: Int?
+        /// The live DPI reply before and after, in hex as it came. A change means the mouse
+        /// still acted on its DPI buttons itself.
+        var dpiBefore: String?
+        var dpiAfter: String?
+        /// Messages heard but left out, to keep the report small.
+        var eventsDropped: Int?
+    }
+
+    /// One message from the mouse.
+    struct TraceEvent: Codable, Equatable, Sendable {
+        var ms: Int
+        /// The HID input report's id. Nil for a message over Razer's Bluetooth service.
+        var report: Int?
+        var length: Int
+        /// The first `DpiButtonRecorder.maxBytes` bytes in hex. Nil for a keyboard report that
+        /// holds anything but F13 to F20 (`GestureDebugReportFilter`): that could be typing.
+        var bytes: String?
+    }
+}
+
+/// Collects what the mouse sends, from the HID callback on the main thread and the Bluetooth
+/// queue, on one clock. Each source has its own share of the list, so a mouse that sends a
+/// heartbeat can't crowd out its buttons.
+final class DpiButtonRecorder: @unchecked Sendable {
+    static let maxPerSource = 24
+    static let maxBytes = 20
+
+    private let lock = NSLock()
+    private let now: () -> TimeInterval
+    private let start: TimeInterval
+    private var events: [DeviceReport.TraceEvent] = []
+    private var counts: [Int?: Int] = [:]
+    private var dropped = 0
+
+    init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.now = now
+        start = now()
+    }
+
+    var elapsedMs: Int { max(0, Int((now() - start) * 1000)) }
+
+    /// An input report. Pointer reports are skipped.
+    func heard(reportID: Int, bytes: [UInt8], pointer: Set<Int>, keyboard: Set<Int>) {
+        switch GestureDebugReportFilter.verdict(reportID: reportID, bytes: bytes, pointer: pointer, keyboard: keyboard) {
+        case .pointer: return
+        case .hidden: add(report: reportID, length: bytes.count, bytes: nil)
+        case .shown: add(report: reportID, length: bytes.count, bytes: bytes)
+        }
+    }
+
+    /// A message over Razer's Bluetooth service that answers nothing the test asked.
+    func heardOverService(_ bytes: [UInt8]) { add(report: nil, length: bytes.count, bytes: bytes) }
+
+    private func add(report: Int?, length: Int, bytes: [UInt8]?) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard events.count < DeviceReport.maxTraceEvents, counts[report, default: 0] < Self.maxPerSource else {
+            dropped += 1
+            return
+        }
+        counts[report, default: 0] += 1
+        events.append(.init(ms: elapsedMs, report: report, length: length,
+                            bytes: bytes.map { DeviceTestSteps.hex($0.prefix(Self.maxBytes)) }))
+    }
+
+    func finish(_ phase: inout DeviceReport.DpiButtonPhase) {
+        lock.lock()
+        defer { lock.unlock() }
+        phase.events = events
+        phase.eventsDropped = dropped == 0 ? nil : dropped
+    }
+}
+
+/// Listens to one mouse's whole input reports, as `GestureDebugHIDWatch` does for the trace,
+/// and hands them to a recorder. Main thread only. Needs Input Monitoring.
+final class DpiButtonCapture {
+    /// Only ever touched on the main thread, where its device's callbacks run.
+    private final class Source: @unchecked Sendable {
+        let device: IOHIDDevice
+        let buffer: UnsafeMutablePointer<UInt8>
+        let size: Int
+        let ids: (pointer: Set<Int>, keyboard: Set<Int>)
+        let recorder: DpiButtonRecorder
+
+        init(device: IOHIDDevice, size: Int, recorder: DpiButtonRecorder) {
+            self.device = device
+            self.size = size
+            self.recorder = recorder
+            ids = GestureDebugHIDWatch.reportIDs(of: device)
+            buffer = .allocate(capacity: size)
+        }
+
+        deinit { buffer.deallocate() }
+    }
+
+    private var sources: [Source] = []
+
+    /// Whether anything opened. False without Input Monitoring or with the mouse gone.
+    func start(vendorID: Int, productID: Int, recorder: DpiButtonRecorder) -> Bool {
+        for device in HIDDevice.devices(matching: [
+            kIOHIDVendorIDKey as String: vendorID,
+            kIOHIDProductIDKey as String: productID,
+        ]) {
+            let size = IOHIDDeviceGetProperty(device, kIOHIDMaxInputReportSizeKey as CFString) as? Int ?? 0
+            guard size > 0, IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else { continue }
+            let source = Source(device: device, size: size, recorder: recorder)
+            IOHIDDeviceRegisterInputReportCallback(device, source.buffer, size, { context, _, _, _, reportID, report, length in
+                guard let context else { return }
+                let source = Unmanaged<Source>.fromOpaque(context).takeUnretainedValue()
+                source.recorder.heard(reportID: Int(reportID),
+                                      bytes: Array(UnsafeBufferPointer(start: report, count: max(0, length))),
+                                      pointer: source.ids.pointer, keyboard: source.ids.keyboard)
+            }, Unmanaged.passUnretained(source).toOpaque())
+            IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+            sources.append(source)
+        }
+        return !sources.isEmpty
+    }
+
+    func stop() {
+        for source in sources {
+            IOHIDDeviceRegisterInputReportCallback(source.device, source.buffer, source.size, nil, nil)
+            IOHIDDeviceUnscheduleFromRunLoop(source.device, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+            IOHIDDeviceClose(source.device, IOOptionBits(kIOHIDOptionsTypeNone))
+        }
+        // The buffers go on the next turn of the run loop, not under a report being delivered.
+        let finished = sources
+        sources = []
+        DispatchQueue.main.async { withExtendedLifetime(finished) {} }
+    }
+}
+
+/// The mouse the check may have left in driver mode, kept across launches: set before the
+/// write, cleared once normal mode is read back. A mouse with `dpiButtonPrivateKeys` isn't
+/// kept, since `MouseController` looks after its mode.
+enum DpiButtonLeftover {
+    static let key = "deviceTestDriverModeMouse"
+
+    static func mark(_ name: String, defaults: UserDefaults = .standard) { defaults.set(name, forKey: key) }
+    static func clear(defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key) }
+    static func name(defaults: UserDefaults = .standard) -> String? { defaults.string(forKey: key) }
+}
+
+extension DeviceTestSteps {
+    static func hex(_ bytes: some Sequence<UInt8>) -> String { bytes.map { String(format: "%02x", $0) }.joined() }
+
+    /// How long each run listens, unless the person presses Done sooner.
+    static let dpiButtonSeconds: Double = 25
+
+    /// Models never put in driver mode here. The Basilisk V3 X HyperSpeed: another project saw
+    /// its Bluetooth link fail on that write (`RazerDevices.dpiButtonPrivateKeys`).
+    static let dpiButtonExcluded: Set<Int> = [0x00BA]
+
+    /// Whether the check can run on the mouse in this report: Razer's service answered, and the
+    /// model isn't one to leave alone, by either id it gives.
+    static func offersDpiButtonCheck(_ report: DeviceReport) -> Bool {
+        report.device.connection == .bluetooth && report.identify.outcome == .passed
+            && !dpiButtonExcluded.contains(report.device.productID)
+            && !(report.bluetooth?.pnpProductID.map(dpiButtonExcluded.contains) ?? false)
+    }
+
+    private static func readMode(_ channel: BluetoothReadChannel) throws -> UInt16 {
+        guard let mode = BLEProtocol.parseDeviceMode(try channel.read(.deviceModeGet)) else {
+            throw BLEProtocol.DeviceModeError.unreadable
+        }
+        return mode
+    }
+
+    private static func liveDPI(_ channel: BluetoothReadChannel) -> String? {
+        (try? channel.read(.liveDPIGet)).map { hex($0.prefix(DpiButtonRecorder.maxBytes)) }
+    }
+
+    /// Reads the mode and DPI, waits while the person presses, and reads both again.
+    private static func listen(_ channel: BluetoothReadChannel, recorder: DpiButtonRecorder,
+                               wait: () -> Void) -> DeviceReport.DpiButtonPhase {
+        var phase = DeviceReport.DpiButtonPhase()
+        phase.mode = (try? readMode(channel)).map(Int.init)
+        phase.dpiBefore = liveDPI(channel)
+        phase.askedAt = recorder.elapsedMs
+        wait()
+        phase.dpiAfter = liveDPI(channel)
+        phase.modeAfter = (try? readMode(channel)).map(Int.init)
+        return phase
+    }
+
+    /// The first run: the mouse as it is. Writes nothing.
+    static func dpiButtonNormal(_ channel: BluetoothReadChannel, recorder: DpiButtonRecorder,
+                                wait: () -> Void) -> DeviceReport.DpiButtonPhase {
+        var phase = listen(channel, recorder: recorder, wait: wait)
+        recorder.finish(&phase)
+        return phase
+    }
+
+    struct DriverRun: Equatable, Sendable {
+        var phase: DeviceReport.DpiButtonPhase
+        var write: DeviceReport.DriverWrite
+        var restored: Bool?
+    }
+
+    /// The second run. Reads the mode, and writes driver mode only when that answered. Listens
+    /// only when the mouse reads as being in it. Normal mode goes back after any write that went
+    /// out, answered or not. `beforeWrite` runs just before the write.
+    static func dpiButtonDriver(_ channel: BluetoothModeChannel, recorder: DpiButtonRecorder,
+                                beforeWrite: () -> Void, wait: () -> Void) -> DriverRun {
+        var run = DriverRun(phase: .init(), write: .written, restored: nil)
+        do {
+            let change = try BluetoothDevice.setDeviceMode(.driver, readFirst: true, read: { try readMode(channel) }, write: {
+                beforeWrite()
+                try channel.writeDeviceMode($0)
+            })
+            run.write = change == .alreadySet ? .alreadySet : .written
+            run.phase = listen(channel, recorder: recorder, wait: wait)
+        } catch BLEProtocol.DeviceModeError.unreadable {
+            run.write = .unreadable
+        } catch BLEProtocol.DeviceModeError.notReadBack(let mode) {
+            run.write = .notReadBack
+            run.phase.modeAfter = mode.map(Int.init)
+        } catch {
+            run.write = .notTaken
+        }
+        recorder.finish(&run.phase)
+        if run.write != .unreadable { run.restored = restoreNormalMode(channel) }
+        return run
+    }
+
+    /// Writes normal mode and reads it back, twice at most.
+    static func restoreNormalMode(_ channel: BluetoothModeChannel) -> Bool {
+        for _ in 0..<2 {
+            try? channel.writeDeviceMode(.normal)
+            if (try? readMode(channel)) == BLEProtocol.DeviceMode.normal.value { return true }
+        }
+        return false
+    }
+
+    /// For a mouse an earlier run may have left in driver mode: reads the mode, and writes only
+    /// when it is. True once it reads as normal.
+    static func recoverNormalMode(_ channel: BluetoothModeChannel) -> Bool {
+        guard let mode = try? readMode(channel) else { return false }
+        return mode == BLEProtocol.DeviceMode.normal.value || restoreNormalMode(channel)
+    }
+}

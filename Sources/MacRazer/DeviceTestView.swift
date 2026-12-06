@@ -205,12 +205,16 @@ struct DeviceTestView: View {
     }
 
     private var bluetooth: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            stepTitle("Bluetooth", changes: model.bluetoothChecksRan)
+        let driverMode = model.dpiButtonRun == .driver || model.report?.dpiButton?.driver != nil
+        return VStack(alignment: .leading, spacing: 10) {
+            stepTitle("Bluetooth", changes: model.bluetoothChecksRan || driverMode)
             reportNote(model.bluetoothChecksRan
                 ? "What your mouse shares over Bluetooth, and how it took the DPI and lighting checks."
+                : driverMode ? "What your mouse shares over Bluetooth, and what its DPI buttons send."
                 : "What your mouse shares over Bluetooth, and which of Razer's commands it answers there. This part only reads. macOS may ask you to allow Bluetooth first.")
-            if model.running && model.bluetoothChecksRan {
+            if let run = model.dpiButtonRun {
+                dpiButtonRunning(run)
+            } else if model.running && model.bluetoothChecksRan {
                 reportRunning("Watch your mouse: its DPI changes and comes back, then its lights go dark, then red…")
             } else if model.running {
                 reportRunning("Reading your mouse over Bluetooth. This can take up to half a minute.")
@@ -233,6 +237,7 @@ struct DeviceTestView: View {
                 }
                 if let error = bt.error { reportWarning(error) }
                 bluetoothChecks(report)
+                if model.offersDpiButtonCheck { dpiButtonCheck(report) }
             }
         }
     }
@@ -277,6 +282,63 @@ struct DeviceTestView: View {
                 outcomeRow("Lighting", report.lighting.outcome)
                 if let error = report.lighting.error { reportNote(error) }
             }
+        }
+    }
+
+    /// A run of the DPI button check: what to press, once it's listening.
+    @ViewBuilder private func dpiButtonRunning(_ run: DeviceTestModel.DpiButtonRun) -> some View {
+        if model.dpiButtonListening {
+            card {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Press your DPI buttons now").font(.system(size: 13, weight: .semibold))
+                    Text("Tap each DPI button once. Then hold each one for two seconds. Press Done when you've finished, or wait \(Int(DeviceTestSteps.dpiButtonSeconds)) seconds."
+                         + (run == .driver ? " They may do nothing for now. That's expected." : ""))
+                        .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Button("Done") { model.finishDpiButtonListening() }
+                }
+            }
+        } else {
+            reportRunning(run == .driver ? "Switching your mouse's mode. Leave it on…" : "Connecting to your mouse…")
+        }
+    }
+
+    /// The DPI button check's two offers, then how it ended.
+    private func dpiButtonCheck(_ report: DeviceReport) -> some View {
+        let next = DeviceTestModel.nextDpiButtonRun(report.dpiButton)
+        return card {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("DPI buttons").font(.system(size: 13, weight: .semibold))
+                Text(Self.dpiButtonText(report.dpiButton))
+                    .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let problem = model.dpiButtonProblem {
+                    Text(problem).font(.system(size: 12)).foregroundStyle(Color.batteryMid)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let next {
+                    Button(next == .normal ? "Listen to the DPI buttons" : "Try the other mode") { model.startDpiButtonRun() }
+                }
+            }
+        }
+    }
+
+    nonisolated static func dpiButtonText(_ data: DeviceReport.DpiButtonData?) -> String {
+        guard let data, let normal = data.normal else {
+            return "If your mouse has DPI buttons, MacRazer can record what they send. That shows whether they could be remapped one day. This part changes nothing."
+        }
+        if normal.linkDropped { return "Your mouse went off Bluetooth while MacRazer listened. Wake it and try again." }
+        guard let driver = data.driver else {
+            return "Recorded. Next, MacRazer can switch your mouse to a mode where it hands its DPI buttons to the Mac, listen again, and switch it back. "
+                + "This may not have been tried on your model, and it could drop the Bluetooth connection. If the DPI buttons stop working, switch the mouse off and on."
+        }
+        if data.restored == false {
+            return "Recorded, but MacRazer couldn't confirm your mouse is back in its normal mode. Switch the mouse off and on to be sure."
+        }
+        if driver.linkDropped { return "Your mouse went off Bluetooth in that mode. That's useful to know, and it's in the report." }
+        switch data.driverWrite {
+        case .unreadable?, .notTaken?, .notReadBack?:
+            return "Your mouse didn't switch modes. That's useful to know, and it's in the report."
+        case .written?, .alreadySet?, nil:
+            return "Recorded. Your mouse is back in its normal mode."
         }
     }
 
@@ -595,6 +657,9 @@ struct DeviceTestView: View {
                         if !skipped.isEmpty { reportRow("Skipped", skipped.joined(separator: ", ")) }
                         if let unheard = report.buttons.data?.unheard, unheard > 0 {
                             reportRow("Buttons not heard", "\(unheard)")
+                        }
+                        if let data = report.dpiButton {
+                            reportRow("DPI buttons", data.driver == nil ? "Recorded in normal mode" : "Recorded in both modes")
                         }
                         if let keys = report.buttons.data?.keys {
                             reportRow(report.buttons.outcome == .passed || keys.isEmpty ? "Keys recorded" : "Keys only, no buttons",

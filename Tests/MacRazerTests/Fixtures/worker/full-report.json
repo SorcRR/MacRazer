@@ -494,6 +494,53 @@
     ],
     "outcome" : "passed"
   },
+  "dpiButton" : {
+    "driver" : {
+      "askedAt" : 400,
+      "dpiAfter" : "0190",
+      "dpiBefore" : "0190",
+      "events" : [
+        {
+          "bytes" : "0404d20000000000",
+          "length" : 9,
+          "ms" : 3000,
+          "report" : 4
+        },
+        {
+          "length" : 9,
+          "ms" : 3400,
+          "report" : 6
+        },
+        {
+          "bytes" : "0102",
+          "length" : 8,
+          "ms" : 3500
+        }
+      ],
+      "eventsDropped" : 4,
+      "linkDropped" : true,
+      "mode" : 3,
+      "modeAfter" : 3
+    },
+    "driverWrite" : "written",
+    "normal" : {
+      "askedAt" : 120,
+      "dpiAfter" : "03e803e8",
+      "dpiBefore" : "01900190",
+      "events" : [
+        {
+          "bytes" : "050203e803e8",
+          "length" : 9,
+          "ms" : 2100,
+          "report" : 5
+        }
+      ],
+      "linkDropped" : false,
+      "mode" : 0,
+      "modeAfter" : 0
+    },
+    "restored" : false
+  },
   "exchangesDropped" : [
     "lighting"
   ],
@@ -773,7 +820,7 @@
     "transactionId" : 31
   },
   "replyEmail" : "person@example.com",
-  "schemaVersion" : 7,
+  "schemaVersion" : 8,
   "software" : {
     "mouseTaps" : [
       "BetterTouchTool"

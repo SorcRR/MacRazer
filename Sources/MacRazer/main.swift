@@ -550,6 +550,7 @@ case "render-device-test":
     let stages: [String: DeviceTestModel.Stage] = [
         "intro": .intro, "permission": .permission, "identify": .identify, "battery": .battery,
         "dpi": .dpi, "polling": .polling, "lighting": .lighting, "buttons": .buttons, "review": .review,
+        "dpibutton": .bluetooth,
     ]
     let stage = args.dropFirst().compactMap { stages[$0] }.first ?? .intro
     let controller = MouseController()
@@ -569,6 +570,14 @@ case "render-device-test":
             .init(key: .init(pid: 0x007E, locationID: 0x1100000), name: "Razer Mouse Dock", index: 0),
             .init(key: .init(pid: 0x0088, locationID: 0x1200000), name: "Razer Basilisk Ultimate Dongle", index: 1),
         ])
+    }
+    // `dpibutton` is the Bluetooth screen at the DPI button check: its first offer, `recorded`
+    // for the second, `listening` during a run, `done` after both.
+    if stage == .bluetooth {
+        let recorded = args.contains("recorded") || args.contains("done")
+        model.loadPreviewDpiButton(recorded ? .init(normal: .init(), driver: args.contains("done") ? .init() : nil,
+                                                    driverWrite: .written, restored: true) : nil,
+                                   listening: args.contains("listening"))
     }
     // `checkup` shows the intro as the check-up ask opens it.
     if args.contains("checkup") { model.checkup = true }

@@ -17,16 +17,23 @@ protocol BluetoothWriteChannel: BluetoothReadChannel {
     func write(_ key: BLEProtocol.Key, payload: [UInt8]) throws
 }
 
+/// Also the device mode, for the DPI button check (`DeviceTestSteps.dpiButtonDriver`). A
+/// method of its own, typed to the two modes, so `write` still refuses the mode's key.
+protocol BluetoothModeChannel: BluetoothWriteChannel {
+    func writeDeviceMode(_ mode: BLEProtocol.DeviceMode) throws
+}
+
 /// The device test's look at a mouse over Bluetooth: which GATT services it has, its PnP ID,
 /// the standard battery level, and reads over Razer's service when it has one. When the person
 /// asks for the DPI and lighting checks, also the writes in `DeviceTestSteps.bluetoothWriteKeys`
-/// (`check(hidName:_:)`), framed by `BLEProtocol` as `BluetoothDevice` frames them.
+/// (`check(hidName:_:)`), framed by `BLEProtocol` as `BluetoothDevice` frames them. The DPI
+/// button check, also asked for, writes the device mode and nothing else.
 ///
 /// Its own connection, not `BluetoothDevice`: that one only opens a model the registry lists,
 /// and only once the PnP ID matches it, where the test is for the mice it doesn't know. Frame
 /// ids from 0xF0 up, clear of `BluetoothDevice`'s 0x30-0xEF in case the app's own connection
 /// to the same mouse is still subscribed.
-final class BluetoothProbe: NSObject, BluetoothWriteChannel, @unchecked Sendable {
+final class BluetoothProbe: NSObject, BluetoothModeChannel, @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.macrazer.bluetooth-probe")
     private let razerService = CBUUID(string: BLEProtocol.serviceUUID)
     private let writeUUID = CBUUID(string: BLEProtocol.writeUUID)
@@ -48,6 +55,8 @@ final class BluetoothProbe: NSObject, BluetoothWriteChannel, @unchecked Sendable
     private var onChange: (() -> Void)?
     private var data = DeviceReport.BluetoothData()
     private var pending: Exchange?
+    /// Gets what the mouse sends over Razer's service while no request is waiting.
+    private var onUnsolicited: (([UInt8]) -> Void)?
     private var nextID: UInt8 = 0xF0
     /// The mouse went off Bluetooth after setup, before `close`.
     private var dropped = false
@@ -104,8 +113,10 @@ final class BluetoothProbe: NSObject, BluetoothWriteChannel, @unchecked Sendable
     /// the main thread.
     /// `dropped` says the mouse went off Bluetooth while `body` ran, so its answers stopped
     /// partway: they say nothing about the mouse.
-    static func check<T>(hidName: String, _ body: (BluetoothWriteChannel) -> T) -> (result: T?, error: String?, dropped: Bool) {
+    static func check<T>(hidName: String, onUnsolicited: (([UInt8]) -> Void)? = nil,
+                         _ body: (BluetoothModeChannel) -> T) -> (result: T?, error: String?, dropped: Bool) {
         let probe = BluetoothProbe()
+        probe.onUnsolicited = onUnsolicited
         defer { probe.close() }
         do {
             try probe.connect(hidName: hidName)
@@ -178,6 +189,10 @@ final class BluetoothProbe: NSObject, BluetoothWriteChannel, @unchecked Sendable
     func write(_ key: BLEProtocol.Key, payload: [UInt8]) throws {
         guard DeviceTestSteps.mayWrite(key) else { throw HIDDevice.HIDError.notSupported }
         _ = try exchange(.init(key: key, payload: payload, reply: .ack))
+    }
+
+    func writeDeviceMode(_ mode: BLEProtocol.DeviceMode) throws {
+        _ = try exchange(BLEProtocol.deviceModeRequest(mode))
     }
 
     private func exchange(_ request: BLEProtocol.Request) throws -> Data {
@@ -316,7 +331,8 @@ extension BluetoothProbe: CBCentralManagerDelegate, CBPeripheralDelegate {
             }
             answered(characteristic.uuid)
         case notifyUUID:
-            guard let pending, let value = characteristic.value else { return }
+            guard let value = characteristic.value else { return }
+            guard let pending else { onUnsolicited?(bytes); return }
             pending.assembler.add(value)
             if pending.assembler.isComplete { finish(pending, error: nil) }
         default:

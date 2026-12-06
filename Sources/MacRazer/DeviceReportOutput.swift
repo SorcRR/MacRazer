@@ -58,12 +58,15 @@ enum DeviceReportOutput {
     /// The most a report may be, as compact JSON: the Worker refuses anything bigger.
     static let maxReportBytes = 16 * 1024
 
+    /// What `fitted` leaves of each run of the DPI button check.
+    static let minTraceEvents = 12
+
     static func size(_ report: DeviceReport) -> Int { json(report, forPublic: false, pretty: false).utf8.count }
 
     /// The report cut to fit `maxReportBytes`, so Send never fails on size. A normal run is a
     /// few KB and comes back untouched. A long one sheds per-command evidence first, a step at
-    /// a time, Identify's last since it shows which ids answered; then, only if that isn't
-    /// enough, the end of the comment, which can be 2000 emoji of many bytes each.
+    /// a time, Identify's last since it shows which ids answered; then the end of the DPI
+    /// button check's messages; then, only if that isn't enough, the end of the comment, which can be 2000 emoji of many bytes each.
     static func fitted(_ report: DeviceReport, maxBytes: Int = maxReportBytes) -> DeviceReport {
         var r = report
         let evidence: [(String, WritableKeyPath<DeviceReport, [RecordingChannel.Exchange]>)] = [
@@ -73,6 +76,15 @@ enum DeviceReportOutput {
         for (name, path) in evidence where size(r) > maxBytes && !r[keyPath: path].isEmpty {
             r[keyPath: path] = []
             r.exchangesDropped = (r.exchangesDropped ?? []) + [name]
+        }
+        // Then the DPI button check's latest messages, down to a few per run.
+        let runs: [WritableKeyPath<DeviceReport.DpiButtonData, DeviceReport.DpiButtonPhase?>] = [\.normal, \.driver]
+        for run in runs {
+            while size(r) > maxBytes, var phase = r.dpiButton?[keyPath: run], phase.events.count > minTraceEvents {
+                phase.events.removeLast()
+                phase.eventsDropped = (phase.eventsDropped ?? 0) + 1
+                r.dpiButton?[keyPath: run] = phase
+            }
         }
         // One trim fits, since it measures the comment as the encoder writes it (see
         // `ReportComment`). The loop is only a guard in case that measurement and the
@@ -165,11 +177,45 @@ enum DeviceReportOutput {
         }
         let changes = buttonStepChanges(report.buttons.data?.events ?? [])
         if !changes.isEmpty { lines.append("Changed during the button step: " + changes.joined(separator: ", ")) }
+        lines += dpiButtonLines(report.dpiButton)
         if withComment, let comment = report.comment, !comment.isEmpty {
             lines.append("\n> " + comment.replacingOccurrences(of: "\n", with: "\n> "))
         }
         if let credit = report.credit, !credit.isEmpty { lines.append("Credit: \(credit)") }
         return lines.joined(separator: "\n")
+    }
+
+    /// One line per run of the DPI button check, with how many messages came on each report
+    /// id. The Worker's report email words it the same way.
+    static func dpiButtonLines(_ data: DeviceReport.DpiButtonData?) -> [String] {
+        guard let data else { return [] }
+        func heard(_ phase: DeviceReport.DpiButtonPhase) -> [String] {
+            var sources: [(name: String, count: Int)] = []
+            for event in phase.events {
+                let name = event.report.map { "report \($0)" } ?? "Bluetooth service"
+                if let i = sources.firstIndex(where: { $0.name == name }) { sources[i].count += 1 } else { sources.append((name, 1)) }
+            }
+            var parts = [sources.isEmpty ? "nothing heard" : sources.map { "\($0.name) ×\($0.count)" }.joined(separator: ", ")]
+            if let before = phase.dpiBefore, let after = phase.dpiAfter, before != after { parts.append("DPI changed") }
+            if phase.linkDropped { parts.append("Bluetooth dropped") }
+            return parts
+        }
+        var lines: [String] = []
+        if let normal = data.normal { lines.append("DPI buttons, normal mode: " + heard(normal).joined(separator: "; ")) }
+        if let driver = data.driver {
+            var parts: [String]
+            switch data.driverWrite {
+            case .alreadySet?: parts = ["already in driver mode"]
+            case .unreadable?: parts = ["mode unreadable, nothing written"]
+            case .notTaken?: parts = ["driver mode not taken"]
+            case .notReadBack?: parts = ["driver mode not read back"]
+            case .written?, nil: parts = []
+            }
+            parts += heard(driver)
+            if data.restored == false { parts.append("normal mode not confirmed afterwards") }
+            lines.append("DPI buttons, driver mode: " + parts.joined(separator: "; "))
+        }
+        return lines
     }
 
     /// How far before a change an input still counts as its cause, in ms. A change is
