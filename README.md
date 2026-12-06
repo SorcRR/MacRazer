@@ -203,8 +203,8 @@ already verified, the test lists what works and offers to check only what's miss
 says which of the mouse's other connections (cable, dongle, Bluetooth) still need a report. On
 a verified mouse the item reads **Test This Mouse…**. The window says no test is needed, but you
 can still run one to confirm it works on your firmware. The full
-test needs the dongle or a cable. A mouse on Bluetooth gets a shorter test. It reads first, then offers to check DPI and
-lighting.
+test needs the dongle or a cable. A mouse on Bluetooth gets a shorter test. It reads first,
+then offers to check DPI and lighting.
 
 You don't have to find the menu item. When an unverified mouse connects by cable or dongle,
 MacRazer asks once, when no other window is open. A partly verified mouse is asked about just
