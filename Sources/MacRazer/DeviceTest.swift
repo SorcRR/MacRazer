@@ -1105,8 +1105,8 @@ enum DeviceTestSteps {
                 return (led, own)
             }, uniquingKeysWith: { first, _ in first })
         }
-        // On a model tested on its active slot, `restoreEffect` (the app's own setting) is
-        // what the app keeps on slot 1. Written to the slot in use it would replace the
+        // On a model tested on its active slot, `restoreEffect` (the app's own setting)
+        // may belong to another slot. Written to the slot in use it would replace the
         // owner's effect there, so a zone whose own effect can't be read back isn't turned
         // red at all, and nothing falls back to the app's setting.
         func redFor(_ own: [UInt8: RazerReport]) -> [RazerReport] {
