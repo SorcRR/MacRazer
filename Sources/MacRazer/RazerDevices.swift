@@ -486,21 +486,18 @@ enum RazerDevices {
         // three onboard slots with slot 2 active, while every write names slot 1 (the first
         // argument, OpenRazer's VARSTORE). On the Basilisk V4 Pro (PR #55) a write to a slot
         // that isn't active is acked and changes nothing, which would explain both misses.
-        // Lighting was hidden until a report showed it working. Its effects also go to each
-        // zone (`effectZones`), in case ZERO_LED is the problem instead.
-        // Three 0.12.1 reports (2026-12-05 and 12-06, active slot 1 in all, no credit given).
-        // One passed: dim and red both seen, with Razer's helper services running but not the
-        // Synapse app. One missed the red again, with the Synapse app itself running ("Razer"
-        // in its software list). The third skipped the lighting question. So slot 1 alone
-        // doesn't fix it, and Synapse putting its own colours back is the likelier cause of
-        // the misses. With a 0.12.0 miss (2026-12-05, slot 1, Razer services running), that
-        // is two passes to four misses: lighting stays hidden for now.
-        // Two more 0.12.1 reports (2026-12-06, slot 1 in both). On macOS 14.5 with no Razer
-        // software running, a full pass: dim and red on the logo, scroll wheel and side. On
-        // another Mac with Razer's services running, the red was missed again, and a Huntsman
-        // Mini on that same Mac missed its red too. The misses line up with Razer's software,
-        // not the mouse, so lighting is on at three passes to five misses.
-        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery], sideKeysTypeNumbers: true),
+        // Its effects also go to each zone (`effectZones`), in case ZERO_LED is the problem.
+        // By 2026-12-06 there were three passes and seven missed runs, in two patterns:
+        // - Slot 2 active, no Razer software (2026-11-28 and 12-01): neither the dim nor the
+        //   red. The app's lighting now goes to the slot in use (`lightsInActiveSlot`).
+        // - Slot 1 with Razer's software running (12-05 twice, 12-06): the dim, but not the
+        //   red. A Huntsman Mini on one of those Macs missed its red the same way, so Razer's
+        //   software putting its own colours back is the likely cause. One run with only its
+        //   helper services passed, and so did one with none of it (12-06, macOS 14.5).
+        // The October misses (0.6.1) recorded neither the slot nor the software. No report
+        // has tried slot 2 since the test began to follow the slot, so lighting is offered
+        // but stays unverified until one passes there.
+        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [.lighting], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery], sideKeysTypeNumbers: true),
         // Naga Classic Edition (in-app report on 0.10.0, firmware v1.0, credit spellbook):
         // wired only, so no battery (0x05). DPI and stages, polling and lighting passed with
         // 0x1f. LOGO and SCROLL answer brightness, both dimmed and came back, and the red
@@ -1380,8 +1377,13 @@ enum RazerDevices {
     /// (`ActiveSlotChannel`), not slot 1. Naga Trinity: its third report had slot 2 of 3
     /// active and saw neither the dim nor the red, though every write was acked and read back.
     /// Mamba Wireless (cable): the same miss, on slot 2. The app's own traffic still uses
-    /// slot 1 until a report shows this is the cause.
+    /// slot 1, except lighting on the models in `lightsInActiveSlot`.
     static let testsInActiveSlot: Set<Int> = [0x0067, 0x0073]
+
+    /// Models whose lighting the app itself reads and writes on the active onboard slot. Naga
+    /// Trinity: both reports with slot 2 active saw no change from writes to slot 1. The
+    /// Mamba Wireless isn't here, since its lighting is still hidden.
+    static let lightsInActiveSlot: Set<Int> = [0x0067]
 
     /// Every LED group an effect write goes to. ZERO_LED alone unless `effectZones` lists
     /// the model, which is how every mouse here was driven before.

@@ -7,10 +7,12 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
-- **Naga Trinity lighting.** Its colour, effect and brightness controls are back, for the
-  logo, scroll wheel and side keypad. A test on a Mac with no Razer software running saw the
-  light dim and turn red. The tests that missed the red all had Razer's software running,
-  which can put its own colours back.
+- **Naga Trinity lighting, still untested on some profiles.** Its colour, effect and
+  brightness controls are back, for the logo, scroll wheel and side keypad. They now change
+  the onboard profile the mouse is using. Before, they always changed the first one, and
+  owners on another profile saw nothing happen. If the colour still won't change, quit
+  Razer's software: it seems to put its own colours back. Run the device test to help
+  confirm it.
 - **A warning when Razer's software may be blocking your mouse.** Synapse and its helper
   services can stop MacRazer from changing anything, even with the Synapse app closed. When a
   change to the mouse fails and Razer's software is running, the popover now names it and

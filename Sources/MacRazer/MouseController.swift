@@ -1111,8 +1111,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let pollRead = RazerCommands.pollingRateRead(usesPollingRate2: RazerDevices.usesPollingRate2(pid: dev.productID))
         let p = read(pollRead.report, pollRead.parse)
         let brightnessLedRead = RazerDevices.brightnessLed(pid: dev.productID)
+        // The slot the slider writes to. A refused slot read means slot 1, as for the writes.
+        let lightSlot = RazerDevices.lightsInActiveSlot.contains(dev.productID)
+            ? (read(DeviceTestSteps.activeSlotRead) { ActiveSlotChannel.slot(from: $0) } ?? nil) ?? Razer.varstore
+            : Razer.varstore
         var bRead = RazerDevices.hasBrightness(pid: dev.productID)
-            ? read(RazerCommands.getBrightness(led: brightnessLedRead)) { RazerCommands.brightnessPercent(fromRaw: $0.arguments[2]) }
+            ? read(ActiveSlotChannel.pointed(RazerCommands.getBrightness(led: brightnessLedRead), at: lightSlot)) { RazerCommands.brightnessPercent(fromRaw: $0.arguments[2]) }
             : nil
         // On a dock, ask the mouse on it again when nothing is known yet (it was silent when
         // the dock opened), or when this read no longer matches what it said: an answer
@@ -2067,14 +2071,28 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         return (try? DeviceProbe.writePollingRate(hid, hz: hz, usesPollingRate2: true))?.confirmed ?? false
     }
 
+    /// The onboard slot lighting goes to: the one in use on a model in
+    /// `RazerDevices.lightsInActiveSlot`, slot 1 (VARSTORE) on every other, with nothing sent.
+    /// A mouse that refuses the read gets slot 1. A link failure throws, so the change counts
+    /// as failed instead of landing in a slot that may not be in use.
+    static func lightingSlot(of dev: any RazerTransport) throws -> UInt8 {
+        guard RazerDevices.lightsInActiveSlot.contains(dev.productID) else { return Razer.varstore }
+        do {
+            return ActiveSlotChannel.slot(from: try dev.sendWithRetry(DeviceTestSteps.activeSlotRead)) ?? Razer.varstore
+        } catch HIDDevice.HIDError.commandFailed, HIDDevice.HIDError.notSupported {
+            return Razer.varstore
+        }
+    }
+
     /// Sets brightness on every lit zone the model has (`RazerDevices.brightnessLeds`).
     /// Throws on the first confirmed zone that refuses, so a half-dimmed mouse counts as a
     /// failed write. Zones that come only from the effect table are best effort, like the
     /// effect writes to them: a refusal there doesn't fail the slider.
     static func writeBrightness(_ raw: UInt8, to dev: any RazerTransport) throws {
         let confirmed = RazerDevices.confirmedBrightnessLeds(pid: dev.productID)
+        let slot = try lightingSlot(of: dev)
         for led in RazerDevices.brightnessLeds(pid: dev.productID) {
-            let report = RazerCommands.setBrightness(raw, led: led)
+            let report = ActiveSlotChannel.pointed(RazerCommands.setBrightness(raw, led: led), at: slot)
             if confirmed.contains(led) {
                 _ = try dev.sendWithRetry(report)
             } else {
@@ -2093,7 +2111,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 let raw = RazerCommands.brightnessRaw(fromPercent: pct)
                 try Self.writeBrightness(raw, to: dev)
                 if RazerDevices.verifiesBrightnessWrite(pid: dev.productID) {
-                    let readback = try dev.sendWithRetry(RazerCommands.getBrightness(led: led)).arguments[2]
+                    let read = ActiveSlotChannel.pointed(RazerCommands.getBrightness(led: led),
+                                                         at: try Self.lightingSlot(of: dev))
+                    let readback = try dev.sendWithRetry(read).arguments[2]
                     guard readback == raw else { throw HIDDevice.HIDError.commandFailed }
                 }
                 return true
@@ -2146,9 +2166,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     static func writeLighting(_ reports: [RazerReport], to dev: any RazerTransport) throws {
         var lastError: Error?
         var anyTook = false
+        let slot = try lightingSlot(of: dev)
         for report in reports {
             do {
-                _ = try dev.sendWithRetry(report)
+                _ = try dev.sendWithRetry(ActiveSlotChannel.pointed(report, at: slot))
                 anyTook = true
             } catch {
                 lastError = error

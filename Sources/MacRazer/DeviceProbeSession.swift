@@ -41,7 +41,8 @@ struct FixedTransactionChannel: DeviceProbeChannel {
 /// argument is OpenRazer's VARSTORE (0x01), but on the Basilisk V4 Pro (#55) it is the slot
 /// number: a write to a slot that isn't active is acked and changes nothing on the mouse, and
 /// a read gives back that slot's stored value. A mouse on slot 2 then passes every read-back
-/// while its owner sees nothing. Only for the models in `RazerDevices.testsInActiveSlot`.
+/// while its owner sees nothing. Only for the models in `RazerDevices.testsInActiveSlot`, and
+/// for the app's own lighting on those in `RazerDevices.lightsInActiveSlot`.
 struct ActiveSlotChannel: DeviceProbeChannel {
     let base: DeviceProbeChannel
     let slot: UInt8
@@ -76,8 +77,10 @@ struct ActiveSlotChannel: DeviceProbeChannel {
         }
     }
 
-    func pointed(_ report: RazerReport) -> RazerReport {
-        guard Self.takesSlot(report) else { return report }
+    func pointed(_ report: RazerReport) -> RazerReport { Self.pointed(report, at: slot) }
+
+    static func pointed(_ report: RazerReport, at slot: UInt8) -> RazerReport {
+        guard takesSlot(report) else { return report }
         var r = report
         r.arguments[0] = slot
         return r
