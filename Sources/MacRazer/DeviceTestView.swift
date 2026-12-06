@@ -138,6 +138,10 @@ struct DeviceTestView: View {
             case nil:
                 EmptyView()
             }
+            // Not while a blocker is up: that one is what stops the test.
+            if model.blocker == nil, let warning = RazerSoftwareWarning.deviceTestWarning(model.razerSoftware) {
+                reportWarning(warning)
+            }
             if model.finishingEarlierTest {
                 reportNote("The test you started earlier is still finishing with your mouse. Start works again in a moment.")
             }

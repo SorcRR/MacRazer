@@ -2435,6 +2435,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         updateStatusText()
     }
 
+    /// For the `render-ui razer-software` preview: a change that didn't go through just now.
+    func setPreviewWriteFailed() { lastWriteFailure = Date() }
+
     /// For the `render-ui held` preview: a wired mouse another app holds exclusively (#139).
     func setPreviewHeldByAnotherApp() {
         deviceID = 0x0060

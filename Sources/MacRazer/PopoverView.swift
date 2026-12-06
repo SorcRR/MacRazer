@@ -60,6 +60,8 @@ struct PopoverView: View {
     @ObservedObject var supportPrompt: SupportPrompt = .shared
     /// Razer keyboards and mousepads plugged in next to the mouse, a card each.
     @ObservedObject var accessories: Accessories = .shared
+    /// Razer's software, named in a notice while the mouse is failing.
+    @ObservedObject var razerSoftware: RazerSoftwareWatch = .shared
     /// The December decorations (`MacRazerHoliday`). Off season every holiday view here is
     /// empty and the popover is exactly as it always is.
     @ObservedObject private var holiday: Holiday = .shared
@@ -339,15 +341,16 @@ struct PopoverView: View {
             else if updateChecker.justUpdatedTo != nil { updatedCard }
             // A Razer mouse on Bluetooth can't be controlled (no control protocol over BT) —
             // explain it instead of just showing "offline".
-            switch offlineNotice {
+            switch mouseNotice {
             case .bluetooth?: bluetoothNotice
             case .heldByAnotherApp?: heldByAnotherAppNotice
+            case .razerSoftware(let names)?: razerSoftwareNotice(names)
             case nil: EmptyView()
             }
             // The holiday banner, or the last-day notice: only when the app has nothing of its
             // own to say. Its notices, and setting up permissions, always come first.
             if supportCard == nil, updateChecker.latestVersion == nil, updateChecker.justUpdatedTo == nil,
-               offlineNotice == nil, !needsPermission {
+               mouseNotice == nil, !needsPermission {
                 HolidayNotice(themeName: appearance.theme.title)
             }
             // Nothing to put beside the no-mouse card: it says what to do, across the page.
@@ -384,6 +387,7 @@ struct PopoverView: View {
         .background(refreshShortcut)
         .background(GeometryReader { g in Color.clear.preference(key: HeightKey.self, value: g.size.height) })
         .onAppear {
+            lookForRazerSoftwareIfFailing()
             if controller.dpi != 0 { dpiValue = Double(controller.dpi) }
             brightnessValue = Double(controller.brightness)
             if let timeout = controller.sleepTimeout { sleepTimeoutValue = Double(timeout) }
@@ -397,7 +401,9 @@ struct PopoverView: View {
         .onChangeCompat(of: controller.brightness) { _, new in brightnessValue = Double(new) }
         // A failed device write leaves the controller's values unchanged, so no value-driven
         // onChange fires — snap the optimistic slider state back to reality explicitly.
+        .onChangeCompat(of: controller.connected) { _, _ in lookForRazerSoftwareIfFailing() }
         .onChangeCompat(of: controller.lastWriteFailure) { _, _ in
+            lookForRazerSoftwareIfFailing()
             if controller.dpi != 0 { dpiValue = Double(controller.dpi) }
             brightnessValue = Double(controller.brightness)
             if let timeout = controller.sleepTimeout { sleepTimeoutValue = Double(timeout) }
@@ -733,9 +739,40 @@ struct PopoverView: View {
         .background(Color.batteryMid.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
     }
 
-    private var offlineNotice: PopoverStatus.Notice? {
+    private var mouseNotice: PopoverStatus.Notice? {
         PopoverStatus.notice(connected: controller.connected, onBluetooth: controller.bluetoothMouse != nil,
-                             held: controller.heldByAnotherApp, noMouse: noMouse)
+                             held: controller.heldByAnotherApp, noMouse: noMouse,
+                             razerSoftware: razerSoftware.names, mouseTrouble: mouseTrouble)
+    }
+
+    private var mouseTrouble: Bool {
+        PopoverStatus.mouseTrouble(connected: controller.connected, deviceKnown: controller.deviceName != nil,
+                                   hasBattery: controller.deviceHasBattery, held: controller.heldByAnotherApp,
+                                   onBluetooth: controller.bluetoothMouse != nil,
+                                   lastWriteFailure: controller.lastWriteFailure, now: Date())
+    }
+
+    /// Only while the mouse is failing: the notice needs both, and the look isn't free.
+    private func lookForRazerSoftwareIfFailing() {
+        if mouseTrouble { razerSoftware.refresh() }
+    }
+
+    private func razerSoftwareNotice(_ names: [String]) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(Color.batteryMid)
+                .font(.system(size: 13, weight: .semibold))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(RazerSoftwareWarning.popoverTitle).font(.system(size: 12, weight: .semibold))
+                Text(RazerSoftwareWarning.popoverDetail(names))
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.batteryMid.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
     }
 
     private var heldByAnotherAppNotice: some View {

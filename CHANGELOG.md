@@ -7,6 +7,12 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **A warning when Razer's software may be blocking your mouse.** Synapse and its helper
+  services can stop MacRazer from changing anything, even with the Synapse app closed. When a
+  change to the mouse fails and Razer's software is running, the popover now names it and
+  suggests quitting or uninstalling it. When the mouse works, it says nothing: Synapse sits
+  fine beside MacRazer on some Macs. The device test also warns on its first screen, so you
+  can quit it before you start.
 - **Viper Mini Signature Edition on its dongle.** Battery, DPI and polling rate passed a
   device test over the dongle, as they did on the cable. It has no lighting.
 
