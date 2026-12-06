@@ -759,21 +759,7 @@ struct PopoverView: View {
     }
 
     private func razerSoftwareNotice(_ names: [String]) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle")
-                .foregroundStyle(Color.batteryMid)
-                .font(.system(size: 13, weight: .semibold))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(RazerSoftwareWarning.popoverTitle).font(.system(size: 12, weight: .semibold))
-                Text(RazerSoftwareWarning.popoverDetail(names))
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.batteryMid.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+        WarningBanner(title: RazerSoftwareWarning.popoverTitle, detail: RazerSoftwareWarning.popoverDetail(names))
     }
 
     private var heldByAnotherAppNotice: some View {

@@ -91,9 +91,11 @@ final class RazerSoftwareNoticeTests: XCTestCase {
     // MARK: Wording
 
     func testTheWordingNamesWhatWasFound() {
-        XCTAssertEqual(RazerSoftwareWarning.deviceTestWarning(synapse),
-                       "Razer software is running: Razer Synapse and Razer Synapse Service. It may block MacRazer. Quitting it first gives a clearer result.")
-        XCTAssertNil(RazerSoftwareWarning.deviceTestWarning([]))
+        XCTAssertEqual(RazerSoftwareWarning.deviceTestDetail(synapse),
+                       "Razer Synapse and Razer Synapse Service may block MacRazer. Quitting them first gives a clearer result.")
+        XCTAssertEqual(RazerSoftwareWarning.deviceTestDetail(["Razer Synapse"]),
+                       "Razer Synapse may block MacRazer. Quitting it first gives a clearer result.")
+        XCTAssertNil(RazerSoftwareWarning.deviceTestDetail([]))
         XCTAssertTrue(RazerSoftwareWarning.popoverDetail(["Razer Synapse"]).hasPrefix("Razer software is running: Razer Synapse."))
         for text in [RazerSoftwareWarning.popoverTitle, RazerSoftwareWarning.popoverDetail(synapse)] {
             XCTAssertFalse(text.contains("\u{2014}"))

@@ -83,9 +83,11 @@ enum RazerSoftwareWarning {
         "\(running(names)) The mouse isn't taking changes. Quit it, or uninstall it if this keeps happening."
     }
 
-    static func deviceTestWarning(_ names: [String]) -> String? {
+    static let deviceTestTitle = "Razer software is running"
+
+    static func deviceTestDetail(_ names: [String]) -> String? {
         guard !names.isEmpty else { return nil }
-        return "\(running(names)) It may block MacRazer. Quitting it first gives a clearer result."
+        return "\(DeviceTestVerdict.names(names)) may block MacRazer. Quitting \(names.count == 1 ? "it" : "them") first gives a clearer result."
     }
 
     private static func running(_ names: [String]) -> String {
