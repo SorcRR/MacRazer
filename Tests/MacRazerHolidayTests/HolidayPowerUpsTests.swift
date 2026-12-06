@@ -164,6 +164,31 @@ final class HolidayPowerUpsTests: XCTestCase {
         XCTAssertFalse(game.caught(heist.scrooge.id))
     }
 
+    func testClosingThePopoverAfterCatchingOneEndsItQuietly() {
+        let game = make().game
+        let a = UUID(), b = UUID()
+        game.register(a, surface: .popover)
+        game.register(b, surface: .popover)
+        game.setVisible(.popover, true)
+        let heist = game.forceHeist(scrooge: a, apprentice: b)
+        game.caught(heist.scrooge.id)
+        game.setVisible(.popover, false)
+        XCTAssertNil(game.partner, "The apprentice goes in with the popover")
+        XCTAssertFalse(game.caught(heist.apprentice.id))
+        XCTAssertEqual(game.score, 0)
+    }
+
+    func testUsingAPresentTellsAnyoneWatchingTheLevel() throws {
+        let parts = make()
+        score(parts.game, 200)
+        parts.presents.open(2)
+        var heard = 0
+        let watch = parts.game.objectWillChange.sink { heard += 1 }
+        parts.powerUps.use(2)
+        XCTAssertGreaterThan(heard, 0)
+        withExtendedLifetime(watch) {}
+    }
+
     // MARK: The Worker
 
     func testScroogeGoesToTheWorkerOnlyOnceThereIsOne() {

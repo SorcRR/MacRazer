@@ -115,6 +115,7 @@ public final class HolidayPowerUps: ObservableObject {
     public func use(_ box: Int) -> [HolidayPowerUp]? {
         guard canUse(box), let gift = presents.gift(in: box) else { return nil }
         let now = holiday.now()
+        endsAt = endsAt.filter { $0.value > now }
         for kind in gift.powerUps {
             let from = max(now, endsAt[kind] ?? now)
             endsAt[kind] = from.addingTimeInterval(Self.duration)
@@ -140,9 +141,10 @@ public final class HolidayPowerUps: ObservableObject {
     private func load() {
         used = Set(holiday.stored([Int].self, "powerups.used") ?? [])
         let raw = holiday.stored([String: Double].self, "powerups.ends") ?? [:]
+        let now = holiday.now()
         endsAt = Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in
             HolidayPowerUp(rawValue: k).map { ($0, Date(timeIntervalSince1970: v)) }
-        })
+        }).filter { $0.value > now }
         #if DEBUG
         // `MACRAZER_HOLIDAY_POWERUP=slowMo` (or rush, lucky) starts one running, and opens
         // level 8, for still renders.

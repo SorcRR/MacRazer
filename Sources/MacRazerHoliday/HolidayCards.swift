@@ -221,19 +221,20 @@ public struct HolidayScoreLine: View {
 
     private var score: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Image(systemName: "hand.raised").font(.system(size: 10.5, weight: .semibold))
-                Text("Score \(game.score)").font(.system(size: 11.5, weight: .semibold))
-                Spacer(minLength: 4)
-                Text("Level \(game.level + 1) of \(game.levelCount)")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            .foregroundStyle(HolidayColor.red)
-            ProgressView(value: HolidayGameRules.progress(for: game.score))
-                .progressViewStyle(.linear)
-                .tint(HolidayColor.deepRed)
-                .controlSize(.mini)
-            Group {
+            // One VoiceOver stop for the score, level and what's next; the buttons stay apart.
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: "hand.raised").font(.system(size: 10.5, weight: .semibold))
+                    Text("Score \(game.score)").font(.system(size: 11.5, weight: .semibold))
+                    Spacer(minLength: 4)
+                    Text("Level \(game.level + 1) of \(game.levelCount)")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                .foregroundStyle(HolidayColor.red)
+                ProgressView(value: HolidayGameRules.progress(for: game.score))
+                    .progressViewStyle(.linear)
+                    .tint(HolidayColor.deepRed)
+                    .controlSize(.mini)
                 Text(breakdown).font(.system(size: 10.5)).foregroundStyle(.secondary)
                 Text(next).font(.system(size: 10.5)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -248,7 +249,7 @@ public struct HolidayScoreLine: View {
     /// The opened presents not used yet, as buttons, and the ones running with their time left.
     @ViewBuilder
     private var powerUpRow: some View {
-        if !holiday.stillMode, !powerUps.unused.isEmpty || !powerUps.endsAt.isEmpty {
+        if !holiday.stillMode, !powerUps.unused.isEmpty || !powerUps.running(at: holiday.now()).isEmpty {
             // Ticks every second; the time is the holiday clock's, which tests and renders set.
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 let running = powerUps.running(at: holiday.now())
@@ -315,6 +316,7 @@ public struct HolidayScoreLine: View {
         }
         guard let left = HolidayGameRules.pointsToNextLevel(from: game.score) else {
             if !powerUps.unused.isEmpty { return "Use a present below to unlock level 8." }
+            if holiday.presentsStage == .open, !powerUps.heistUnlocked { return "Open a present to unlock level 8." }
             if holiday.phase == .advent || holiday.phase == .christmasEve {
                 return "Open a present on Christmas Day to unlock level 8."
             }

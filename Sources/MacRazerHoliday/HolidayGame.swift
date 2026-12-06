@@ -97,6 +97,10 @@ public final class HolidayGame: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _, _ in MainActor.assumeIsolated { self?.restartAll() } }
             .store(in: &cancellables)
+        // Using a present can open level 8: everything showing the level hears about it.
+        powerUps?.objectWillChange
+            .sink { [weak self] in self?.objectWillChange.send() }
+            .store(in: &cancellables)
         // A new season starts at zero: the stored values are per season.
         holiday.$storageSeason.removeDuplicates().dropFirst()
             .sink { [weak self] _ in self?.load() }
@@ -149,7 +153,7 @@ public final class HolidayGame: ObservableObject {
     /// The popover opened or closed, or the Settings window came and went.
     public func setVisible(_ surface: HolidaySurface, _ visible: Bool) {
         if visible { visibleSurfaces.insert(surface) } else { visibleSurfaces.remove(surface) }
-        if !visible, let peek, spots[peek.spot]?.surface == surface { endHeist(); self.peek = nil }
+        if !visible, isOut(on: surface) { endHeist(); self.peek = nil }
         updateClickMonitor()
         restart(surface)
     }
@@ -190,7 +194,7 @@ public final class HolidayGame: ObservableObject {
         loops[surface]?.cancel()
         loops[surface] = nil
         guard holiday.isFestive, !holiday.stillMode, visibleSurfaces.contains(surface) else {
-            if let peek, !peekIsPinned, spots[peek.spot]?.surface == surface { endHeist(); self.peek = nil }
+            if !peekIsPinned, isOut(on: surface) { endHeist(); self.peek = nil }
             return
         }
         loops[surface] = Task { [weak self] in await self?.run(surface) }
@@ -210,7 +214,8 @@ public final class HolidayGame: ObservableObject {
             }
             guard !Task.isCancelled, let spot else { return }
             if surface == .popover, isHeistLevel, random() < 1 / Double(HolidayGameRules.heistOneIn),
-               let other = eligibleSpots(on: surface).filter({ $0 != spot }).first {
+               case let others = eligibleSpots(on: surface).filter({ $0 != spot }), !others.isEmpty {
+                let other = others[min(Int(random() * Double(others.count)), others.count - 1)]
                 await runHeist(on: surface, scrooge: spot, apprentice: other)
                 if Task.isCancelled { return }
                 continue
@@ -271,7 +276,14 @@ public final class HolidayGame: ObservableObject {
         peek = him
         partner = boy
         try? await Task.sleep(for: .seconds(seconds))
+        // Cut short (a wake, midnight, the popover closing): both go back in, nothing said.
+        if Task.isCancelled { endHeist(); return }
         heistTimedOut(him, boy)
+    }
+
+    /// A character, or the heist's apprentice, out on this surface.
+    private func isOut(on surface: HolidaySurface) -> Bool {
+        [peek, partner].contains { $0.map { spots[$0.spot]?.surface == surface } ?? false }
     }
 
     /// Time's up for this heist. Foiled meanwhile, `caughtInHeist` already ended it.
