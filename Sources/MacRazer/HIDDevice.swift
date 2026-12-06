@@ -172,7 +172,19 @@ final class HIDDevice {
     /// needed, and CoreBluetooth (with its permission prompt) stays away from everyone who
     /// has no such mouse. Models without Bluetooth control are recognised by name so the UI
     /// can explain why and prompt switching to 2.4GHz / USB-C.
-    static func bluetoothRazerMouse() -> BluetoothMouse? {
+    static func bluetoothRazerMouse(preferring name: String? = nil) -> BluetoothMouse? {
+        pick(bluetoothRazerMice(), preferring: name)
+    }
+
+    /// The mouse named `name` when there's one, else one MacRazer can control, else the
+    /// first. Pure, so the choice is tested without devices.
+    static func pick(_ found: [BluetoothMouse], preferring name: String?) -> BluetoothMouse? {
+        if let name, let named = found.first(where: { $0.name == name }) { return named }
+        return found.first { $0.controllablePID != nil } ?? found.first
+    }
+
+    /// Every Razer mouse macOS has on Bluetooth (`classifyBluetoothMouse`).
+    static func bluetoothRazerMice() -> [BluetoothMouse] {
         // Generic Desktop (0x01) / Mouse (0x02), any vendor — the BLE mouse isn't VID 0x1532.
         let found = devices(matching: [
             kIOHIDDeviceUsagePageKey as String: 0x01,
@@ -185,7 +197,7 @@ final class HIDDevice {
                                           primaryUsageIsMouse: intProp(dev, kIOHIDPrimaryUsagePageKey) == 0x01
                                               && intProp(dev, kIOHIDPrimaryUsageKey) == 0x02)
         }
-        return found.first { $0.controllablePID != nil } ?? found.first
+        return found
     }
 
     /// Whether a Bluetooth HID mouse is a Razer one, and one we can control. Control needs

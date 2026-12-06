@@ -201,15 +201,22 @@ extension DeviceTestSteps {
         return allBack
     }
 
+    /// What `bluetoothChecks` came back with.
+    enum ChecksResult: Equatable {
+        case ran(dpi: DeviceReport.StepRecord<DeviceReport.DPIData>,
+                 lighting: DeviceReport.StepRecord<DeviceReport.LightingData>)
+        /// The mouse couldn't be reached over Razer's service, so nothing was asked or
+        /// written. Says nothing about DPI or lighting: the person can try again.
+        case unreached(String)
+    }
+
     /// Both checks over one connection to the mouse macOS lists as `name`. Blocks for as long
     /// as they take: call it off the main thread.
-    static func bluetoothChecks(name: String, seconds: Double = 3)
-        -> (dpi: DeviceReport.StepRecord<DeviceReport.DPIData>,
-            lighting: DeviceReport.StepRecord<DeviceReport.LightingData>) {
+    static func bluetoothChecks(name: String, seconds: Double = 3) -> ChecksResult {
         let (result, error) = BluetoothProbe.check(hidName: name) { channel in
             (bluetoothDPI(channel), bluetoothLighting(channel, seconds: seconds))
         }
-        if let result { return result }
-        return (.init(outcome: .failed, error: error), .init(outcome: .failed, error: error))
+        guard let result else { return .unreached(error ?? "MacRazer couldn't reach the mouse over Bluetooth.") }
+        return .ran(dpi: result.0, lighting: result.1)
     }
 }

@@ -210,7 +210,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                 // in (the intro offers it only without one). Not over a run already under way.
                 let model = self.deviceTestWindow.model
                 if DeviceTestModel.startsBluetoothDirectly(stage: model.stage, running: model.running) {
-                    model.startBluetooth()
+                    // The mouse the notice names, not another one on Bluetooth that MacRazer
+                    // can control.
+                    model.startBluetooth(preferring: self.controller.bluetoothMouse?.name)
                 }
             },
             onTestAccessory: { [weak self] accessory in

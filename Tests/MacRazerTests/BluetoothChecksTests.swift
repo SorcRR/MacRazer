@@ -275,4 +275,15 @@ final class BluetoothChecksTests: XCTestCase {
         XCTAssertEqual(DeviceTestModel.bluetoothOffer(bluetoothMouse: "BSK V3 X HS", usbPlugged: true, usbAnswering: false,
                                                       blocker: .heldByAnotherApp), .none)
     }
+
+    /// The popover's notice names the mouse MacRazer can't control: that one is tested, even
+    /// with a controllable one on Bluetooth too.
+    func testThePopoverTestsTheMouseItsNoticeNames() {
+        let cobraHS = HIDDevice.BluetoothMouse(name: "Cobra HS", controllablePID: 0x00DC)
+        let cobraPro = HIDDevice.BluetoothMouse(name: "Cobra Pro", controllablePID: nil)
+        XCTAssertEqual(HIDDevice.pick([cobraHS, cobraPro], preferring: "Cobra Pro"), cobraPro)
+        XCTAssertEqual(HIDDevice.pick([cobraPro, cobraHS], preferring: nil), cobraHS, "else the controllable one")
+        XCTAssertEqual(HIDDevice.pick([cobraPro], preferring: "Gone"), cobraPro, "a name no longer listed")
+        XCTAssertNil(HIDDevice.pick([], preferring: "Cobra Pro"))
+    }
 }
