@@ -38,6 +38,8 @@ expect rough edges until 1.0.
 - **Thunderbolt 5 Dock Chroma and Huntsman Mini lighting are confirmed.** Each passed a
   lighting test: the brightness dimmed and came back, and a static red landed. Their cards no
   longer ask for a test. The Huntsman Mini's JP layout still does.
+- **Viper V4 Pro polling rate on its dongle is confirmed.** Two more device tests set 500 Hz
+  and put the rate back, for three passes in all. The dongle no longer asks for a test.
 - **The Santa leaderboard shows every player.** It showed the top ten, then your own row after
   a gap. Now the list has everyone, best first, with your row in its place, and the page
   scrolls once it's taller than the popover. It needs the Worker from the same day, which
