@@ -270,8 +270,10 @@ enum RazerDevices {
         // twice, on onboard slot 1 with no Razer software running: LOGO and SCROLL dimmed, a
         // static red landed, and everything came back. The one miss (neither dim nor red seen)
         // looks like the same mouse nine minutes earlier, on slot 2 with Razer's services
-        // running. Either could explain it, so it isn't counted. The firmware echoed a 45000
-        // DPI write; 30000 is the vendor spec.
+        // running. Either could explain it, so it isn't counted. The owner later confirmed
+        // that run was theirs, with Synapse for Mac installed: MacRazer couldn't change anything
+        // then, and everything passed once Synapse was uninstalled. So the miss was Synapse,
+        // not the slot. The firmware echoed a 45000 DPI write; 30000 is the vendor spec.
         .init(pid: 0x00B0, name: "Razer Cobra Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobraPro, dischargeCurveModelKey: nil),
         // OpenRazer uses 0xFF for the Atheris, but 0x1f is what this app was hardware-tested
         // with (README) — verified behavior wins over the reference here.
@@ -349,6 +351,10 @@ enum RazerDevices {
         // Another 0.10.0 report (firmware v1.7, 2026-11-23, also through a Mouse Dock) passed:
         // every zone took the red and the owner saw it. One each way on 0.10.0, so it still
         // waits.
+        // Three 0.12.1 reports (2026-12-06, two owners, firmware v1.3 and v1.7, no Razer
+        // software running) all failed: the red never showed. On v1.7 the dim showed; on v1.3
+        // brightness read 0 before the test, and the owner saw no dim either. Lighting stays
+        // hidden.
         .init(pid: 0x0088, name: "Razer Basilisk Ultimate (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its cable (two in-app reports on 0.9.0, firmware v1.3 and v1.8, no credit given):
         // battery (charging), DPI and stages, and polling passed with 0x1f, and every id
@@ -437,6 +443,9 @@ enum RazerDevices {
         // Three 0.11.0 reports (2026-11-30, three owners) with red sent to 0x00 only: it
         // showed over breathing, not over spectrum (one fail, one owner couldn't tell). The
         // zone read answers on 0x0A too, so effects now go there as well. Still unverified.
+        // The first report since (0.12.1, firmware v1.0, 2026-12-05, no credit given) passed:
+        // the red showed and the effect came back. One pass with the 0x0A change; it waits
+        // for a second.
         .init(pid: 0x00C8, name: "Razer Pro Click V2 Vertical Edition", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false, model: RazerDevices.proClickV2Vertical),
         // Naga Pro over the dongle (#69): battery, DPI and stages, polling, static color and
         // brightness all passed the in-app test with 0x1f. 0xFF and 0x80 time out. It has
@@ -468,6 +477,12 @@ enum RazerDevices {
         // that isn't active is acked and changes nothing, which would explain both misses.
         // Lighting is hidden until a report shows it working. Its effects also go to each
         // zone (`effectZones`), in case ZERO_LED is the problem instead.
+        // Three 0.12.1 reports (2026-12-05 and 12-06, active slot 1 in all, no credit given).
+        // One passed: dim and red both seen, with Razer's helper services running but not the
+        // Synapse app. One missed the red again, with the Synapse app itself running ("Razer"
+        // in its software list). The third skipped the lighting question. So slot 1 alone
+        // doesn't fix it, and Synapse putting its own colours back is the likelier cause of
+        // the misses. Two passes to three misses: lighting stays hidden for now.
         .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery], sideKeysTypeNumbers: true),
         // Naga Classic Edition (in-app report on 0.10.0, firmware v1.0, credit spellbook):
         // wired only, so no battery (0x05). DPI and stages, polling and lighting passed with
@@ -529,6 +544,10 @@ enum RazerDevices {
         // test passes it, and 1000 Hz is its top rate (HyperSpeed). The 26000 DPI
         // ceiling is the app's default for unknown models, not a measured value. The name has
         // no "(Wireless)": usage stats count models by it, and 0.6 already sent it this way.
+        // A 0.12.1 report (firmware v1.0, 2026-12-06, no credit given) got 0x05 from
+        // polling_rate2 too, so the test marked polling as not on this mouse. The cable takes
+        // polling_rate2, so the dongle may simply fix the rate. One report: polling stays
+        // unverified until another dongle says the same.
         .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true),
         // Basilisk V4 Pro over the dongle (in-app report, no credit given): battery, DPI and
         // stages, static color and brightness passed with 0x1f. LOGO and SCROLL answer
@@ -601,7 +620,11 @@ enum RazerDevices {
         // 1000 Hz, set 500 Hz, read 500 back and put 1000 back. One pass to two fails, and the
         // fails differ in firmware and starting rate, so the picker shows again but polling
         // stays unverified: the device test keeps asking until more reports confirm it.
-        .init(pid: 0x00E6, name: "Razer Viper V4 Pro (Wireless)", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000, notOnMouse: [.lighting]),
+        // Two more passes (2026-12-05 and 12-06, no credit given): firmware v1.2 on 0.12.1 and
+        // v1.1 on 0.10.0, each 1000 Hz to 500 and back. Three passes on v1.1 and v1.2 against
+        // the two v1.4 misses from one owner, which started at 8000 Hz. Polling is verified;
+        // a v1.4 mouse at 8000 Hz is the case to watch for in issue reports.
+        .init(pid: 0x00E6, name: "Razer Viper V4 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000, notOnMouse: [.lighting]),
         // Basilisk V4 HyperSpeed on the cable (two in-app reports, no credit given): battery and
         // DPI and stages passed with 0x1f, and every id answers. As over the dongle, every LED
         // group refuses brightness and the classic polling command answers 0x05. Its control

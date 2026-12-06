@@ -460,7 +460,7 @@ final class RazerDevicesTests: XCTestCase {
     /// A polling_rate2 mouse is asked about polling like any other: the test sends the newer
     /// command there, so a report can confirm it.
     func testPollingRate2MiceAreAskedAboutPolling() {
-        for pid in [0x00EA, 0x00E6] {
+        for pid in [0x00EA] {
             let ask = RazerDevices.ask(pid: pid)
             XCTAssertEqual(RazerDevices.unverified(pid: pid), [.polling], String(pid, radix: 16))
             XCTAssertEqual(ask.here, [.polling], String(pid, radix: 16))
@@ -526,7 +526,8 @@ final class RazerDevicesTests: XCTestCase {
     /// From the November reports: the other link of the Viper V4 Pro and Basilisk V4
     /// HyperSpeed, and four mice new to the registry.
     func testNovemberReportedMice() {
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x00E6), [.polling])
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00E6), [], "its dongle's polling passed since")
+        XCTAssertEqual(RazerDevices.support(pid: 0x00E6), .full)
         XCTAssertEqual(RazerDevices.unverified(pid: 0x00EB), [], "the cable's polling passed since")
         for pid in [0x00E6, 0x00EB] {
             XCTAssertTrue(RazerDevices.hasBattery(pid: pid))
@@ -689,12 +690,12 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertFalse(RazerDevices.usesPollingRate2(pid: 0x008D))
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x008D), [Razer.logoLed, Razer.scrollLed])
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x008D), 20000)
-        // Viper V4 Pro: the cable passed polling; the dongle passed once (fw v1.2) after two fails.
+        // Viper V4 Pro: the cable passed polling; the dongle passed three times after two fails.
         XCTAssertEqual(RazerDevices.support(pid: 0x00E5), .full)
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x00E6), [.polling])
-        XCTAssertFalse(RazerDevices.ignoresPollingWrites(pid: 0x00E6), "the picker shows again")
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00E6), [])
+        XCTAssertFalse(RazerDevices.ignoresPollingWrites(pid: 0x00E6), "the picker shows")
         XCTAssertFalse(RazerDevices.ignoresPollingWrites(pid: 0x00E5))
-        XCTAssertTrue(RazerDevices.ask(pid: 0x00E6).needsReport, "the test still tries polling")
+        XCTAssertFalse(RazerDevices.ask(pid: 0x00E6).needsReport, "nothing left to test on the dongle")
         // The Joro is a keyboard, so it's never taken for the mouse.
         XCTAssertEqual(RazerAccessories.info(pid: 0x02CD)?.kind, .keyboard)
         XCTAssertNil(RazerDevices.info(pid: 0x02CD))
