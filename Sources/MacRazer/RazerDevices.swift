@@ -624,8 +624,8 @@ enum RazerDevices {
         // Two more passes (2026-12-05 and 12-06, no credit given): firmware v1.2 on 0.12.1 and
         // v1.1 on 0.10.0, each 1000 Hz to 500 and back. Three passes on v1.1 and v1.2 (the two
         // v1.2 ones may be one owner) against the two v1.4 misses from one owner, which
-        // started at 8000 Hz. Polling is verified;
-        // a v1.4 mouse at 8000 Hz is the case to watch for in issue reports.
+        // started at 8000 Hz. Polling is verified; a v1.4 mouse at 8000 Hz is the case to
+        // watch for in issue reports.
         .init(pid: 0x00E6, name: "Razer Viper V4 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000, notOnMouse: [.lighting]),
         // Basilisk V4 HyperSpeed on the cable (two in-app reports, no credit given): battery and
         // DPI and stages passed with 0x1f, and every id answers. As over the dongle, every LED
