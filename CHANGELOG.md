@@ -13,6 +13,9 @@ expect rough edges until 1.0.
   suggests quitting or uninstalling it. When the mouse works, it says nothing: Synapse sits
   fine beside MacRazer on some Macs. The device test also warns on its first screen, so you
   can quit it before you start.
+- **Cobra Pro over Bluetooth.** MacRazer now knows the Cobra Pro's Bluetooth ID, so it shows
+  the battery there. DPI and lighting answered a Bluetooth test but haven't been set over
+  Bluetooth yet, so they wait for a test with the new checks. Thanks to Eduard for the report.
 - **Viper Mini Signature Edition on its dongle.** Battery, DPI and polling rate passed a
   device test over the dongle, as they did on the cable. It has no lighting.
 - **The Bluetooth test can check DPI and lighting.** After its reads, it offers to run two

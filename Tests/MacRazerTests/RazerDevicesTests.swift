@@ -471,6 +471,20 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.support(pid: 0x0039), .full)
     }
 
+    /// Eduard's read-only Bluetooth test confirmed the battery. DPI and lighting wait for a
+    /// Bluetooth test with its checks. Its dongle has confirmed everything.
+    func testCobraProBluetooth() {
+        XCTAssertEqual(RazerDevices.connection(pid: 0x00B1), .bluetooth)
+        XCTAssertTrue(RazerDevices.hasBattery(pid: 0x00B1))
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00B1), "hidden until its Bluetooth lighting is checked")
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00B1), [.dpi, .lighting])
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00B1), RazerDevices.maxDPI(pid: 0x00B0))
+        XCTAssertEqual(RazerDevices.support(pid: 0x00B1), .partly(works: [.battery], missing: [.dpi, .lighting]))
+        XCTAssertFalse(RazerDevices.writesDPI(pid: 0x00B1), "nobody has set its DPI over Bluetooth")
+        XCTAssertTrue(RazerDevices.ask(pid: 0x00B1).needsReport, "a Bluetooth test with its checks can confirm both")
+        XCTAssertEqual(RazerDevices.ask(pid: 0x00B1).here, [.dpi, .lighting])
+    }
+
     /// Over Bluetooth the battery is confirmed. DPI and lighting wait for a Bluetooth test with
     /// its checks, which set them the way the app does there.
     func testBasiliskV3Pro35KBluetooth() {
@@ -750,7 +764,7 @@ final class RazerDevicesTests: XCTestCase {
     /// The Bluetooth Cobra HyperSpeed is the same mouse as the dongle one: same LED for
     /// brightness (verified over BLE: LOGO answers, SCROLL refuses) and same discharge curve.
     func testBluetoothCobraHyperSpeed() {
-        XCTAssertEqual(RazerDevices.bluetoothPIDs, [0x00BA, 0x00CE, 0x00DC, 0x00EC])
+        XCTAssertEqual(RazerDevices.bluetoothPIDs, [0x00B1, 0x00BA, 0x00CE, 0x00DC, 0x00EC])
         XCTAssertEqual(RazerDevices.bluetoothModelNames, ["Razer Cobra HyperSpeed", "Razer Basilisk V3 X HyperSpeed"],
                        "user-facing text names the model, not the link")
         XCTAssertEqual(RazerDevices.brightnessLed(pid: 0x00DC), Razer.logoLed)
