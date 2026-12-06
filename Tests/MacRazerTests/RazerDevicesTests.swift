@@ -205,7 +205,7 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00CF), [])
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x00CF), "brightness and colour answered, so it's offered")
         XCTAssertEqual(RazerDevices.verified(pid: 0x00C5), [.battery, .dpi, .polling], "no lighting on the mouse at all")
-        XCTAssertEqual(RazerDevices.verified(pid: 0x0067), [.dpi, .polling], "wired only: no battery, lighting hidden")
+        XCTAssertEqual(RazerDevices.verified(pid: 0x0067), [.dpi, .polling, .lighting], "wired only: no battery")
         XCTAssertEqual(RazerDevices.verified(pid: 0x0078), [.dpi, .polling, .lighting], "Viper: wired only, no battery")
         XCTAssertEqual(RazerDevices.verified(pid: 0x0080), [.battery, .dpi, .polling], "Pro Click: no lighting")
         XCTAssertEqual(RazerDevices.unverified(pid: 0x00EB), [], "Basilisk V4 HyperSpeed cable: polling_rate2 passed")
@@ -551,10 +551,10 @@ final class RazerDevicesTests: XCTestCase {
             XCTAssertEqual(RazerDevices.info(pid: pid)?.notOnMouse, [])
             XCTAssertEqual(RazerDevices.effectLeds(pid: pid), [Razer.zeroLed, Razer.underglowLed])
         }
-        // Naga Trinity: two reports of three saw no dim and no red, so lighting is hidden
-        // and its effects go to each zone.
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x0067), [.lighting])
-        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x0067))
+        // Naga Trinity: a full pass with no Razer software running; the misses had it running.
+        // Lighting is on, and its effects go to each zone.
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x0067), [])
+        XCTAssertTrue(RazerDevices.hasLighting(pid: 0x0067))
         XCTAssertEqual(RazerDevices.effectLeds(pid: 0x0067), [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed])
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00D1), [.init(connection: .wired, missing: [.lighting])], "the cable still needs the light")
 

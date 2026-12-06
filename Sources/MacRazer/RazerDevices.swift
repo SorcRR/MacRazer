@@ -475,7 +475,7 @@ enum RazerDevices {
         // three onboard slots with slot 2 active, while every write names slot 1 (the first
         // argument, OpenRazer's VARSTORE). On the Basilisk V4 Pro (PR #55) a write to a slot
         // that isn't active is acked and changes nothing, which would explain both misses.
-        // Lighting is hidden until a report shows it working. Its effects also go to each
+        // Lighting was hidden until a report showed it working. Its effects also go to each
         // zone (`effectZones`), in case ZERO_LED is the problem instead.
         // Three 0.12.1 reports (2026-12-05 and 12-06, active slot 1 in all, no credit given).
         // One passed: dim and red both seen, with Razer's helper services running but not the
@@ -484,7 +484,12 @@ enum RazerDevices {
         // doesn't fix it, and Synapse putting its own colours back is the likelier cause of
         // the misses. With a 0.12.0 miss (2026-12-05, slot 1, Razer services running), that
         // is two passes to four misses: lighting stays hidden for now.
-        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery], sideKeysTypeNumbers: true),
+        // Two more 0.12.1 reports (2026-12-06, slot 1 in both). On macOS 14.5 with no Razer
+        // software running, a full pass: dim and red on the logo, scroll wheel and side. On
+        // another Mac with Razer's services running, the red was missed again, and a Huntsman
+        // Mini on that same Mac missed its red too. The misses line up with Razer's software,
+        // not the mouse, so lighting is on at three passes to five misses.
+        .init(pid: 0x0067, name: "Razer Naga Trinity", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery], sideKeysTypeNumbers: true),
         // Naga Classic Edition (in-app report on 0.10.0, firmware v1.0, credit spellbook):
         // wired only, so no battery (0x05). DPI and stages, polling and lighting passed with
         // 0x1f. LOGO and SCROLL answer brightness, both dimmed and came back, and the red
