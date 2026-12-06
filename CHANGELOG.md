@@ -7,6 +7,16 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Presents are power-ups.** From Christmas Day until the season ends, each opened present
+  can be used once, from the score card, for two minutes. Every gift is one of three: Slow-mo
+  (characters stay out half as long again), Rush (no wait between peeks) or Lucky (every other
+  peek is Rudolph or Little Krampus). The golden mouse and golden chocolate are all three at
+  once. A running one shows with its time left, and using the same kind again adds two minutes.
+- **Level 8: Scrooge heists.** It opens for a player at level 7 who has used a present. Now
+  and then, Scrooge and his apprentice peek out of two cards at the same time. Catch both
+  before they hide to foil the heist for +10; catch only one and they get away. Foiled heists
+  count on the leaderboard and in January's thank-you window. Needs the Worker from the same
+  day, which stores the new count; older apps keep working against it unchanged.
 - **Viper Mini Signature Edition on its dongle.** Battery, DPI and polling rate passed a
   device test over the dongle, as they did on the cable. It has no lighting.
 

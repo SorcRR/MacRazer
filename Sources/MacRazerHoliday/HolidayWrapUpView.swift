@@ -163,7 +163,8 @@ struct WrapUpSnow: View {
     }
 }
 
-/// The four characters with how many of each were caught.
+/// The four characters with how many of each were caught, and Scrooge's heists foiled for
+/// someone who reached level 8.
 struct CatchStats: View {
     let counts: [HolidayCharacter: Int]
     var dark = true
@@ -171,7 +172,7 @@ struct CatchStats: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(HolidayCharacter.allCases, id: \.self) { character in
+            ForEach(HolidayCharacter.allCases.filter { $0 != .scrooge || (counts[.scrooge] ?? 0) > 0 }, id: \.self) { character in
                 let n = counts[character] ?? 0
                 Group {
                     if compact {
@@ -206,6 +207,7 @@ struct CatchStats: View {
         case .reindeer: "Rudolph"
         case .elf: "Elves"
         case .krampus: "Krampus"
+        case .scrooge: "Heists"
         }
     }
 }

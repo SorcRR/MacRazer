@@ -127,6 +127,7 @@ public struct HolidayScoreLine: View {
     @ObservedObject private var holiday = Holiday.shared
     @ObservedObject private var game = HolidayGame.shared
     @ObservedObject private var leaderboard = HolidayLeaderboard.shared
+    @ObservedObject private var powerUps = HolidayPowerUps.shared
     private let onLeaderboard: (() -> Void)?
 
     /// `onLeaderboard` opens the leaderboard page; the link shows only while there is one.
@@ -224,7 +225,7 @@ public struct HolidayScoreLine: View {
                 Image(systemName: "hand.raised").font(.system(size: 10.5, weight: .semibold))
                 Text("Score \(game.score)").font(.system(size: 11.5, weight: .semibold))
                 Spacer(minLength: 4)
-                Text("Level \(game.level + 1) of \(HolidayGameRules.levelThresholds.count)")
+                Text("Level \(game.level + 1) of \(game.levelCount)")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             .foregroundStyle(HolidayColor.red)
@@ -232,10 +233,54 @@ public struct HolidayScoreLine: View {
                 .progressViewStyle(.linear)
                 .tint(HolidayColor.deepRed)
                 .controlSize(.mini)
-            Text(breakdown).font(.system(size: 10.5)).foregroundStyle(.secondary)
-            Text(next).font(.system(size: 10.5)).foregroundStyle(.secondary)
+            Group {
+                Text(breakdown).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                Text(next).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            powerUpRow
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Power-ups
+
+    /// The opened presents not used yet, as buttons, and the ones running with their time left.
+    @ViewBuilder
+    private var powerUpRow: some View {
+        if !holiday.stillMode, !powerUps.unused.isEmpty || !powerUps.endsAt.isEmpty {
+            // Ticks every second; the time is the holiday clock's, which tests and renders set.
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let running = powerUps.running(at: holiday.now())
+                if !powerUps.unused.isEmpty || !running.isEmpty {
+                    HolidayFlowRow(spacing: 5) {
+                        ForEach(running, id: \.kind) { item in
+                            Label("\(item.kind.name) \(Self.clock(item.left))", systemImage: item.kind.symbol)
+                                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(HolidayColor.blush)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(HolidayColor.deepRed, in: Capsule())
+                                .accessibilityLabel("\(item.kind.name) running, \(Int(item.left)) seconds left. \(item.kind.effect)")
+                        }
+                        ForEach(powerUps.unused, id: \.box) { item in
+                            Button { powerUps.use(item.box) } label: {
+                                Text("\(item.gift.emoji) Use: \(item.gift.powerUpName)")
+                            }
+                            .buttonStyle(HolidayPillButton(filled: true))
+                            .help(item.gift.powerUps.map(\.effect).joined(separator: ". ") + ", for two minutes.")
+                            .accessibilityLabel("Use \(item.gift.name): \(item.gift.powerUpName), for two minutes")
+                        }
+                    }
+                    .padding(.top, 3)
+                }
+            }
+        }
+    }
+
+    /// "1:42".
+    static func clock(_ seconds: TimeInterval) -> String {
+        let s = max(0, Int(seconds.rounded(.up)))
+        return "\(s / 60):" + String(format: "%02d", s % 60)
     }
 
     private var link: some View {
@@ -265,7 +310,14 @@ public struct HolidayScoreLine: View {
 
     /// Past the last level the bar stays full, so this says what's left to play for.
     private var next: String {
+        if game.isHeistLevel {
+            return "Level 8: Scrooge and his apprentice peek out together. Catch both for +10."
+        }
         guard let left = HolidayGameRules.pointsToNextLevel(from: game.score) else {
+            if !powerUps.unused.isEmpty { return "Use a present below to unlock level 8." }
+            if holiday.phase == .advent || holiday.phase == .christmasEve {
+                return "Open a present on Christmas Day to unlock level 8."
+            }
             return leaderboard.rank == 1 ? "All levels completed. Keep catching to hold 1st place."
                 : "All levels completed. Keep catching to compete for 1st place."
         }
@@ -317,7 +369,7 @@ public struct HolidaySettingsRow: View {
                     .padding(.top, 4)
                 }
                 if game.score > 0 {
-                    Text("Score \(game.score) · Level \(game.level + 1) of \(HolidayGameRules.levelThresholds.count)")
+                    Text("Score \(game.score) · Level \(game.level + 1) of \(game.levelCount)")
                         .font(.system(size: 11)).foregroundStyle(HolidayColor.red)
                         .padding(.leading, 24)
                 }
@@ -341,7 +393,7 @@ struct HolidayCastFaces: View {
 
     var body: some View {
         HStack(spacing: -size * 0.25) {
-            ForEach(HolidayCharacter.allCases, id: \.self) { character in
+            ForEach(HolidayCharacter.allCases.filter { $0 != .scrooge }, id: \.self) { character in
                 HolidayCharacterArt(character: character).frame(width: size, height: size)
             }
         }
