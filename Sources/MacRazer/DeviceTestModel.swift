@@ -559,6 +559,8 @@ final class DeviceTestModel: ObservableObject {
         endSession()
     }
 
+    nonisolated static let droppedNote = "Your mouse went off Bluetooth during the checks. Its DPI or lights may not be back yet. Check them, then try again."
+
     /// The Bluetooth test's reads found something its checks can change.
     var offersBluetoothChecks: Bool {
         stage == .bluetooth && !running && !bluetoothChecksRan
@@ -597,7 +599,12 @@ final class DeviceTestModel: ObservableObject {
                 // Nothing was asked, so the report keeps what the reads found, and the offer
                 // comes back to try again.
                 bluetoothChecksRan = false
-                bluetoothChecksProblem = problem
+                bluetoothChecksProblem = "The checks couldn't reach your mouse, so nothing was changed. " + problem
+            case .dropped:
+                // Answers that stopped partway say nothing about the mouse: kept out of the
+                // report, and offered again.
+                bluetoothChecksRan = false
+                bluetoothChecksProblem = Self.droppedNote
             }
         }
         endSession()

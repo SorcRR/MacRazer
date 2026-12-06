@@ -51,8 +51,17 @@ extension DeviceTestSteps {
     static func bluetoothDPI(_ channel: BluetoothWriteChannel) -> DeviceReport.StepRecord<DeviceReport.DPIData> {
         var record = DeviceReport.StepRecord<DeviceReport.DPIData>()
         var data = DeviceReport.DPIData()
+        let raw: [UInt8]
         do {
-            let raw = Array(try channel.read(.dpiStagesGet))
+            raw = Array(try channel.read(.dpiStagesGet))
+        } catch {
+            // A mouse that refuses the stage read has no DPI stages over Bluetooth: missing,
+            // not broken. A timeout says nothing, so that one fails.
+            record.error = String(describing: error)
+            record.outcome = DeviceProbe.isRefusal(error) ? .notSupported : .failed
+            return record
+        }
+        do {
             let original = try BLEProtocol.DPIStageTable(decoding: raw)
             data.original = original.values[original.active]
             data.stages = original.values
@@ -208,15 +217,26 @@ extension DeviceTestSteps {
         /// The mouse couldn't be reached over Razer's service, so nothing was asked or
         /// written. Says nothing about DPI or lighting: the person can try again.
         case unreached(String)
+        /// The mouse went off Bluetooth partway. What ran says nothing about the mouse, and
+        /// the restores may not have reached it.
+        case dropped
+    }
+
+    /// What a run of the checks amounts to, from what `BluetoothProbe.check` returned.
+    static func checksResult(_ result: (DeviceReport.StepRecord<DeviceReport.DPIData>,
+                                        DeviceReport.StepRecord<DeviceReport.LightingData>)?,
+                             error: String?, dropped: Bool) -> ChecksResult {
+        guard let result else { return .unreached(error ?? "MacRazer couldn't reach the mouse over Bluetooth.") }
+        if dropped { return .dropped }
+        return .ran(dpi: result.0, lighting: result.1)
     }
 
     /// Both checks over one connection to the mouse macOS lists as `name`. Blocks for as long
     /// as they take: call it off the main thread.
     static func bluetoothChecks(name: String, seconds: Double = 3) -> ChecksResult {
-        let (result, error) = BluetoothProbe.check(hidName: name) { channel in
+        let (result, error, dropped) = BluetoothProbe.check(hidName: name) { channel in
             (bluetoothDPI(channel), bluetoothLighting(channel, seconds: seconds))
         }
-        guard let result else { return .unreached(error ?? "MacRazer couldn't reach the mouse over Bluetooth.") }
-        return .ran(dpi: result.0, lighting: result.1)
+        return checksResult(result, error: error, dropped: dropped)
     }
 }

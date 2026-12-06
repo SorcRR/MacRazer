@@ -117,11 +117,32 @@ final class BluetoothChecksTests: XCTestCase {
         XCTAssertEqual(mouse.writes.count, 2, "the test stage, then the original")
     }
 
-    func testDPIWithNoStageTableFails() {
+    /// A mouse that refuses the stage read has no stages over Bluetooth: not supported, not broken.
+    func testDPIWithNoStageTableIsNotSupported() {
         let mouse = cobra()
         mouse.stages = nil
-        XCTAssertEqual(DeviceTestSteps.bluetoothDPI(mouse).outcome, .failed)
+        XCTAssertEqual(DeviceTestSteps.bluetoothDPI(mouse).outcome, .notSupported)
         XCTAssertEqual(mouse.writes, [])
+    }
+
+    /// A stage read that times out says nothing about the mouse, so it fails.
+    func testDPIWhoseStageReadTimesOutFails() {
+        final class Silent: BluetoothWriteChannel {
+            func read(_ key: BLEProtocol.Key) throws -> Data { throw HIDDevice.HIDError.timeout }
+            func write(_ key: BLEProtocol.Key, payload: [UInt8]) throws { XCTFail("wrote") }
+        }
+        XCTAssertEqual(DeviceTestSteps.bluetoothDPI(Silent()).outcome, .failed)
+    }
+
+    /// Checks cut short by the mouse leaving Bluetooth never reach the report.
+    func testChecksResult() {
+        let dpi = DeviceReport.StepRecord<DeviceReport.DPIData>(outcome: .failed)
+        let lighting = DeviceReport.StepRecord<DeviceReport.LightingData>(outcome: .skipped)
+        XCTAssertEqual(DeviceTestSteps.checksResult((dpi, lighting), error: nil, dropped: false), .ran(dpi: dpi, lighting: lighting))
+        XCTAssertEqual(DeviceTestSteps.checksResult((dpi, lighting), error: nil, dropped: true), .dropped)
+        XCTAssertEqual(DeviceTestSteps.checksResult(nil, error: "Bluetooth is off.", dropped: false), .unreached("Bluetooth is off."))
+        XCTAssertEqual(DeviceTestSteps.checksResult(nil, error: nil, dropped: false),
+                       .unreached("MacRazer couldn't reach the mouse over Bluetooth."))
     }
 
     // MARK: Lighting

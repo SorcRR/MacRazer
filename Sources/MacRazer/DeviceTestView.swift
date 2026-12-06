@@ -242,7 +242,7 @@ struct DeviceTestView: View {
                     Text("Your mouse answered. MacRazer can switch it to its next DPI stage and back. Then it turns the lights dark, then red, for three seconds each. Red is only tried if your lights are one plain colour, which MacRazer can put back. Everything goes back afterwards.")
                         .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if let problem = model.bluetoothChecksProblem {
-                        Text("The checks couldn't reach your mouse, so nothing was changed. \(problem)")
+                        Text(problem)
                             .font(.system(size: 12)).foregroundStyle(Color.batteryMid)
                             .fixedSize(horizontal: false, vertical: true)
                     }

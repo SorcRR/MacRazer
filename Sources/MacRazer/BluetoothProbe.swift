@@ -49,6 +49,8 @@ final class BluetoothProbe: NSObject, BluetoothWriteChannel, @unchecked Sendable
     private var data = DeviceReport.BluetoothData()
     private var pending: Exchange?
     private var nextID: UInt8 = 0xF0
+    /// The mouse went off Bluetooth after setup, before `close`.
+    private var dropped = false
 
     private final class Exchange: @unchecked Sendable {
         var frames: [Data]
@@ -92,18 +94,22 @@ final class BluetoothProbe: NSObject, BluetoothWriteChannel, @unchecked Sendable
     /// Connects as `describe` does and runs `body` over Razer's service, for the checks that
     /// write. Nil when the mouse couldn't be reached there, with the reason. Blocks: call it off
     /// the main thread.
-    static func check<T>(hidName: String, _ body: (BluetoothWriteChannel) -> T) -> (result: T?, error: String?) {
+    /// `dropped` says the mouse went off Bluetooth while `body` ran, so its answers stopped
+    /// partway: they say nothing about the mouse.
+    static func check<T>(hidName: String, _ body: (BluetoothWriteChannel) -> T) -> (result: T?, error: String?, dropped: Bool) {
         let probe = BluetoothProbe()
         defer { probe.close() }
         do {
             try probe.connect(hidName: hidName)
         } catch {
-            return (nil, String(describing: error))
+            return (nil, String(describing: error), false)
         }
         guard probe.queue.sync(execute: { probe.writeCharacteristic != nil && probe.notifyReady }) else {
-            return (nil, probe.queue.sync { probe.data.error } ?? "No Razer control service over Bluetooth.")
+            return (nil, probe.queue.sync { probe.data.error } ?? "No Razer control service over Bluetooth.", false)
         }
-        return (body(probe), nil)
+        probe.queue.sync { probe.dropped = false }
+        let result = body(probe)
+        return (result, nil, probe.queue.sync { probe.dropped })
     }
 
     private func connect(hidName: String) throws {
@@ -225,6 +231,7 @@ extension BluetoothProbe: CBCentralManagerDelegate, CBPeripheralDelegate {
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         notifyReady = false
+        dropped = true
         if let pending { finish(pending, error: HIDDevice.HIDError.notFound) }
         // During setup, `connect` is waiting: say why now rather than after its timeout.
         if onChange != nil {
