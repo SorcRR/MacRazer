@@ -21,6 +21,9 @@ extension DeviceReport {
         var driverWrite: DriverWrite?
         /// Normal mode was read back after the driver run. Nil when nothing was written.
         var restored: Bool?
+
+        /// The driver run got as far as listening.
+        var heardInDriverMode: Bool { driver != nil && (driverWrite == .written || driverWrite == .alreadySet) }
     }
 
     /// How the switch to driver mode went (`BluetoothDevice.setDeviceMode`).

@@ -81,8 +81,10 @@ enum DeviceReportOutput {
         let runs: [WritableKeyPath<DeviceReport.DpiButtonData, DeviceReport.DpiButtonPhase?>] = [\.normal, \.driver]
         for run in runs {
             while size(r) > maxBytes, var phase = r.dpiButton?[keyPath: run], phase.events.count > minTraceEvents {
-                phase.events.removeLast()
-                phase.eventsDropped = (phase.eventsDropped ?? 0) + 1
+                // A few at a time: each pass encodes the whole report to measure it.
+                let cut = min(6, phase.events.count - minTraceEvents)
+                phase.events.removeLast(cut)
+                phase.eventsDropped = (phase.eventsDropped ?? 0) + cut
                 r.dpiButton?[keyPath: run] = phase
             }
         }
@@ -201,7 +203,11 @@ enum DeviceReportOutput {
             return parts
         }
         var lines: [String] = []
-        if let normal = data.normal { lines.append("DPI buttons, normal mode: " + heard(normal).joined(separator: "; ")) }
+        if let normal = data.normal {
+            // MacRazer keeps a Cobra HyperSpeed in driver mode while it handles its DPI button.
+            let label = normal.mode == Int(BLEProtocol.DeviceMode.driver.value) ? "first run, already in driver mode" : "normal mode"
+            lines.append("DPI buttons, \(label): " + heard(normal).joined(separator: "; "))
+        }
         if let driver = data.driver {
             var parts: [String]
             switch data.driverWrite {

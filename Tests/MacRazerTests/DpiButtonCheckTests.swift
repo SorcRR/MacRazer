@@ -199,6 +199,10 @@ final class DpiButtonCheckTests: XCTestCase {
         ])
         XCTAssertEqual(DeviceReportOutput.dpiButtonLines(.init(driver: .init(), driverWrite: .notTaken, restored: true)),
                        ["DPI buttons, driver mode: driver mode not taken; nothing heard"])
+        XCTAssertEqual(DeviceReportOutput.dpiButtonLines(.init(normal: .init(mode: 3))),
+                       ["DPI buttons, first run, already in driver mode: nothing heard"])
+        XCTAssertFalse(DeviceReport.DpiButtonData(driver: .init(), driverWrite: .notTaken).heardInDriverMode)
+        XCTAssertTrue(DeviceReport.DpiButtonData(driver: .init(), driverWrite: .written).heardInDriverMode)
     }
 
     func testALongTraceIsTrimmedBeforeTheComment() {
