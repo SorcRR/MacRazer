@@ -31,6 +31,17 @@ final class RazerSoftwareNoticeTests: XCTestCase {
         XCTAssertFalse(trouble())
     }
 
+    func testAFailureBeforeTheMouseLastConnectedIsNot() {
+        // Sent while it slept behind its dongle; it has woken since.
+        let failed = now.addingTimeInterval(-60)
+        XCTAssertFalse(PopoverStatus.mouseTrouble(connected: true, deviceKnown: true, hasBattery: true, held: false,
+                                                  onBluetooth: false, lastWriteFailure: failed,
+                                                  connectedSince: now.addingTimeInterval(-30), now: now))
+        XCTAssertTrue(PopoverStatus.mouseTrouble(connected: true, deviceKnown: true, hasBattery: true, held: false,
+                                                 onBluetooth: false, lastWriteFailure: failed,
+                                                 connectedSince: now.addingTimeInterval(-90), now: now))
+    }
+
     func testAMouseWithABatteryReadingOfflineIsNot() {
         // Most likely asleep behind its dongle.
         XCTAssertFalse(trouble(connected: false))

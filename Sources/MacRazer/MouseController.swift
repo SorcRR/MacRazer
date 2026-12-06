@@ -123,6 +123,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// optimistic slider state back to the real values (the values themselves don't change
     /// on a failed write, so no other `@Published` transition fires).
     @Published private(set) var lastWriteFailure: Date?
+    /// When the mouse last went from unreachable to connected. A write that failed before
+    /// then, like one sent to a mouse asleep behind its dongle, says nothing about now.
+    @Published private(set) var connectedSince: Date?
     /// Product ID of the connected mouse (nil when none) — drives feature gating.
     @Published private(set) var deviceID: Int?
     /// Stable per-unit key (serial number if available, else PID) — drives per-device settings.
@@ -1011,6 +1014,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         publish {
             let wasConnected = self.connected
             self.update(\.connected, true)
+            if !wasConnected { self.connectedSince = Date() }
             self.update(\.bluetoothRecoveryState, .idle)
             self.update(\.lastError, nil)
             self.update(\.heldByAnotherApp, false)

@@ -411,7 +411,8 @@ final class DeviceTestModel: ObservableObject {
     /// Called when the window comes back to the front: the person may have just granted it in
     /// System Settings.
     func recheckAccess() {
-        if stage == .intro { refreshBluetoothOffer(); refreshDevices() }
+        // Back from quitting Synapse, say: the intro's warning should go with it.
+        if stage == .intro { refreshBluetoothOffer(); refreshDevices(); lookForRazerSoftware() }
         if stage == .permission, !needsRelaunch, Self.inputMonitoringGranted { begin() }
     }
 

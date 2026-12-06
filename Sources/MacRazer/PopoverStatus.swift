@@ -31,16 +31,19 @@ enum PopoverStatus {
     /// How long after a failed write the mouse still counts as failing.
     static let writeFailureWindow: TimeInterval = 10 * 60
 
-    /// The mouse isn't taking commands: a change failed in the last `writeFailureWindow`, or a
+    /// The mouse isn't taking commands: a change failed in the last `writeFailureWindow`, and
+    /// since the mouse last connected (`connectedSince`: one sent to a sleeping mouse, which
+    /// then woke, doesn't count), or a
     /// mouse without a battery reads offline while still plugged in (`deviceKnown`: a cable
     /// pulled out forgets the name). A mouse with a battery reading offline is most likely
     /// asleep, which says nothing about Razer's software, so that alone isn't trouble. Nor is
     /// one another app holds or one on Bluetooth: those have their own notices.
     static func mouseTrouble(connected: Bool, deviceKnown: Bool, hasBattery: Bool, held: Bool,
-                             onBluetooth: Bool, lastWriteFailure: Date?, now: Date) -> Bool {
+                             onBluetooth: Bool, lastWriteFailure: Date?, connectedSince: Date? = nil,
+                             now: Date) -> Bool {
         guard !held, !onBluetooth, deviceKnown else { return false }
-        if let failed = lastWriteFailure, now.timeIntervalSince(failed) < writeFailureWindow,
-           now >= failed { return true }
+        if connected, let failed = lastWriteFailure, now.timeIntervalSince(failed) < writeFailureWindow,
+           now >= failed, failed >= (connectedSince ?? .distantPast) { return true }
         return !connected && !hasBattery
     }
 

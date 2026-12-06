@@ -749,7 +749,8 @@ struct PopoverView: View {
         PopoverStatus.mouseTrouble(connected: controller.connected, deviceKnown: controller.deviceName != nil,
                                    hasBattery: controller.deviceHasBattery, held: controller.heldByAnotherApp,
                                    onBluetooth: controller.bluetoothMouse != nil,
-                                   lastWriteFailure: controller.lastWriteFailure, now: Date())
+                                   lastWriteFailure: controller.lastWriteFailure,
+                                   connectedSince: controller.connectedSince, now: Date())
     }
 
     /// Only while the mouse is failing: the notice needs both, and the look isn't free.
