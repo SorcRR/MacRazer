@@ -419,7 +419,7 @@ case "render-ui":
         : AnyView(PopoverView(controller: controller, remapper: popoverRemapper, updateChecker: updateChecker,
                               launchAtLogin: launchAtLogin, appearance: renderAppearance,
                               onOpenSettings: {},
-                              onOpenDeviceTest: {}, onTestAccessory: { _ in }, // no windows in a render
+                              onOpenDeviceTest: {}, onTestOverBluetooth: {}, onTestAccessory: { _ in }, // no windows in a render
                               previewEditingStages: args.contains("stages")))
     // `hosted` draws native controls (segmented pickers, switches) instead of placeholders.
     if args.contains("hosted") { writeHostedPNG(rootView, look: renderLook(args), to: path) } else { writeViewPNG(rootView, look: renderLook(args), to: path) }

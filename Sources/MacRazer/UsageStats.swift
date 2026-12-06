@@ -102,15 +102,26 @@ enum UsageStatsPolicy {
     /// What makes two mice one for the counts: the model when MacRazer knows it (a mouse's
     /// cable and dongle are one), the product ID and link otherwise. The daily count's "sent
     /// today" goes by the same (`AnonymousCountReporter.sentKey`).
+    ///
+    /// A Bluetooth product ID the registry doesn't list as Bluetooth is its own mouse: the
+    /// registry's rows are mostly USB IDs, and a Bluetooth ID that happens to equal one says
+    /// nothing about that model.
     static func countIdentity(_ mouse: UsagePing.Mouse) -> String {
-        RazerDevices.model(pid: mouse.pid).map { "model:" + $0 } ?? mouse.key
+        if isUnknownBluetooth(mouse) { return mouse.key }
+        return RazerDevices.model(pid: mouse.pid).map { "model:" + $0 } ?? mouse.key
+    }
+
+    private static func isUnknownBluetooth(_ mouse: UsagePing.Mouse) -> Bool {
+        mouse.link == "bluetooth" && !RazerDevices.bluetoothPIDs.contains(mouse.pid)
     }
 
     /// The mice to count: the one MacRazer opened first, then every other Razer mouse plugged
     /// in by cable or dongle (a second mouse, or one whose dongle is in but which is asleep),
-    /// up to the Worker's limit. One mouse once (`countIdentity`): a Cobra HyperSpeed charging
-    /// on its cable with its dongle in is one mouse.
-    static func connectedMice(opened: UsagePing.Mouse?, plugged: [HIDDevice.USBMouse]) -> [UsagePing.Mouse] {
+    /// then each Razer mouse on Bluetooth MacRazer can't control there, up to the Worker's
+    /// limit. One mouse once (`countIdentity`): a Cobra HyperSpeed charging on its cable with
+    /// its dongle in is one mouse.
+    static func connectedMice(opened: UsagePing.Mouse?, plugged: [HIDDevice.USBMouse],
+                              bluetooth: [HIDDevice.BluetoothProduct] = []) -> [UsagePing.Mouse] {
         var mice: [UsagePing.Mouse] = []
         var seen = Set<String>()
         // A plugged device counts only if it's a mouse MacRazer knows, or in the product range
@@ -122,7 +133,7 @@ enum UsageStatsPolicy {
         }
         let candidates = (opened.map { [$0] } ?? []) + mouseLike.map {
             mouse(pid: $0.pid, productName: $0.name, isBluetooth: false, supported: RazerDevices.fullySupported(pid: $0.pid))
-        }
+        } + bluetooth.compactMap(unknownBluetoothMouse)
         for m in candidates where seen.insert(countIdentity(m)).inserted { mice.append(m) }
         return Array(mice.prefix(WorkerEndpoint.maxMice))
     }
@@ -143,6 +154,17 @@ enum UsageStatsPolicy {
         }
         let name = RazerDevices.info(pid: pid)?.name ?? productName ?? "Unknown mouse"
         return UsagePing.Mouse(pid: pid, name: fitted(name, utf16: 64), link: link, supported: supported)
+    }
+
+    /// A mouse on Bluetooth whose product ID the registry has no Bluetooth row for: which
+    /// Bluetooth models people own is what the counts can't see otherwise. Never supported,
+    /// and named as the mouse names itself, since a registry row with the same ID is another
+    /// mouse. Nil for one the registry knows: MacRazer opens that one itself.
+    static func unknownBluetoothMouse(_ product: HIDDevice.BluetoothProduct) -> UsagePing.Mouse? {
+        guard !RazerDevices.bluetoothPIDs.contains(product.pid) else { return nil }
+        let name = product.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return UsagePing.Mouse(pid: product.pid, name: fitted(name.isEmpty ? "Unknown mouse" : name, utf16: 64),
+                               link: "bluetooth", supported: false)
     }
 
     /// Whole characters, up to `utf16` UTF-16 units: the Worker counts in those, and a cut of

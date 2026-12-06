@@ -73,6 +73,9 @@ struct PopoverView: View {
     /// mouse or one with limited support.
     /// Not defaulted, for the same reason as `onOpenSettings`.
     var onOpenDeviceTest: () -> Void
+    /// Opens the device test straight into its Bluetooth test, from the notice for a mouse on
+    /// Bluetooth that MacRazer can't control there. Not defaulted, for the same reason.
+    var onTestOverBluetooth: () -> Void
     /// Opens the lighting test for an untested keyboard or mousepad, from its card.
     /// Not defaulted, for the same reason as `onOpenSettings`.
     var onTestAccessory: (AccessoryController) -> Void
@@ -709,7 +712,7 @@ struct PopoverView: View {
         case .connecting(let name):
             return "MacRazer couldn't reach \(name) over Bluetooth yet. It will keep trying."
         case .needsModeSwitch(let name):
-            return "\(name) only reports battery, DPI and lighting over the 2.4 GHz dongle or USB-C, not over Bluetooth. Switch its mode to use MacRazer."
+            return "MacRazer can't control \(name) over Bluetooth yet. Switch it to the 2.4 GHz dongle or USB-C to use it now. A Bluetooth test helps add support."
         case nil:
             return ""
         }
@@ -725,6 +728,12 @@ struct PopoverView: View {
                 Text(bluetoothNoticeText)
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if case .needsModeSwitch? = controller.bluetoothMouse {
+                    Button("Test it over Bluetooth", action: onTestOverBluetooth)
+                        .buttonStyle(.link)
+                        .font(.system(size: 11, weight: .medium))
+                        .padding(.top, 2)
+                }
             }
             Spacer(minLength: 0)
         }

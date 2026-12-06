@@ -102,6 +102,9 @@ final class DeviceTestModel: ObservableObject {
     @Published private(set) var software = DeviceReport.SoftwareData()
     /// The run is the Bluetooth test, whose steps are its own screen, then the button step.
     @Published private(set) var bluetoothRun = false
+    /// The Bluetooth test's DPI and lighting checks ran (`startBluetoothChecks`), so its
+    /// screen asks the lighting questions instead of offering them.
+    @Published private(set) var bluetoothChecksRan = false
     @Published var comment = ""
     /// Which mouse sits on the dock or mat under test. Its PID is the dock's, so the report
     /// can't tell otherwise. Sent as the first line of the comment.
@@ -372,6 +375,7 @@ final class DeviceTestModel: ObservableObject {
         guard !running else { return }
         blocker = nil
         bluetoothRun = false
+        bluetoothChecksRan = false
         if missingOnly, case .partly(_, let missing) = support { focus = missing } else { focus = nil }
         // A mouse on Bluetooth with the dongle still plugged in gets this far. Identify finds
         // that out on the device queue, which knows the link for certain.
@@ -454,14 +458,33 @@ final class DeviceTestModel: ObservableObject {
         if offers != offersBluetoothTest { offersBluetoothTest = offers }
     }
 
+    /// The intro leads with the Bluetooth test: it's on offer and the mouse MacRazer has open
+    /// is on Bluetooth, where the full test can't run.
+    var bluetoothTestFirst: Bool {
+        Self.bluetoothTestFirst(offers: offersBluetoothTest, openedOnBluetooth: controller.connected && controller.deviceIsBluetooth,
+                                support: support)
+    }
+
+    /// Whether the popover's "Test it over Bluetooth" may start the Bluetooth test itself:
+    /// only from the start screen, never over a test the window is already running.
+    nonisolated static func startsBluetoothDirectly(stage: Stage, running: Bool) -> Bool {
+        stage == .intro && !running
+    }
+
+    nonisolated static func bluetoothTestFirst(offers: Bool, openedOnBluetooth: Bool, support: RazerDevices.LinkSupport) -> Bool {
+        offers && openedOnBluetooth && support != .full
+    }
+
     /// The window was closed and opened again while a step it started is still running (the
     /// Bluetooth test can take half a minute): Start waits for it, so the intro says so.
     var finishingEarlierTest: Bool { stage == .intro && running }
 
-    /// The shorter, read-only test for a mouse on Bluetooth (`DeviceTestSteps.bluetoothTest`).
+    /// The shorter test for a mouse on Bluetooth (`DeviceTestSteps.bluetoothTest`): reads,
+    /// then the DPI and lighting checks if the person asks for them (`startBluetoothChecks`).
     /// Needs no Input Monitoring: nothing goes through IOHID but the interface list.
     func startBluetooth() {
         guard !running else { return }
+        bluetoothChecksRan = false
         guard let mouse = HIDDevice.bluetoothRazerMouse() else {
             blocker = Self.unavailable()
             return
@@ -487,7 +510,43 @@ final class DeviceTestModel: ObservableObject {
         bluetoothRunning = false
         // Closed and reset while it ran: the result is for a window that has moved on.
         if stage == .bluetooth { report = result }
-        // Nothing more will touch the mouse.
+        // Nothing more touches the mouse unless the person asks for the checks, which open a
+        // session of their own.
+        endSession()
+    }
+
+    /// The Bluetooth test's reads found something its checks can change.
+    var offersBluetoothChecks: Bool {
+        stage == .bluetooth && !running && !bluetoothChecksRan
+            && report.map(DeviceTestSteps.offersBluetoothChecks) == true
+    }
+
+    /// The DPI and lighting checks over Bluetooth (`DeviceTestSteps.bluetoothChecks`), on the
+    /// person's word: they write to the mouse, and the lights need watching.
+    func startBluetoothChecks() {
+        guard offersBluetoothChecks, let name = report?.device.name else { return }
+        if !sessionOpen {
+            controller.beginDeviceTest()
+            sessionOpen = true
+        }
+        bluetoothChecksRan = true
+        dimmed = nil
+        turnedRed = nil
+        Task { await runBluetoothChecks(name: name) }
+    }
+
+    private func runBluetoothChecks(name: String) async {
+        running = true
+        bluetoothRunning = true
+        defer { running = false }
+        await controller.releaseBluetoothForDeviceTest()
+        let (dpi, lighting) = await Task.detached { DeviceTestSteps.bluetoothChecks(name: name) }.value
+        bluetoothRunning = false
+        if stage == .bluetooth, report != nil {
+            report?.dpi = dpi
+            report?.lighting = lighting
+            report?.verdict = report?.currentVerdict()
+        }
         endSession()
     }
 
@@ -1014,6 +1073,7 @@ final class DeviceTestModel: ObservableObject {
         keyCaptureProblem = nil
         software = .init()
         bluetoothRun = false
+        bluetoothChecksRan = false
         comment = ""
         dockMouse = ""
         credit = ""

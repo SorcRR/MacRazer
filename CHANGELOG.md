@@ -9,6 +9,20 @@ expect rough edges until 1.0.
 ### Added
 - **Viper Mini Signature Edition on its dongle.** Battery, DPI and polling rate passed a
   device test over the dongle, as they did on the cable. It has no lighting.
+- **The Bluetooth test can check DPI and lighting.** After its reads, it offers to run two
+  checks. It switches the mouse to its next DPI stage, reads it back, and switches back. Then
+  it dims the lights and turns them red for three seconds each, and asks if you saw it, like
+  the full test. Red is only tried when the lights are one plain colour, which it puts back
+  and reads again. With any other effect it skips red. It only sends what MacRazer already
+  sends to the Cobra HyperSpeed and Basilisk V3 X HyperSpeed over Bluetooth. A report with
+  these checks can confirm DPI and lighting over Bluetooth, so mice with a Bluetooth row
+  that still needs them are asked for a test again.
+- **"Test it over Bluetooth" in the popover.** When a Razer mouse is on Bluetooth and
+  MacRazer can't control it there, the notice now has a button that opens the Bluetooth test
+  straight away. It works even with another mouse's dongle plugged in.
+- **Usage stats count Razer mice on Bluetooth.** A Razer mouse on Bluetooth that MacRazer
+  can't control there is now counted, with its Bluetooth product ID and name. It shows in
+  "What's sent" first. Only shared if you turned usage stats on.
 
 ### Changed
 - **Cobra Pro on its dongle is fully supported.** Three device tests passed battery, DPI and

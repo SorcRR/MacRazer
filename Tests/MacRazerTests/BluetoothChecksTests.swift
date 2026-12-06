@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Part of MacRazer, a control app for Razer mice on macOS. See LICENSE and NOTICE.md.
+
+import XCTest
+@testable import MacRazer
+
+/// The Bluetooth test's DPI and lighting checks, on a mouse that keeps state like a real one.
+final class BluetoothChecksTests: XCTestCase {
+    /// A mouse over Razer's Bluetooth service. Reads answer from its state, writes change it.
+    /// The stage table comes back without its last reserved byte, as the real ones do.
+    private final class Mouse: BluetoothWriteChannel {
+        var stages: [UInt8]?
+        var brightness: [UInt8: UInt8] = [:]
+        var effects: [UInt8: [UInt8]] = [:]
+        var refuseWrites = false
+        private(set) var writes: [[UInt8]] = []
+
+        func read(_ key: BLEProtocol.Key) throws -> Data {
+            let b = key.bytes
+            switch (b[0], b[1]) {
+            case (0x0B, 0x84):
+                guard let stages else { throw HIDDevice.HIDError.notSupported }
+                return Data(stages.dropLast())
+            case (0x10, 0x85):
+                guard let value = brightness[b[3]] else { throw HIDDevice.HIDError.commandFailed }
+                return Data([value])
+            case (0x10, 0x83):
+                guard let effect = effects[b[3]] else { throw HIDDevice.HIDError.commandFailed }
+                return Data(effect)
+            default:
+                throw HIDDevice.HIDError.notSupported
+            }
+        }
+
+        func write(_ key: BLEProtocol.Key, payload: [UInt8]) throws {
+            XCTAssertTrue(DeviceTestSteps.bluetoothWriteKeys.contains(key), "wrote \(key.bytes)")
+            writes.append(key.bytes)
+            if refuseWrites { throw HIDDevice.HIDError.commandFailed }
+            switch key {
+            case .dpiStagesSet: stages = payload
+            case .staticColor:
+                for led in effects.keys { effects[led] = [0x01, 0, 0, 0x01, payload[5], payload[6], payload[7], 0, 0, 0] }
+            default: brightness[key.bytes[3]] = payload[0]
+            }
+        }
+    }
+
+    /// A Cobra HyperSpeed over Bluetooth, from its device test report: five stages from 400,
+    /// the first selected, a logo and underglow at 84, Razer green.
+    private func cobra() -> Mouse {
+        let mouse = Mouse()
+        mouse.stages = BLEProtocol.DPIStageTable(active: 0, values: [400, 800, 1600, 3200, 6400]).encoded()
+        mouse.brightness = [0x04: 84, 0x0A: 84]
+        let green: [UInt8] = [0x01, 0, 0, 0x01, 0x44, 0xD6, 0x2C, 0, 0, 0]
+        mouse.effects = [0x00: green, 0x04: green, 0x0A: green]
+        return mouse
+    }
+
+    func testEveryWriteKeyIsASetTheAppMakes() {
+        for key in DeviceTestSteps.bluetoothWriteKeys {
+            XCTAssertEqual(key.bytes[1] & 0x80, 0, "\(key.bytes) is a get")
+        }
+        XCTAssertEqual(DeviceTestSteps.bluetoothWriteKeys.map(\.bytes), [
+            [0x0B, 0x04, 0x01, 0x00], [0x10, 0x05, 0x01, 0x01], [0x10, 0x05, 0x01, 0x04], [0x10, 0x04, 0x00, 0x00],
+        ])
+    }
+
+    // MARK: DPI
+
+    func testDPISelectsTheNextStageAndPutsTheFirstBack() {
+        let mouse = cobra()
+        let before = mouse.stages
+        let record = DeviceTestSteps.bluetoothDPI(mouse)
+        XCTAssertEqual(record.outcome, .passed, record.error ?? "")
+        XCTAssertEqual(record.data?.original, 400)
+        XCTAssertEqual(record.data?.test, 800)
+        XCTAssertEqual(record.data?.readBack, 800)
+        XCTAssertEqual(record.data?.stages, [400, 800, 1600, 3200, 6400])
+        XCTAssertEqual(record.data?.firstStageNumber, 1)
+        XCTAssertEqual(record.data?.activeStageByte, 1)
+        XCTAssertEqual(record.data?.restored, true)
+        XCTAssertEqual(mouse.stages, before, "the same stages, the first selected again")
+        XCTAssertEqual(mouse.writes.count, 2)
+    }
+
+    /// A table the app's encoding would change (here a Y unlike X) is never written.
+    func testDPILeavesATableItCantWriteBackAlone() {
+        let mouse = cobra()
+        mouse.stages?[3] = 0x20
+        let record = DeviceTestSteps.bluetoothDPI(mouse)
+        XCTAssertEqual(record.outcome, .skipped)
+        XCTAssertEqual(mouse.writes, [])
+        XCTAssertNotNil(record.data?.stages, "what it read is still reported")
+    }
+
+    func testDPIWithOneStageHasNothingToSelect() {
+        let mouse = cobra()
+        mouse.stages = BLEProtocol.DPIStageTable(active: 0, values: [800]).encoded()
+        XCTAssertEqual(DeviceTestSteps.bluetoothDPI(mouse).outcome, .skipped)
+        XCTAssertEqual(mouse.writes, [])
+    }
+
+    func testDPIThatDoesntTakeFailsAndStillTriesToPutItBack() {
+        let mouse = cobra()
+        mouse.refuseWrites = true
+        let record = DeviceTestSteps.bluetoothDPI(mouse)
+        XCTAssertEqual(record.outcome, .failed)
+        XCTAssertEqual(mouse.writes.count, 2, "the test stage, then the original")
+    }
+
+    func testDPIWithNoStageTableFails() {
+        let mouse = cobra()
+        mouse.stages = nil
+        XCTAssertEqual(DeviceTestSteps.bluetoothDPI(mouse).outcome, .failed)
+        XCTAssertEqual(mouse.writes, [])
+    }
+
+    // MARK: Lighting
+
+    func testLightingDimsThenRedThenPutsTheColourBack() {
+        let mouse = cobra()
+        var waits = 0
+        var record = DeviceTestSteps.bluetoothLighting(mouse, seconds: 3) { _ in waits += 1 }
+        XCTAssertEqual(waits, 2)
+        XCTAssertEqual(record.data?.groups, ["LOGO": 84], "only the lights the app dims")
+        XCTAssertEqual(record.data?.dimShown, true)
+        XCTAssertEqual(record.data?.redShown, true)
+        XCTAssertNil(record.data?.redSkipped)
+        XCTAssertEqual(record.data?.restored, true)
+        XCTAssertEqual(mouse.brightness[0x04], 84)
+        XCTAssertEqual(mouse.effects[0x04], [0x01, 0, 0, 0x01, 0x44, 0xD6, 0x2C, 0, 0, 0], "Razer green again")
+        XCTAssertEqual(record.outcome, .skipped, "until the person answers")
+        DeviceTestSteps.answered(dimmed: true, turnedRed: true, &record)
+        XCTAssertEqual(record.outcome, .passed)
+    }
+
+    /// The V3 Pro 35K reads `03 …`: no write puts that back, so it never turns red.
+    func testLightingSkipsRedOnAnEffectItCantPutBack() {
+        let mouse = cobra()
+        let spectrum: [UInt8] = [0x03, 0, 0, 0, 0x0C, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
+        mouse.effects = [0x00: spectrum, 0x01: spectrum, 0x04: spectrum]
+        var record = DeviceTestSteps.bluetoothLighting(mouse, seconds: 0) { _ in }
+        XCTAssertEqual(record.data?.dimShown, true)
+        XCTAssertEqual(record.data?.redShown, false)
+        XCTAssertEqual(record.data?.redSkipped, true)
+        XCTAssertFalse(mouse.writes.contains(BLEProtocol.Key.staticColor.bytes))
+        XCTAssertEqual(mouse.effects[0x04], spectrum)
+        DeviceTestSteps.answered(dimmed: true, turnedRed: nil, &record)
+        XCTAssertEqual(record.outcome, .passed, "the dim is all that was shown")
+    }
+
+    /// Zones in different colours: one static colour write can't put both back.
+    func testLightingSkipsRedWhenZonesDiffer() {
+        let mouse = cobra()
+        mouse.effects[0x0A] = [0x01, 0, 0, 0x01, 0xFF, 0xFF, 0xFF, 0, 0, 0]
+        let record = DeviceTestSteps.bluetoothLighting(mouse, seconds: 0) { _ in }
+        XCTAssertEqual(record.data?.redSkipped, true)
+        XCTAssertFalse(mouse.writes.contains(BLEProtocol.Key.staticColor.bytes))
+    }
+
+    func testLightingWithNoLitLightWritesNothing() {
+        let mouse = cobra()
+        mouse.brightness = [0x04: 0, 0x0A: 84]
+        let record = DeviceTestSteps.bluetoothLighting(mouse, seconds: 0) { _ in }
+        XCTAssertEqual(record.outcome, .skipped)
+        XCTAssertNil(record.data)
+        XCTAssertEqual(mouse.writes, [], "0x0A isn't a light the app sets over Bluetooth")
+    }
+
+    func testStaticColourIsReadOnlyFromThatLayout() {
+        XCTAssertEqual(DeviceTestSteps.staticColour(fromEffect: [0x01, 0, 0, 0x01, 0x44, 0xD6, 0x2C, 0, 0, 0]),
+                       RGB(r: 0x44, g: 0xD6, b: 0x2C))
+        XCTAssertNil(DeviceTestSteps.staticColour(fromEffect: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), "the V3 X's zeros")
+        XCTAssertNil(DeviceTestSteps.staticColour(fromEffect: [0x01, 0, 0, 0x02, 1, 2, 3, 4, 5, 6]), "two colours")
+        XCTAssertNil(DeviceTestSteps.staticColour(fromEffect: [0x01, 0, 0, 0x01, 1, 2]))
+        XCTAssertEqual(DeviceTestSteps.staticColourPayload(RGB(r: 1, g: 2, b: 3)), [0x04, 0, 0, 0, 0, 1, 2, 3])
+    }
+
+    // MARK: Offer
+
+    private func report(identify: DeviceReport.Outcome = .passed, reads: [DeviceReport.CapabilityRead]) -> DeviceReport {
+        var report = DeviceTestModel.emptyReport(pid: 0x00AF, name: "Cobra Pro", interfaces: [], control: nil,
+                                                 identify: .init(outcome: identify))
+        report.device.connection = .bluetooth
+        report.capabilities = .init(reads: reads)
+        return report
+    }
+
+    func testTheChecksAreOfferedWhenSomethingCanChange() {
+        let stages = DeviceReport.CapabilityRead(name: "dpiStages", commandClass: 0x0B, commandId: 0x84, answer: .answered)
+        let logo = DeviceReport.CapabilityRead(name: "brightness", commandClass: 0x10, commandId: 0x85, led: 0x04,
+                                               answer: .answered, response: [84])
+        var dark = logo
+        dark.response = [0]
+        var underglow = logo
+        underglow.led = 0x0A
+        XCTAssertTrue(DeviceTestSteps.offersBluetoothChecks(report(reads: [stages])))
+        XCTAssertTrue(DeviceTestSteps.offersBluetoothChecks(report(reads: [logo])))
+        XCTAssertFalse(DeviceTestSteps.offersBluetoothChecks(report(reads: [dark])), "nothing lit")
+        XCTAssertFalse(DeviceTestSteps.offersBluetoothChecks(report(reads: [underglow])), "not a light the app sets")
+        XCTAssertFalse(DeviceTestSteps.offersBluetoothChecks(report(identify: .notSupported, reads: [stages])))
+        var cable = report(reads: [stages])
+        cable.device.connection = .cable
+        XCTAssertFalse(DeviceTestSteps.offersBluetoothChecks(cable))
+    }
+
+    // MARK: Finding the test
+
+    func testThePopoverStartsTheBluetoothTestOnlyFromTheStart() {
+        XCTAssertTrue(DeviceTestModel.startsBluetoothDirectly(stage: .intro, running: false))
+        XCTAssertFalse(DeviceTestModel.startsBluetoothDirectly(stage: .intro, running: true), "an earlier run is finishing")
+        XCTAssertFalse(DeviceTestModel.startsBluetoothDirectly(stage: .dpi, running: false), "mid-test")
+    }
+
+    func testTheIntroLeadsWithTheBluetoothTestForAMouseOnBluetooth() {
+        let partly = RazerDevices.LinkSupport.partly(works: [.battery], missing: [.dpi, .lighting])
+        XCTAssertTrue(DeviceTestModel.bluetoothTestFirst(offers: true, openedOnBluetooth: true, support: partly))
+        XCTAssertFalse(DeviceTestModel.bluetoothTestFirst(offers: true, openedOnBluetooth: false, support: partly))
+        XCTAssertFalse(DeviceTestModel.bluetoothTestFirst(offers: false, openedOnBluetooth: true, support: partly))
+        XCTAssertFalse(DeviceTestModel.bluetoothTestFirst(offers: true, openedOnBluetooth: true, support: .full))
+    }
+}

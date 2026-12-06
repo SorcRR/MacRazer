@@ -10,14 +10,23 @@ protocol BluetoothReadChannel {
     func read(_ key: BLEProtocol.Key) throws -> Data
 }
 
+/// Reads, and the few writes the device test's Bluetooth checks make
+/// (`DeviceTestSteps.bluetoothWriteKeys`). A key outside that list is refused here, before
+/// anything reaches the mouse.
+protocol BluetoothWriteChannel: BluetoothReadChannel {
+    func write(_ key: BLEProtocol.Key, payload: [UInt8]) throws
+}
+
 /// The device test's look at a mouse over Bluetooth: which GATT services it has, its PnP ID,
-/// the standard battery level, and reads over Razer's service when it has one.
+/// the standard battery level, and reads over Razer's service when it has one. When the person
+/// asks for the DPI and lighting checks, also the writes in `DeviceTestSteps.bluetoothWriteKeys`
+/// (`check(hidName:_:)`), framed by `BLEProtocol` as `BluetoothDevice` frames them.
 ///
 /// Its own connection, not `BluetoothDevice`: that one only opens a model the registry lists,
-/// and only once the PnP ID matches it, where the test is for the mice it doesn't know. Reads
-/// only, and frame ids from 0xF0 up, clear of `BluetoothDevice`'s 0x30-0xEF in case the app's
-/// own connection to the same mouse is still subscribed.
-final class BluetoothProbe: NSObject, BluetoothReadChannel, @unchecked Sendable {
+/// and only once the PnP ID matches it, where the test is for the mice it doesn't know. Frame
+/// ids from 0xF0 up, clear of `BluetoothDevice`'s 0x30-0xEF in case the app's own connection
+/// to the same mouse is still subscribed.
+final class BluetoothProbe: NSObject, BluetoothWriteChannel, @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.macrazer.bluetooth-probe")
     private let razerService = CBUUID(string: BLEProtocol.serviceUUID)
     private let writeUUID = CBUUID(string: BLEProtocol.writeUUID)
@@ -80,6 +89,23 @@ final class BluetoothProbe: NSObject, BluetoothReadChannel, @unchecked Sendable 
         return (probe.queue.sync { probe.data }, result)
     }
 
+    /// Connects as `describe` does and runs `body` over Razer's service, for the checks that
+    /// write. Nil when the mouse couldn't be reached there, with the reason. Blocks: call it off
+    /// the main thread.
+    static func check<T>(hidName: String, _ body: (BluetoothWriteChannel) -> T) -> (result: T?, error: String?) {
+        let probe = BluetoothProbe()
+        defer { probe.close() }
+        do {
+            try probe.connect(hidName: hidName)
+        } catch {
+            return (nil, String(describing: error))
+        }
+        guard probe.queue.sync(execute: { probe.writeCharacteristic != nil && probe.notifyReady }) else {
+            return (nil, probe.queue.sync { probe.data.error } ?? "No Razer control service over Bluetooth.")
+        }
+        return (body(probe), nil)
+    }
+
     private func connect(hidName: String) throws {
         let authorization = CBManager.authorization
         if [.denied, .restricted].contains(authorization) {
@@ -124,12 +150,21 @@ final class BluetoothProbe: NSObject, BluetoothReadChannel, @unchecked Sendable 
     }
 
     func read(_ key: BLEProtocol.Key) throws -> Data {
+        try exchange(.init(key: key, payload: [], reply: .ack))
+    }
+
+    func write(_ key: BLEProtocol.Key, payload: [UInt8]) throws {
+        guard DeviceTestSteps.bluetoothWriteKeys.contains(key) else { throw HIDDevice.HIDError.notSupported }
+        _ = try exchange(.init(key: key, payload: payload, reply: .ack))
+    }
+
+    private func exchange(_ request: BLEProtocol.Request) throws -> Data {
         let id = queue.sync { () -> UInt8 in
             let id = nextID
             nextID = nextID >= 0xFE ? 0xF0 : nextID + 1
             return id
         }
-        let exchange = Exchange(frames: BLEProtocol.frames(id: id, request: .init(key: key, payload: [], reply: .ack)), id: id)
+        let exchange = Exchange(frames: BLEProtocol.frames(id: id, request: request), id: id)
         queue.async { self.start(exchange) }
         guard exchange.done.wait(timeout: .now() + Self.requestTimeout) == .success else {
             queue.sync { if self.pending === exchange { self.pending = nil } }

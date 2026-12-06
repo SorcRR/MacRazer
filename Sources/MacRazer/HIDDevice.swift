@@ -215,6 +215,41 @@ final class HIDDevice {
         return BluetoothMouse(name: name, controllablePID: nil)
     }
 
+    /// A Razer mouse on Bluetooth by the product ID Razer gave it there, for the usage counts.
+    struct BluetoothProduct: Equatable {
+        let pid: Int
+        let name: String
+    }
+
+    /// Every Razer mouse on Bluetooth with a Razer product ID, one entry per ID. Plain IOHID
+    /// listing like `bluetoothRazerMouse`: nothing is opened and CoreBluetooth isn't asked.
+    static func razerBluetoothProducts() -> [BluetoothProduct] {
+        var seen = Set<Int>()
+        return devices(matching: [
+            kIOHIDDeviceUsagePageKey as String: 0x01,
+            kIOHIDDeviceUsageKey as String: 0x02,
+        ]).compactMap { dev -> BluetoothProduct? in
+            guard (strProp(dev, kIOHIDTransportKey) ?? "").localizedCaseInsensitiveContains("Bluetooth"),
+                  let name = strProp(dev, kIOHIDProductKey) else { return nil }
+            return bluetoothProduct(vendorID: intProp(dev, kIOHIDVendorIDKey), productID: intProp(dev, kIOHIDProductIDKey),
+                                    name: name, primaryUsageIsMouse: intProp(dev, kIOHIDPrimaryUsagePageKey) == 0x01
+                                        && intProp(dev, kIOHIDPrimaryUsageKey) == 0x02)
+        }
+        .sorted { $0.pid < $1.pid }
+        .filter { seen.insert($0.pid).inserted }
+    }
+
+    /// A mouse `classifyBluetoothMouse` recognises, but only under Razer's Bluetooth vendor
+    /// ID: a mouse matched by name alone carries another vendor's product ID, which says
+    /// nothing about the model.
+    static func bluetoothProduct(vendorID: Int?, productID: Int?, name: String,
+                                 primaryUsageIsMouse: Bool = true) -> BluetoothProduct? {
+        guard vendorID == BLEProtocol.vendorId, let productID,
+              classifyBluetoothMouse(vendorID: vendorID, productID: productID, name: name,
+                                     primaryUsageIsMouse: primaryUsageIsMouse) != nil else { return nil }
+        return BluetoothProduct(pid: productID, name: name)
+    }
+
     /// What the device test's report says about one interface.
     private static func interfaceSummary(_ dev: IOHIDDevice) -> DeviceProbe.Interface {
         DeviceProbe.Interface(
