@@ -100,6 +100,23 @@ final class DeviceTestModel: ObservableObject {
     @Published private(set) var keyCaptureProblem: String?
     /// Razer's software and other button-grabbing apps, as the button step or Review last saw.
     @Published private(set) var software = DeviceReport.SoftwareData()
+    /// Razer's software running as the window opened, for the intro's warning. It can block
+    /// every write the test makes, so it's worth quitting before Start, not just at the buttons.
+    @Published private(set) var razerSoftware: [String] = []
+
+    /// Looks for Razer's software off the main thread, for the intro. On each opening of the
+    /// window: the person may have quit it since.
+    func lookForRazerSoftware() {
+        guard previewPID == nil else { return }
+        let started = generation
+        DispatchQueue.global(qos: .utility).async {
+            let found = RemapSoftware.razerProcesses()
+            Task { @MainActor [weak self] in
+                guard let self, self.generation == started, self.razerSoftware != found else { return }
+                self.razerSoftware = found
+            }
+        }
+    }
     /// The run is the Bluetooth test, whose steps are its own screen, then the button step.
     @Published private(set) var bluetoothRun = false
     @Published var comment = ""
@@ -394,7 +411,8 @@ final class DeviceTestModel: ObservableObject {
     /// Called when the window comes back to the front: the person may have just granted it in
     /// System Settings.
     func recheckAccess() {
-        if stage == .intro { refreshBluetoothOffer(); refreshDevices() }
+        // Back from quitting Synapse, say: the intro's warning should go with it.
+        if stage == .intro { refreshBluetoothOffer(); refreshDevices(); lookForRazerSoftware() }
         if stage == .permission, !needsRelaunch, Self.inputMonitoringGranted { begin() }
     }
 
@@ -1013,6 +1031,7 @@ final class DeviceTestModel: ObservableObject {
         keysSeen = []
         keyCaptureProblem = nil
         software = .init()
+        razerSoftware = []
         bluetoothRun = false
         comment = ""
         dockMouse = ""
@@ -1040,6 +1059,9 @@ extension DeviceTestModel {
 
     /// `pid` picks the intro: a fully supported model, a partly supported one, or one the
     /// registry doesn't know.
+    /// For `render-device-test intro razer-software`.
+    func loadPreviewRazerSoftware(_ names: [String]) { razerSoftware = names }
+
     func loadPreview(_ stage: Stage, pid: Int, ranSteps: Bool) {
         previewPID = pid
         func attempts(_ answered: [UInt8]) -> [DeviceReport.TransactionResult] {

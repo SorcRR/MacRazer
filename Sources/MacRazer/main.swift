@@ -349,6 +349,11 @@ case "render-ui":
     if args.contains("held-at-launch") { controller.setPreviewHeldAtLaunch() }
     if args.contains("bluetooth") { controller.setPreviewBluetooth() }
     if args.contains("bluetooth-connected") { controller.setPreviewBluetoothConnected() }
+    // `razer-software`: Synapse's helpers are running and a change just failed.
+    if args.contains("razer-software") {
+        controller.setPreviewWriteFailed()
+        RazerSoftwareWatch.shared.loadPreview(RazerSoftwareWatch.previewNames)
+    }
     let updateChecker = UpdateChecker()
     if args.contains("update") { updateChecker.loadPreviewState(notes: PreviewNotes.releaseBody) }
     if args.contains("updated") { updateChecker.loadPreviewUpdated(notes: PreviewNotes.releaseBody) }
@@ -567,6 +572,8 @@ case "render-device-test":
     }
     // `checkup` shows the intro as the check-up ask opens it.
     if args.contains("checkup") { model.checkup = true }
+    // `razer-software` shows the intro's warning with Synapse's helpers running.
+    if args.contains("razer-software") { model.loadPreviewRazerSoftware(RazerSoftwareWatch.previewNames) }
     if args.contains("sent") { model.previewSendState(.sent) }
     if args.contains("failed") { model.previewSendState(.failed(.tooMany)) }
     writeHostedPNG(DeviceTestView(model: model, onClose: {}), look: renderLook(args), to: path)

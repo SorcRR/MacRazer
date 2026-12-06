@@ -27,6 +27,7 @@ final class DeviceTestWindowController: NSObject, AppWindowPresenter, NSWindowDe
             w.center()
             window = w
         }
+        model.lookForRazerSoftware()
         window?.title = model.isKnownSupported ? "Test This Mouse" : "Help Support This Mouse"
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
