@@ -44,12 +44,27 @@ extension DeviceTestSteps {
 
     // MARK: DPI
 
+    /// Whether the read-only test's stage table read answered. True when it wasn't asked, so
+    /// the check finds out itself.
+    static func stagesAnswered(_ report: DeviceReport) -> Bool {
+        guard let read = report.capabilities?.reads.first(where: { $0.name == "dpiStages" }) else { return true }
+        return read.answer == .answered
+    }
+
     /// Selects the next DPI stage, reads the table back, and selects the original stage again.
     /// The stages themselves never change. Only a table that the app's encoding writes back
     /// byte for byte is touched: one with a different X and Y, its own stage numbering, or
     /// values out of range would come back changed, so it's left alone and the step skipped.
-    static func bluetoothDPI(_ channel: BluetoothWriteChannel) -> DeviceReport.StepRecord<DeviceReport.DPIData> {
+    /// `stagesAnswered` is false when the read-only test asked for the stage table and got no
+    /// answer: the mouse isn't asked again, and the step is not supported.
+    static func bluetoothDPI(_ channel: BluetoothWriteChannel, stagesAnswered: Bool = true)
+        -> DeviceReport.StepRecord<DeviceReport.DPIData> {
         var record = DeviceReport.StepRecord<DeviceReport.DPIData>()
+        guard stagesAnswered else {
+            record.outcome = .notSupported
+            record.error = "The mouse didn't answer for its DPI stages over Bluetooth."
+            return record
+        }
         var data = DeviceReport.DPIData()
         let raw: [UInt8]
         do {
@@ -233,9 +248,9 @@ extension DeviceTestSteps {
 
     /// Both checks over one connection to the mouse macOS lists as `name`. Blocks for as long
     /// as they take: call it off the main thread.
-    static func bluetoothChecks(name: String, seconds: Double = 3) -> ChecksResult {
+    static func bluetoothChecks(name: String, stagesAnswered: Bool, seconds: Double = 3) -> ChecksResult {
         let (result, error, dropped) = BluetoothProbe.check(hidName: name) { channel in
-            (bluetoothDPI(channel), bluetoothLighting(channel, seconds: seconds))
+            (bluetoothDPI(channel, stagesAnswered: stagesAnswered), bluetoothLighting(channel, seconds: seconds))
         }
         return checksResult(result, error: error, dropped: dropped)
     }

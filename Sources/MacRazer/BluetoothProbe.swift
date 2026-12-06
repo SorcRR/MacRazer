@@ -51,6 +51,14 @@ final class BluetoothProbe: NSObject, BluetoothWriteChannel, @unchecked Sendable
     private var nextID: UInt8 = 0xF0
     /// The mouse went off Bluetooth after setup, before `close`.
     private var dropped = false
+    /// The last request got no reply in time. A mouse that goes off Bluetooth stops answering
+    /// before macOS says it's gone.
+    private var lastTimedOut = false
+    /// Signalled when the mouse goes off Bluetooth.
+    private let disconnected = DispatchSemaphore(value: 0)
+    /// How long to wait for macOS to say a mouse that stopped answering has gone: longer than
+    /// a Bluetooth link's usual supervision timeout.
+    static let dropGrace: TimeInterval = 6
 
     private final class Exchange: @unchecked Sendable {
         var frames: [Data]
@@ -107,9 +115,17 @@ final class BluetoothProbe: NSObject, BluetoothWriteChannel, @unchecked Sendable
         guard probe.queue.sync(execute: { probe.writeCharacteristic != nil && probe.notifyReady }) else {
             return (nil, probe.queue.sync { probe.data.error } ?? "No Razer control service over Bluetooth.", false)
         }
-        probe.queue.sync { probe.dropped = false }
         let result = body(probe)
-        return (result, nil, probe.queue.sync { probe.dropped })
+        return (result, nil, probe.droppedDuringBody())
+    }
+
+    /// Whether the mouse went off Bluetooth while the checks ran. When the last request got no
+    /// reply, waits for macOS to catch up: otherwise a drop near the end reads as a failure.
+    private func droppedDuringBody() -> Bool {
+        let (dropped, timedOut) = queue.sync { (self.dropped, lastTimedOut) }
+        if dropped { return true }
+        guard timedOut else { return false }
+        return disconnected.wait(timeout: .now() + Self.dropGrace) == .success
     }
 
     private func connect(hidName: String) throws {
@@ -173,9 +189,13 @@ final class BluetoothProbe: NSObject, BluetoothWriteChannel, @unchecked Sendable
         let exchange = Exchange(frames: BLEProtocol.frames(id: id, request: request), id: id)
         queue.async { self.start(exchange) }
         guard exchange.done.wait(timeout: .now() + Self.requestTimeout) == .success else {
-            queue.sync { if self.pending === exchange { self.pending = nil } }
+            queue.sync {
+                if self.pending === exchange { self.pending = nil }
+                lastTimedOut = true
+            }
             throw HIDDevice.HIDError.timeout
         }
+        queue.sync { lastTimedOut = false }
         if let error = exchange.error { throw error }
         return try exchange.assembler.result()
     }
@@ -232,6 +252,7 @@ extension BluetoothProbe: CBCentralManagerDelegate, CBPeripheralDelegate {
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         notifyReady = false
         dropped = true
+        disconnected.signal()
         if let pending { finish(pending, error: HIDDevice.HIDError.notFound) }
         // During setup, `connect` is waiting: say why now rather than after its timeout.
         if onChange != nil {

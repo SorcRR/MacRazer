@@ -570,7 +570,9 @@ final class DeviceTestModel: ObservableObject {
     /// The DPI and lighting checks over Bluetooth (`DeviceTestSteps.bluetoothChecks`), on the
     /// person's word: they write to the mouse, and the lights need watching.
     func startBluetoothChecks() {
-        guard offersBluetoothChecks, let name = report?.device.name else { return }
+        guard offersBluetoothChecks, let report else { return }
+        let name = report.device.name
+        let stagesAnswered = DeviceTestSteps.stagesAnswered(report)
         if !sessionOpen {
             controller.beginDeviceTest()
             sessionOpen = true
@@ -579,15 +581,15 @@ final class DeviceTestModel: ObservableObject {
         bluetoothChecksProblem = nil
         dimmed = nil
         turnedRed = nil
-        Task { await runBluetoothChecks(name: name) }
+        Task { await runBluetoothChecks(name: name, stagesAnswered: stagesAnswered) }
     }
 
-    private func runBluetoothChecks(name: String) async {
+    private func runBluetoothChecks(name: String, stagesAnswered: Bool) async {
         running = true
         bluetoothRunning = true
         defer { running = false }
         await controller.releaseBluetoothForDeviceTest()
-        let result = await Task.detached { DeviceTestSteps.bluetoothChecks(name: name) }.value
+        let result = await Task.detached { DeviceTestSteps.bluetoothChecks(name: name, stagesAnswered: stagesAnswered) }.value
         bluetoothRunning = false
         if stage == .bluetooth, report != nil {
             switch result {

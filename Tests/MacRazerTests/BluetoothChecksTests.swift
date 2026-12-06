@@ -125,6 +125,23 @@ final class BluetoothChecksTests: XCTestCase {
         XCTAssertEqual(mouse.writes, [])
     }
 
+    /// A stage table the read-only test got no answer for isn't asked for again.
+    func testDPIWhoseStagesWentUnansweredIsNotSupported() {
+        let mouse = cobra()
+        let record = DeviceTestSteps.bluetoothDPI(mouse, stagesAnswered: false)
+        XCTAssertEqual(record.outcome, .notSupported)
+        XCTAssertEqual(mouse.writes, [])
+    }
+
+    func testStagesAnswered() {
+        let answered = DeviceReport.CapabilityRead(name: "dpiStages", commandClass: 0x0B, commandId: 0x84, answer: .answered)
+        var silent = answered
+        silent.answer = .noAnswer
+        XCTAssertTrue(DeviceTestSteps.stagesAnswered(report(reads: [answered])))
+        XCTAssertFalse(DeviceTestSteps.stagesAnswered(report(reads: [silent])))
+        XCTAssertTrue(DeviceTestSteps.stagesAnswered(report(reads: [])))
+    }
+
     /// A stage read that times out says nothing about the mouse, so it fails.
     func testDPIWhoseStageReadTimesOutFails() {
         final class Silent: BluetoothWriteChannel {
