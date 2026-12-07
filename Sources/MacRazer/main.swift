@@ -349,6 +349,11 @@ case "render-ui":
     if args.contains("held-at-launch") { controller.setPreviewHeldAtLaunch() }
     if args.contains("bluetooth") { controller.setPreviewBluetooth() }
     if args.contains("bluetooth-connected") { controller.setPreviewBluetoothConnected() }
+    // `razer-software`: Synapse's helpers are running and a change just failed.
+    if args.contains("razer-software") {
+        controller.setPreviewWriteFailed()
+        RazerSoftwareWatch.shared.loadPreview(RazerSoftwareWatch.previewNames)
+    }
     let updateChecker = UpdateChecker()
     if args.contains("update") { updateChecker.loadPreviewState(notes: PreviewNotes.releaseBody) }
     if args.contains("updated") { updateChecker.loadPreviewUpdated(notes: PreviewNotes.releaseBody) }
@@ -356,15 +361,15 @@ case "render-ui":
     let launchAtLogin = LaunchAtLogin()
     launchAtLogin.loadPreviewState()
     // Accessories under "Other Razer devices": `keyboard` (Cynosa Chroma), `pad` (Firefly V2),
-    // `three` (both plus an untested Ornata V3), `untested` (the Ornata V3 alone, open),
-    // `dock` (the Thunderbolt 5 Dock). Then `follow` (the keyboard follows the mouse), `wave`,
+    // `three` (both plus a verified Ornata V3), `untested` (the Ornata V3 X alone, open),
+    // `dock` (the untested Thunderbolt 4 Dock). Then `follow` (the keyboard follows the mouse), `wave`,
     // `synapse` (Synapse running; `macrazer` gives the pad back to MacRazer).
     var accessoryPIDs: [Int] = []
     if args.contains("keyboard") || args.contains("three") { accessoryPIDs.append(0x022A) }
     if args.contains("pad") || args.contains("three") { accessoryPIDs.append(0x0C04) }
     if args.contains("three") { accessoryPIDs.append(0x02A1) }
-    if args.contains("untested") { accessoryPIDs.append(0x028F) }
-    if args.contains("dock") { accessoryPIDs.append(0x0F52) }
+    if args.contains("untested") { accessoryPIDs.append(0x0294) }
+    if args.contains("dock") { accessoryPIDs.append(0x0F21) }
     if !accessoryPIDs.isEmpty {
         Accessories.shared.loadPreviewState(pids: accessoryPIDs,
                                             followsMouse: args.contains("follow") ? [0x022A] : [],
@@ -419,7 +424,7 @@ case "render-ui":
         : AnyView(PopoverView(controller: controller, remapper: popoverRemapper, updateChecker: updateChecker,
                               launchAtLogin: launchAtLogin, appearance: renderAppearance,
                               onOpenSettings: {},
-                              onOpenDeviceTest: {}, onTestAccessory: { _ in }, // no windows in a render
+                              onOpenDeviceTest: {}, onTestOverBluetooth: {}, onTestAccessory: { _ in }, // no windows in a render
                               previewEditingStages: args.contains("stages")))
     // `hosted` draws native controls (segmented pickers, switches) instead of placeholders.
     if args.contains("hosted") { writeHostedPNG(rootView, look: renderLook(args), to: path) } else { writeViewPNG(rootView, look: renderLook(args), to: path) }
@@ -465,6 +470,8 @@ case "render-updated":
             RemoteRelease(version: "0.4.0", body: PreviewNotes.releaseBody),
         ])
     }
+    // `stillopen` adds the note for an old copy that couldn't be closed.
+    if args.contains("stillopen") { OldCopyCloser.shared.loadPreviewStillOpen() }
     // `asked` leaves out the usage stats card, as for someone who already answered.
     writeHostedPNG(UpdatedView(updateChecker: uc, onDone: {},
                                usageStats: .preview(consent: args.contains("asked") ? .granted : .undecided)),
@@ -521,6 +528,19 @@ case "render-leaderboard":
     writeHostedPNG(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth),
                    look: renderLook(args), to: outputPath(args.dropFirst(), default: "leaderboard-preview.png"))
 
+case "render-wrapup":
+    _ = NSApplication.shared
+    // The holiday wrap-up window, one step at a time:
+    // `render-wrapup [podium|feedback|sent] [1|2|3|27|unknown] [failed] [path.png]`. Debug builds.
+    let model = HolidayWrapUp.shared
+    model.configure(base: nil, appVersion: "", contactEmail: ProjectLinks.contactEmail, tip: ProjectLinks.tip,
+                    send: { _ in throw URLError(.notConnectedToInternet) })
+    let step: HolidayWrapUp.Step = args.contains("sent") ? .sent : args.contains("feedback") ? .feedback : .podium
+    let place = args.dropFirst().first { ["1", "2", "3", "27", "unknown"].contains($0) } ?? "1"
+    model.preview(step, place: place, sendFailed: args.contains("failed"))
+    writeHostedPNG(HolidayWrapUpView(model: model, forceStill: true, onClose: {}), look: renderLook(args),
+                   to: outputPath(args.dropFirst(), default: "wrapup-preview.png"))
+
 case "render-device-test":
     // One screen of the device test, for checking layout and wording without a mouse:
     // `render-device-test <stage> [unknown|partly|unlit|wiredonly|dock] [several] [ran] [sent|failed] [path.png]`, stage one of
@@ -552,6 +572,8 @@ case "render-device-test":
     }
     // `checkup` shows the intro as the check-up ask opens it.
     if args.contains("checkup") { model.checkup = true }
+    // `razer-software` shows the intro's warning with Synapse's helpers running.
+    if args.contains("razer-software") { model.loadPreviewRazerSoftware(RazerSoftwareWatch.previewNames) }
     if args.contains("sent") { model.previewSendState(.sent) }
     if args.contains("failed") { model.previewSendState(.failed(.tooMany)) }
     writeHostedPNG(DeviceTestView(model: model, onClose: {}), look: renderLook(args), to: path)
@@ -563,8 +585,8 @@ case "render-accessory-test":
     let accessoryPath = outputPath(args.dropFirst(), default: "accessory-test-preview.png")
     let accessoryStage: AccessoryTestModel.Stage = args.contains("review") ? .review
         : args.contains("lighting") ? .lighting : .intro
-    let accessoryInfo = RazerAccessories.info(pid: args.contains("dock") ? 0x0F52
-                                                : args.contains("pad") ? 0x0C08 : 0x028F)!
+    let accessoryInfo = RazerAccessories.info(pid: args.contains("dock") ? 0x0F21
+                                                : args.contains("pad") ? 0x0C08 : 0x0294)!
     let previewAccessory = AccessoryController(id: .init(pid: accessoryInfo.pid, locationID: 0), info: accessoryInfo)
     previewAccessory.loadPreviewState()
     let accessoryModel = AccessoryTestModel(reportEndpoint: URL(string: "https://reports.example/"))

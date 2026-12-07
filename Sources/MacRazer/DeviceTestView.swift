@@ -119,7 +119,7 @@ struct DeviceTestView: View {
                 if model.onlyOtherLinksConfirm.isEmpty {
                     reportNote("The test can check just what's missing. Keep the mouse on and nearby.")
                 } else {
-                    reportNote("Over Bluetooth the test only reads, so it can't check these. Connect the cable or the dongle to test them.")
+                    reportNote("The Bluetooth test can't confirm these. Connect the cable or the dongle to test them.")
                 }
                 linkCards
                 privacyNotes
@@ -128,15 +128,22 @@ struct DeviceTestView: View {
                 reportNote("About two minutes. Keep the mouse on, nearby, and connected by cable or dongle.")
                 privacyNotes
             }
+            if model.blocker == nil, case .main(let name, usbPlugged: true) = model.bluetoothOffer {
+                reportNote("Your \(name) is connected over Bluetooth. The Bluetooth test works without unplugging anything.")
+            }
             switch model.blocker {
             case .noMouse?:
                 reportWarning("No Razer mouse is connected by cable or dongle right now. Connect it and press Start again.")
             case .bluetoothOnly(let name)?:
-                reportWarning("\(name) is connected over Bluetooth. The full test needs the dongle or the cable: switch it over and press Start again. Or run the shorter Bluetooth test, which only reads.")
+                reportWarning("\(name) is connected over Bluetooth. The full test needs the dongle or the cable: switch it over and press Start again. Or run the shorter Bluetooth test.")
             case .heldByAnotherApp?:
                 reportWarning(HeldByAnotherApp.deviceTestWarning)
             case nil:
                 EmptyView()
+            }
+            // Not while a blocker is up: that one is what stops the test.
+            if model.blocker == nil, let detail = RazerSoftwareWarning.deviceTestDetail(model.razerSoftware) {
+                WarningBanner(title: RazerSoftwareWarning.deviceTestTitle, detail: detail)
             }
             if model.finishingEarlierTest {
                 reportNote("The test you started earlier is still finishing with your mouse. Start works again in a moment.")
@@ -199,9 +206,13 @@ struct DeviceTestView: View {
 
     private var bluetooth: some View {
         VStack(alignment: .leading, spacing: 10) {
-            stepTitle("Bluetooth", changes: false)
-            reportNote("Read-only. What your mouse shares over Bluetooth, and which of Razer's commands it answers there. macOS may ask you to allow Bluetooth first.")
-            if model.running {
+            stepTitle("Bluetooth", changes: model.bluetoothChecksRan)
+            reportNote(model.bluetoothChecksRan
+                ? "What your mouse shares over Bluetooth, and how it took the DPI and lighting checks."
+                : "What your mouse shares over Bluetooth, and which of Razer's commands it answers there. This part only reads. macOS may ask you to allow Bluetooth first.")
+            if model.running && model.bluetoothChecksRan {
+                reportRunning("Watch your mouse: its DPI changes and comes back, then its lights go dark, then red…")
+            } else if model.running {
                 reportRunning("Reading your mouse over Bluetooth. This can take up to half a minute.")
             } else if let report = model.report, let bt = report.bluetooth {
                 card {
@@ -221,6 +232,50 @@ struct DeviceTestView: View {
                     }
                 }
                 if let error = bt.error { reportWarning(error) }
+                bluetoothChecks(report)
+            }
+        }
+    }
+
+    /// The offer to check DPI and lighting after the reads, then what they showed.
+    @ViewBuilder private func bluetoothChecks(_ report: DeviceReport) -> some View {
+        if model.offersBluetoothChecks {
+            card {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Check DPI and lighting too").font(.system(size: 13, weight: .semibold))
+                    Text("Your mouse answered. MacRazer can switch it to its next DPI stage and back. Then it turns the lights dark, then red, for three seconds each. Red is only tried if your lights are one plain colour, which MacRazer can put back. Everything goes back afterwards.")
+                        .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if let problem = model.bluetoothChecksProblem {
+                        Text(problem)
+                            .font(.system(size: 12)).foregroundStyle(Color.batteryMid)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button(model.bluetoothChecksProblem == nil ? "Run the checks" : "Try again") { model.startBluetoothChecks() }
+                }
+            }
+        } else if model.bluetoothChecksRan {
+            card {
+                VStack(alignment: .leading, spacing: 4) {
+                    outcomeRow("DPI", report.dpi.outcome)
+                    if let error = report.dpi.error {
+                        Text(error).font(.system(size: 11)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            if let data = report.lighting.data, data.anyShown {
+                if data.dimShown { reportQuestion("Did the lights go dark for a moment?", $model.dimmed) }
+                if data.redShown {
+                    reportQuestion(data.dimShown ? "Then did they turn red?" : "Did the lights turn red for a moment?",
+                                   $model.turnedRed)
+                }
+                if data.redSkipped == true {
+                    reportNote("Red was skipped. Your lights run an effect MacRazer can't put back over Bluetooth.")
+                }
+                reportNote(data.restored ? "Everything has been put back." : "Something couldn't be put back. Check your mouse's lighting.")
+            } else {
+                outcomeRow("Lighting", report.lighting.outcome)
+                if let error = report.lighting.error { reportNote(error) }
             }
         }
     }
@@ -658,11 +713,17 @@ struct DeviceTestView: View {
                 Button("Test anyway") { model.start() }.disabled(model.running)
                 Spacer()
                 // A verified mouse on Bluetooth: "Test anyway" can only say to switch links, so
-                // the read-only test is offered here too.
+                // the Bluetooth test is offered here too.
                 if model.offersBluetoothTest {
                     Button("Bluetooth test") { model.startBluetooth() }.disabled(model.running)
                 }
                 Button("Close", action: onClose).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+            case .intro where model.bluetoothTestFirst:
+                // The mouse is on Bluetooth: the USB test would only stop and say so.
+                Button("Cancel", action: onClose)
+                Spacer()
+                Button("Bluetooth test") { model.startBluetooth() }.keyboardShortcut(.defaultAction)
+                    .buttonStyle(RazerProminentButtonStyle()).disabled(model.running)
             case .intro:
                 Button("Cancel", action: onClose)
                 Spacer()
@@ -688,7 +749,7 @@ struct DeviceTestView: View {
                 }
             case .bluetooth:
                 Spacer()
-                Button("Next") { model.next() }.disabled(model.running)
+                Button("Next") { model.next() }.disabled(model.running || !model.lightingAnswered)
                     .keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
             case .review where model.sendState == .sent:
                 // The next step the screen asks for comes first.

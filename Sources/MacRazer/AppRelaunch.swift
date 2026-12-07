@@ -11,7 +11,15 @@ import AppKit
 /// runtime executor check at its top. LaunchServices calls the completion handler on its own
 /// open queue, the check fails, and the process traps with SIGTRAP after the new instance is
 /// already up. So the handler here is `@Sendable` and nonisolated, captures nothing but the
-/// callback, and hops to the main actor itself.
+/// callback, and hops to the main thread itself.
+///
+/// The hop is a run loop block, not a `Task` or a main-queue job. Every caller quits from
+/// `launched`, and a quit can wait: `applicationShouldTerminate` answers `.terminateLater`
+/// while a Santa score goes out, and AppKit runs a nested event loop until the reply. That
+/// reply comes from main-actor work, which runs on the main queue. A nested loop drains the
+/// main queue only when it isn't already inside one of its jobs, so a quit started from a
+/// main-queue job waited forever: 0.11.0 and 0.12.0 stayed open after an update, showing
+/// "Restarting…". A run loop block is outside the queue, so the reply gets through.
 enum AppRelaunch {
     /// The completion handler LaunchServices is given. Called on an arbitrary queue.
     typealias Completion = @Sendable (NSRunningApplication?, (any Error)?) -> Void
@@ -33,7 +41,16 @@ enum AppRelaunch {
         config.createsNewApplicationInstance = true
         opener(url, config) { @Sendable app, error in
             let ok = app != nil && error == nil
-            Task { @MainActor in launched(ok) }
+            onMainRunLoop { launched(ok) }
         }
+    }
+
+    /// Runs `body` on the main thread from the run loop itself, outside any main-queue job.
+    nonisolated static func onMainRunLoop(_ body: @escaping @MainActor @Sendable () -> Void) {
+        let main = CFRunLoopGetMain()
+        CFRunLoopPerformBlock(main, CFRunLoopMode.commonModes.rawValue) {
+            MainActor.assumeIsolated { body() }
+        }
+        CFRunLoopWakeUp(main)
     }
 }

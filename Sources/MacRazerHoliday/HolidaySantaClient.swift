@@ -103,7 +103,7 @@ final class HolidaySantaClient: HolidayBoardSource {
         var board = HolidayBoard(playerCount: reply["playerCount"] as? Int ?? 0, top: top, you: nil, yourRank: nil)
         if let row = reply["you"] as? [String: Any], var me = Self.player(row, isYou: true) {
             board.yourRank = row["rank"] as? Int
-            // Your own row in the top ten is you too.
+            // Your own row on the board is you too.
             board.top = board.top.map { $0.id == me.id ? me : $0 }
             me.isYou = true
             board.you = me
@@ -225,7 +225,7 @@ final class HolidayMockBoard: HolidayBoardSource {
         if let you { rows.append(you) }
         rows.sort { $0.score != $1.score ? $0.score > $1.score : $0.isYou && !$1.isYou }
         let rank = rows.firstIndex(where: \.isYou).map { $0 + 1 }
-        return HolidayBoard(playerCount: total, top: Array(rows.prefix(HolidayLeaderboard.topRows)),
+        return HolidayBoard(playerCount: total, top: rows,
                             you: you, yourRank: rank)
     }
 

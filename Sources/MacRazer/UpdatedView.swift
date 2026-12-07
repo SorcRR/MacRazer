@@ -15,10 +15,13 @@ struct UpdatedView: View {
     var onDone: () -> Void
     /// Asks about usage stats, once, for someone who updated from a version that never did.
     @ObservedObject var usageStats: UsageStats = .shared
+    /// Set only when the version before this one couldn't be closed for it.
+    @ObservedObject var oldCopy: OldCopyCloser = .shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             header
+            if oldCopy.stillOpen { oldCopyNote }
             Divider()
             notes
             UsageStatsCard(stats: usageStats)
@@ -62,6 +65,17 @@ struct UpdatedView: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
+        }
+    }
+
+    /// The previous version hung while quitting and couldn't be closed from here either.
+    private var oldCopyNote: some View {
+        Label {
+            Text("The previous version is still open, with its own icon in the menu bar. Close it in Activity Monitor with Force Quit, or restart your Mac.")
+                .font(.system(size: 11.5))
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
     }
 

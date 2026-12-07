@@ -93,6 +93,48 @@ final class UpdateCheckSourceTests: XCTestCase {
                        "https://reports.example.org/v1/download?via=update&tag=v1.0%2Bx")
     }
 
+    /// A Razer mouse on Bluetooth MacRazer can't control there is counted, so the stats say
+    /// which Bluetooth models to add. One it controls is the opened mouse, never a second.
+    func testTheCountsCountAnUnknownBluetoothMouse() {
+        let cobraPro = HIDDevice.BluetoothProduct(pid: 0x00AF, name: "Cobra Pro")
+        let cobraHS = HIDDevice.BluetoothProduct(pid: 0x00DC, name: "Cobra HS")
+        let mice = UsageStatsPolicy.connectedMice(opened: nil, plugged: [], bluetooth: [cobraPro, cobraHS, cobraPro])
+        XCTAssertEqual(mice, [UsagePing.Mouse(pid: 0x00AF, name: "Cobra Pro", link: "bluetooth", supported: false)])
+        // Next to its dongle: the dongle row is the model, the Bluetooth ID its own mouse.
+        let dongle = HIDDevice.USBMouse(pid: 0x00B0, name: "Razer Cobra Pro")
+        XCTAssertEqual(UsageStatsPolicy.connectedMice(opened: nil, plugged: [dongle], bluetooth: [cobraPro]).map(\.link),
+                       ["dongle", "bluetooth"])
+        XCTAssertEqual(UsageStatsPolicy.unknownBluetoothMouse(.init(pid: 0x0123, name: "  ")),
+                       UsagePing.Mouse(pid: 0x0123, name: "Unknown mouse", link: "bluetooth", supported: false))
+    }
+
+    /// The registry's rows are mostly USB IDs. A Bluetooth ID equal to one of them is another
+    /// mouse: it keeps its own name, and doesn't merge with that model in the counts.
+    func testAnUnknownBluetoothIDIsNotTheUSBModelWithTheSameID() {
+        let sameAsDongle = HIDDevice.BluetoothProduct(pid: 0x00B0, name: "Some BT Mouse")
+        let opened = UsageStatsPolicy.mouse(pid: 0x00B0, productName: nil, isBluetooth: false, supported: true)
+        let mice = UsageStatsPolicy.connectedMice(opened: opened, plugged: [], bluetooth: [sameAsDongle])
+        XCTAssertEqual(mice.map(\.name), [opened.name, "Some BT Mouse"])
+        XCTAssertEqual(mice.map(\.link), ["dongle", "bluetooth"])
+        XCTAssertEqual(UsageStatsPolicy.countIdentity(mice[1]), "176/bluetooth")
+        XCTAssertEqual(AnonymousCountReporter.sentKey(mice[1]), "00b0.bluetooth")
+        XCTAssertNotEqual(AnonymousCountReporter.sentKey(mice[0]), AnonymousCountReporter.sentKey(mice[1]))
+        // A new Bluetooth mouse is a reason to ping.
+        XCTAssertEqual(UsageStatsPolicy.event(consent: .granted, version: "1.0", lastReportedVersion: "1.0",
+                                              reportedMice: [mice[0].key], connected: mice), .mouse)
+    }
+
+    /// Only Razer's Bluetooth vendor ID gives a product ID worth counting.
+    func testABluetoothProductNeedsRazersVendorID() {
+        XCTAssertEqual(HIDDevice.bluetoothProduct(vendorID: 0x068E, productID: 0x00AF, name: "Cobra Pro"),
+                       HIDDevice.BluetoothProduct(pid: 0x00AF, name: "Cobra Pro"))
+        XCTAssertNil(HIDDevice.bluetoothProduct(vendorID: 0x004C, productID: 0x0269, name: "Razer Cobra"),
+                     "recognised by name, but the ID is another vendor's")
+        XCTAssertNil(HIDDevice.bluetoothProduct(vendorID: 0x068E, productID: nil, name: "Cobra Pro"))
+        XCTAssertNil(HIDDevice.bluetoothProduct(vendorID: 0x068E, productID: 0x0290, name: "BlackWidow V4",
+                                                primaryUsageIsMouse: false), "a keyboard")
+    }
+
     func testTheCountsCountEveryRazerMousePluggedInOnce() {
         let opened = UsageStatsPolicy.mouse(pid: 0xDB, productName: nil, isBluetooth: false, supported: true)
         let plugged = [HIDDevice.USBMouse(pid: 0xDB, name: "Razer Cobra HyperSpeed"),

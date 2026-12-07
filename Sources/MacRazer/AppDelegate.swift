@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private lazy var crashReportWindow = CrashReportWindowController(
         onClosed: { [weak self] in self?.autoInstallIfEnabled() })
     private let usageStats = UsageStats.shared
+    private lazy var holidayWrapUpWindow = HolidayWrapUpWindowController()
     /// The details it offers are the mice the usage stats see, which they know whether or
     /// not stats are on.
     private lazy var issueReportWindow = IssueReportWindowController(model: IssueReportModel(details: {
@@ -80,6 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// controller opened. Listed at launch and again on each plug, like `razerMiceOnUSB`, but
     /// whatever the support prompt's setting.
     private let pluggedRazerMice = CurrentValueSubject<[HIDDevice.USBMouse], Never>([])
+    /// Razer mice on Bluetooth by their Bluetooth product ID, for the counts, listed with
+    /// `pluggedRazerMice`. Only the ones MacRazer can't control there get counted from it.
+    private let bluetoothRazerMice = CurrentValueSubject<[HIDDevice.BluetoothProduct], Never>([])
     private var relistRazerMiceWork: DispatchWorkItem?
     private var rescanAccessoriesWork: DispatchWorkItem?
     /// Closing it re-asks the auto-install gate, for the same reason as `updatedWindow`.
@@ -125,6 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // Button remapping additionally needs Accessibility (optional; surfaced in the same window).
         // A mouse MacRazer controls over Bluetooth needs neither, so it doesn't trigger the window.
         permissions.recheck()
+        // An older copy left hanging by its own quit (0.11.0 and 0.12.0 after an update).
+        OldCopyCloser.shared.closeStaleCopies()
         // Before anything records that the app has run: the check-up is for new installs only.
         supportPrompt.noteLaunch(firstRun: UpdateChecker.isFirstRun())
         // Before any mouse is read, so the first prompt decision already has the kept list.
@@ -196,6 +202,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                 self.popover.performClose(nil)
                 self.present(self.deviceTestWindow)
             },
+            onTestOverBluetooth: { [weak self] in
+                guard let self else { return }
+                self.popover.performClose(nil)
+                self.present(self.deviceTestWindow)
+                // Straight into the Bluetooth test, even with another mouse's dongle plugged
+                // in (the intro offers it only without one). Not over a run already under way.
+                let model = self.deviceTestWindow.model
+                if DeviceTestModel.startsBluetoothDirectly(stage: model.stage, running: model.running) {
+                    // The mouse the notice names, not another one on Bluetooth that MacRazer
+                    // can control.
+                    model.startBluetooth(preferring: self.controller.bluetoothMouse?.name)
+                }
+            },
             onTestAccessory: { [weak self] accessory in
                 guard let self else { return }
                 self.popover.performClose(nil)
@@ -265,6 +284,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // Before that, opening its page only fetches the board.
         HolidayLeaderboard.shared.configure(base: WorkerEndpoint.base, hardwareUUID: UsageMachineID.hardwareUUID(),
                                             send: { try await WorkerSession.shared.data(for: $0) })
+        // The season's thank-you and feedback form, in January (`offerHolidayWrapUpIfClear`).
+        HolidayWrapUp.shared.configure(base: WorkerEndpoint.base, appVersion: AppInfo.version ?? "",
+                                       contactEmail: ProjectLinks.contactEmail, tip: ProjectLinks.tip,
+                                       send: { try await WorkerSession.shared.data(for: $0) })
+        // The "Leave feedback" links in the popover and in Settings.
+        HolidayWrapUp.shared.onOpen = { [weak self] in
+            guard let self else { return }
+            if self.popover.isShown { self.popover.performClose(nil) }
+            self.present(self.holidayWrapUpWindow)
+        }
 
         controller.start()
 
@@ -304,13 +333,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // only an observed removal invalidates it before the next probe.
         bluetoothMonitor = HIDMonitor(
             vendorId: BLEProtocol.vendorId,
-            onAppear: { pids in
+            onAppear: { [weak self] pids in
+                // Any Razer mouse on Bluetooth, known or not, may change the counts.
+                MainActor.assumeIsolated { self?.relistRazerMice() }
                 guard pids.isEmpty || pids.contains(where: RazerDevices.bluetoothPIDs.contains) else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                     ctrl.beginBluetoothWakeRecovery()
                 }
             },
-            onRemove: { pids in
+            onRemove: { [weak self] pids in
+                MainActor.assumeIsolated { self?.relistRazerMice() }
                 guard pids.contains(where: RazerDevices.bluetoothPIDs.contains) else { return }
                 DispatchQueue.main.async { ctrl.beginBluetoothWakeRecovery(discardBluetoothSession: true) }
             }
@@ -675,7 +707,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // happen while a step has a test value on someone's mouse.
         let windows: [AppWindowPresenter] = [remapWindow, permissionsWindow, aboutWindow, settingsWindow,
                                              updatedWindow, deviceTestWindow, accessoryTestWindow, crashReportWindow,
-                                             usageStatsWindow, supportPromptWindow, issueReportWindow]
+                                             usageStatsWindow, supportPromptWindow, issueReportWindow,
+                                             holidayWrapUpWindow]
         return windows.contains { $0.isVisible }
     }
 
@@ -703,14 +736,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         listRazerMice()
         Publishers.CombineLatest4(controller.$connected, controller.$deviceID,
                                   controller.$deviceName, controller.$deviceIsBluetooth)
-            .combineLatest(controller.$deviceSupported, pluggedRazerMice.removeDuplicates())
+            .combineLatest(controller.$deviceSupported, pluggedRazerMice.removeDuplicates(),
+                           bluetoothRazerMice.removeDuplicates())
             .debounce(for: .seconds(2), scheduler: RunLoop.main)
-            .sink { [weak self] device, supported, plugged in
+            .sink { [weak self] device, supported, plugged, onBluetooth in
                 let (connected, pid, name, bluetooth) = device
                 let opened = connected ? pid.map {
                     UsageStatsPolicy.mouse(pid: $0, productName: name, isBluetooth: bluetooth, supported: supported)
                 } : nil
-                let mice = UsageStatsPolicy.connectedMice(opened: opened, plugged: plugged)
+                let mice = UsageStatsPolicy.connectedMice(opened: opened, plugged: plugged, bluetooth: onBluetooth)
                 self?.usageStats.setConnectedMice(mice)
                 // A mouse just found goes out now, not at the next update check. No mouse waits
                 // for the count below, so a launch doesn't send once without the mouse and
@@ -850,10 +884,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         }
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let all = HIDDevice.razerMice()
+            let bluetooth = counts ? HIDDevice.razerBluetoothProducts() : []
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.razerMiceOnUSB = prompt ? all : []
                 self.pluggedRazerMice.send(counts ? all : [])
+                self.bluetoothRazerMice.send(bluetooth)
             }
         }
     }
@@ -866,6 +902,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private func askForDeviceTestIfClear() {
         // A day with the mouse connected counts toward the check-up (`CheckupPolicy`).
         if controller.connected { supportPrompt.noteUse() }
+        // The holiday wrap-up first, once in January: it's only due for a couple of weeks.
+        if offerHolidayWrapUpIfClear() { return }
         guard supportPrompt.isEnabled else { return }
         // The same mouse on two ticks in a row. The controller publishes a new mouse's fields
         // one at a time, and a tick between them could pair its id with the last one's name
@@ -882,6 +920,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         }
     }
 
+    /// Opens the holiday wrap-up when it's due and nothing else is on screen. True when it did.
+    private func offerHolidayWrapUpIfClear() -> Bool {
+        guard !isShowingAWindow, !popover.isShown, !appMenuOpen, HolidayWrapUp.shared.isDue else { return false }
+        holidayWrapUpWindow.show()
+        return true
+    }
+
     /// The connected mouse when no report would help, for the one check-up ask
     /// (`CheckupPolicy`).
     private var supportedMouse: UnsupportedMouse? {
@@ -890,7 +935,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     }
 
     /// The connected mouse if a report would still help, else one plugged in that the app can't
-    /// open. On Bluetooth `needsReport` only counts what the read-only test can confirm, so a
+    /// open. On Bluetooth `needsReport` only counts what the Bluetooth test can confirm, so a
     /// mouse there is asked about only for that or for its other links.
     private var unsupportedMouse: UnsupportedMouse? {
         if controller.connected, let pid = controller.deviceID {

@@ -21,6 +21,12 @@ enum RemapSoftware {
     /// Every process now running, matched against `razerName`, and the apps with a competing
     /// mouse tap.
     static func scan() -> DeviceReport.SoftwareData {
+        .init(razer: razerProcesses(), mouseTaps: tidy(ButtonRemapper.currentCompetingTapApps()))
+    }
+
+    /// The Razer half of `scan`, tidied: helpers count even with the Synapse app closed. Safe
+    /// off the main thread, which is where the popover and the device test intro call it.
+    static func razerProcesses() -> [String] {
         let own = getpid()
         var razer: [String] = []
         for pid in allPIDs() where pid != own {
@@ -29,7 +35,7 @@ enum RemapSoftware {
                   let name = razerName(executablePath: String(cString: buffer)) else { continue }
             razer.append(name)
         }
-        return .init(razer: tidy(razer), mouseTaps: tidy(ButtonRemapper.currentCompetingTapApps()))
+        return tidy(razer)
     }
 
     /// The name to report for a Razer process, or nil for anything else. Matched on the path

@@ -121,7 +121,8 @@ struct HolidayPillButton: ButtonStyle {
     }
 }
 
-/// The score, the level and how far to the next one. Shows after the first catch.
+/// The score, the level and how far to the next one, from the first catch. Before it, a hint
+/// that the characters can be caught.
 public struct HolidayScoreLine: View {
     @ObservedObject private var holiday = Holiday.shared
     @ObservedObject private var game = HolidayGame.shared
@@ -132,17 +133,90 @@ public struct HolidayScoreLine: View {
     public init(onLeaderboard: (() -> Void)? = nil) { self.onLeaderboard = onLeaderboard }
 
     public var body: some View {
-        // Nothing until the first catch: then the score, and the leaderboard link under it.
-        if holiday.isFestive, game.score > 0 {
-            VStack(alignment: .leading, spacing: 4) {
-                score
-                if showsLink { link }
+        // Before the first catch, how to play. Then the score, with a one-time ask to join
+        // and after that the leaderboard link under it.
+        if holiday.isFestive {
+            if game.score > 0 {
+                VStack(alignment: .leading, spacing: 4) {
+                    score
+                    if showsLink {
+                        if leaderboard.showsJoinNudge { joinNudge } else { link }
+                    }
+                }
+                .padding(.horizontal, 4)
+            } else if !holiday.stillMode {
+                // Still mode (Reduce Motion, Low Power) has no characters to catch.
+                hint
             }
-            .padding(.horizontal, 4)
         }
     }
 
     private var showsLink: Bool { onLeaderboard != nil && leaderboard.isAvailable }
+
+    // MARK: Before the first catch
+
+    private var hint: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 8) {
+                HolidayCastFaces(size: 22)
+                Text("Catch Santa").font(.system(size: 12, weight: .semibold)).foregroundStyle(HolidayColor.red)
+            }
+            Text("Santa and Rudolph peek out from these cards. Elves and Little Krampus hide in Settings. "
+                 + "Click one before it ducks away.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if showsLink {
+                Button { onLeaderboard?() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "trophy.fill").font(.system(size: 10)).foregroundStyle(HolidayColor.gold)
+                        Text("See the Santa leaderboard").font(.system(size: 11, weight: .semibold))
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(HolidayColor.red)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("See the Santa leaderboard")
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(HolidayColor.gold.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+        }
+    }
+
+    // MARK: After the first catch
+
+    private var joinNudge: some View {
+        // The banner's look, so its pill buttons read the same.
+        holidayCard(tinted: true) {
+            HStack(alignment: .top, spacing: 10) {
+                HolidayCharacterArt(character: .santa).frame(width: 26, height: 26).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Nice catch!").font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(HolidayColor.wine)
+                    Text("Join the Santa leaderboard and see how you do against everyone else.")
+                        .font(.system(size: 11)).foregroundStyle(HolidayColor.deepRed)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        Button("Join") {
+                            leaderboard.dismissJoinNudge()
+                            onLeaderboard?()
+                        }
+                        .buttonStyle(HolidayPillButton(filled: true))
+                        Button("Not now") { leaderboard.dismissJoinNudge() }
+                            .buttonStyle(HolidayPillButton(filled: false))
+                    }
+                    .padding(.top, 5)
+                }
+            }
+        }
+        .padding(.top, 4)
+    }
 
     private var score: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -189,8 +263,12 @@ public struct HolidayScoreLine: View {
         }.joined(separator: " · ")
     }
 
+    /// Past the last level the bar stays full, so this says what's left to play for.
     private var next: String {
-        guard let left = HolidayGameRules.pointsToNextLevel(from: game.score) else { return "Top level reached" }
+        guard let left = HolidayGameRules.pointsToNextLevel(from: game.score) else {
+            return leaderboard.rank == 1 ? "All levels completed. Keep catching to hold 1st place."
+                : "All levels completed. Keep catching to compete for 1st place."
+        }
         return "\(left) more until he gets faster"
     }
 }
@@ -254,5 +332,19 @@ public struct HolidayHeaderIcon: View {
     public init() {}
     public var body: some View {
         HolidayTreeIcon(star: holiday.phase?.hasStar ?? false)
+    }
+}
+
+/// All four characters' faces in an overlapping row, for the hints that say who to catch.
+struct HolidayCastFaces: View {
+    var size: CGFloat = 22
+
+    var body: some View {
+        HStack(spacing: -size * 0.25) {
+            ForEach(HolidayCharacter.allCases, id: \.self) { character in
+                HolidayCharacterArt(character: character).frame(width: size, height: size)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

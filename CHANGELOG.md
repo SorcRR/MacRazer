@@ -7,6 +7,110 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Naga Trinity lighting, still untested on some profiles.** Its colour, effect and
+  brightness controls are back, for the logo, scroll wheel and side keypad. They now change
+  the onboard profile the mouse is using. Before, they always changed the first one, and
+  owners on another profile saw nothing happen. If the colour still won't change, quit
+  Razer's software: it seems to put its own colours back. Run the device test to help
+  confirm it.
+- **A warning when Razer's software may be blocking your mouse.** Synapse and its helper
+  services can stop MacRazer from changing anything, even with the Synapse app closed. When a
+  change to the mouse fails and Razer's software is running, the popover now names it and
+  suggests quitting or uninstalling it. When the mouse works, it says nothing: Synapse sits
+  fine beside MacRazer on some Macs. The device test also warns on its first screen, so you
+  can quit it before you start.
+- **Cobra Pro over Bluetooth.** MacRazer now knows the Cobra Pro's Bluetooth ID, so it shows
+  the battery there. DPI and lighting answered a Bluetooth test but haven't been set over
+  Bluetooth yet, so they wait for a test with the new checks. Thanks to Eduard for the report.
+- **Viper Mini Signature Edition on its dongle.** Battery, DPI and polling rate passed a
+  device test over the dongle, as they did on the cable. It has no lighting.
+- **The Bluetooth test can check DPI and lighting.** After its reads, it offers to run two
+  checks. It switches the mouse to its next DPI stage, reads it back, and switches back. Then
+  it dims the lights and turns them red for three seconds each, and asks if you saw it, like
+  the full test. Red is only tried when the lights are one plain colour, which it puts back
+  and reads again. With any other effect it skips red. It only sends what MacRazer already
+  sends to the Cobra HyperSpeed and Basilisk V3 X HyperSpeed over Bluetooth. A report with
+  these checks can confirm DPI and lighting over Bluetooth, so mice with a Bluetooth row
+  that still needs them are asked for a test again.
+- **"Test it over Bluetooth" in the popover.** When a Razer mouse is on Bluetooth and
+  MacRazer can't control it there, the notice now has a button that opens the Bluetooth test
+  straight away. The test window also leads with the Bluetooth test when the mouse is on
+  Bluetooth, even with its dongle or cable still plugged in. Nothing needs unplugging.
+- **Usage stats count Razer mice on Bluetooth.** A Razer mouse on Bluetooth that MacRazer
+  can't control there is now counted, with its Bluetooth product ID and name. It shows in
+  "What's sent" first. Only shared if you turned usage stats on.
+- **The Cobra HyperSpeed's DPI button on its USB cable.** Plugged in by cable (0x00DA), the
+  DPI button takes the same actions and gestures as over Bluetooth, through the same driver
+  mode, set up, checked and given back the same way. As over Bluetooth, a new gesture clicks
+  DPI Cycle, an action that isn't a gesture fires on a long press too, and a swipe under way
+  when the cable is unplugged snaps back. Over USB the mode is command `00 84` to
+  read and `00 04` to set (`03 00` driver, `00 00` normal), in the 90-byte feature report on
+  the mouse's control interface. Nothing is written to the button's entry over USB, so DPI
+  Cycle (default) is the firmware's, and every other choice, a mouse button or a shortcut
+  included, is MacRazer's and needs Accessibility and Input Monitoring. The keys are watched
+  on the one interface of the mouse that declares reports 4 and 5, matched by Razer's vendor
+  and the mouse's own product id, so a Razer keyboard, which declares the same reports, is
+  never opened. DPI Cycle in driver mode sets the next stage's DPI, then the stage table, and
+  reads it back. The gesture trace logs that interface's reports 4 and 5, any other report
+  there only when it holds F13 to F20, and names a key that is neither expected code. Tried
+  on a real Cobra by cable (firmware v1.0, macOS 27.2.1): the mode was written with
+  transaction id `0x1f`, answered with status 02, read back as `03 00` and held, and put back
+  to normal the same way; a short press, a long press and hold and swipe work; the button
+  sends the same keys as over Bluetooth (`0x52` short, `0xD2` long); and the mode stayed set
+  across the 30-second re-checks. Not covered: the 2.4 GHz dongle (0x00DB), where nothing has
+  been tried. Not verified: sleep and wake on the cable, unplugging the cable in driver mode
+  and moving to the dongle, and whether the "DPI Cycle (default)" label is right on the cable
+  when another function was written to the button over Bluetooth, as the entry can't be read
+  over USB.
+
+### Changed
+- **Cobra Pro on its dongle is fully supported.** Three device tests passed battery, DPI and
+  polling rate. Two passed lighting too: the brightness dimmed and a red landed. The cable
+  still waits for a report.
+- **Thunderbolt 5 Dock Chroma and Huntsman Mini lighting are confirmed.** Each passed a
+  lighting test: the brightness dimmed and came back, and a static red landed. Their cards no
+  longer ask for a test. The Huntsman Mini's JP layout still does.
+- **Viper V4 Pro polling rate on its dongle is confirmed.** Two more device tests set 500 Hz
+  and put the rate back, for three passes in all. The dongle no longer asks for a test.
+- **The Santa leaderboard shows every player.** It showed the top ten, then your own row after
+  a gap. Now the list has everyone, best first, with your row in its place, and the page
+  scrolls once it's taller than the popover. It needs the Worker from the same day, which
+  sends every player. Against an older Worker the page still shows the top ten and your row.
+- **After the last level.** At level 7 the score card said "Top level reached" under a bar
+  that stops filling. It now says "All levels completed. Keep catching to compete for 1st
+  place.", or "to hold 1st place" when you're first on the leaderboard.
+
+### Fixed
+- **White text in Settings on macOS 13 Ventura.** On the Dark and Razer Green themes the
+  Settings window could still show black text, while the popover was already right. The
+  other windows get the same fix.
+
+## [0.12.1] — 2026-12-05
+
+### Fixed
+- **The old version closes after an update.** When a Santa score was waiting to be sent, the
+  old copy hung while quitting: it stayed in the menu bar saying "Restarting…", and its Quit
+  did nothing. The quit after an update, or after Reopen MacRazer, now gets the score out and
+  closes. A copy left hanging by 0.11.0 or 0.12.0 is closed by the new version when it starts:
+  asked to quit first, then forced after 10 seconds. A copy that still won't go gets a note in
+  the Updated window on how to close it by hand.
+
+## [0.12.0] — 2026-12-05
+
+### Added
+- **How to catch Santa, for new players.** Until the first catch, the popover's footer shows
+  the four characters and says where they hide, with a link to the Santa leaderboard. The first
+  catch brings a one-time card asking to join the leaderboard. Before anything is caught, the
+  leaderboard page shows the board with Join locked until the first catch. With Reduce Motion
+  on there are no characters, so there's no hint either.
+- **A thank-you when the holidays end.** From January 7, players who joined the Santa
+  leaderboard and caught something get a window with their final place. The top three see a
+  podium with Santa and his crew running laps around it. Then comes a short feedback form: a
+  reaction, three questions, and an optional name and email. It sends only what's typed, and
+  the board name, place and catches only if that box stays ticked. Closed without sending, it
+  asks once more on a later day, and a second close ends it for the season. For a few days
+  after it first opens, a "Leave feedback on the holiday theme" link in the popover (three
+  days) and in Settings (a week) opens the form again, until a note is sent.
 - **Runs on macOS 13 Ventura.** The same download works on Ventura now, as well as on macOS 14
   and later. Nothing else changes on newer macOS. Three icons are new in later macOS, so
   Ventura shows a similar older icon in their place.
@@ -115,29 +219,6 @@ expect rough edges until 1.0.
   came from a trace and hasn't been tried on the mouse yet. The device-mode key and the key
   report were learned from OpenRazer, OpenSnek, OpenSynapse and ergo-control (credited in
   NOTICE.md); no code from them is used.
-- **The Cobra HyperSpeed's DPI button on its USB cable.** Plugged in by cable (0x00DA), the
-  DPI button takes the same actions and gestures as over Bluetooth, through the same driver
-  mode, set up, checked and given back the same way. As over Bluetooth, a new gesture clicks
-  DPI Cycle, an action that isn't a gesture fires on a long press too, and a swipe under way
-  when the cable is unplugged snaps back. Over USB the mode is command `00 84` to
-  read and `00 04` to set (`03 00` driver, `00 00` normal), in the 90-byte feature report on
-  the mouse's control interface. Nothing is written to the button's entry over USB, so DPI
-  Cycle (default) is the firmware's, and every other choice, a mouse button or a shortcut
-  included, is MacRazer's and needs Accessibility and Input Monitoring. The keys are watched
-  on the one interface of the mouse that declares reports 4 and 5, matched by Razer's vendor
-  and the mouse's own product id, so a Razer keyboard, which declares the same reports, is
-  never opened. DPI Cycle in driver mode sets the next stage's DPI, then the stage table, and
-  reads it back. The gesture trace logs that interface's reports 4 and 5, any other report
-  there only when it holds F13 to F20, and names a key that is neither expected code. Tried
-  on a real Cobra by cable (firmware v1.0, macOS 27.2.1): the mode was written with
-  transaction id `0x1f`, answered with status 02, read back as `03 00` and held, and put back
-  to normal the same way; a short press, a long press and hold and swipe work; the button
-  sends the same keys as over Bluetooth (`0x52` short, `0xD2` long); and the mode stayed set
-  across the 30-second re-checks. Not covered: the 2.4 GHz dongle (0x00DB), where nothing has
-  been tried. Not verified: sleep and wake on the cable, unplugging the cable in driver mode
-  and moving to the dongle, and whether the "DPI Cycle (default)" label is right on the cable
-  when another function was written to the button over Bluetooth, as the entry can't be read
-  over USB.
 - **A gesture trace for bug reports.** The hidden `gestureDebugLog` default writes a trace to
   `~/Library/Logs/MacRazer/gesture.log`: gesture holds, pointer movement, how dock swipes are
   sent on this Mac, F20 timing, the mouse's raw HID reports (never which key a keyboard typed,
@@ -145,6 +226,8 @@ expect rough edges until 1.0.
   device-mode changes and the DPI button's private keys.
 
 ### Changed
+- **Ornata V3 lighting is confirmed on its other id.** Two device tests passed: brightness
+  dimmed and came back, and a static red landed. Its card no longer asks for a test.
 - **Mamba Elite lighting.** Its colour, effect and brightness controls are on now, side strips
   included. The first device test that also dims the side strips passed in full.
 - **The Naga Trinity's test reads its side keypad on the profile in use.** The test already
