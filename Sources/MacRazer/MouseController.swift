@@ -1952,6 +1952,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// then the table's active stage, so the chips and the firmware's own cycle (once MacRazer
     /// quits) carry on from there. The table is read back, and an active stage other than the
     /// one written throws. Nil with nowhere to step to (one stage), and nothing is written.
+    ///
+    /// The stage's DPI goes to both axes, Y as well as X. MacRazer keeps one DPI per stage, the
+    /// X that `RazerCommands.parseDPIStageTable` reads, and every DPI it writes sends that value
+    /// as X and as Y: `setDPI(_:)`, and the stage table here (`RazerCommands.setDPIStages`). It
+    /// offers no separate Y, so a stage whose Y differs, set by other software, loses it to any
+    /// of those writes, not to this one alone.
     static func cycleUSBStage(send: (RazerReport) throws -> RazerReport) throws -> RazerCommands.DPIStageTable? {
         guard let table = RazerCommands.parseDPIStageTable(try send(RazerCommands.getDPIStages())) else {
             throw HIDDevice.HIDError.badResponse

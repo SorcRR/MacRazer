@@ -47,7 +47,10 @@ expect rough edges until 1.0.
   read and `00 04` to set (`03 00` driver, `00 00` normal), in the 90-byte feature report on
   the mouse's control interface. Nothing is written to the button's entry over USB, so DPI
   Cycle (default) is the firmware's, and every other choice, a mouse button or a shortcut
-  included, is MacRazer's and needs Accessibility and Input Monitoring. The keys are watched
+  included, is MacRazer's and needs Accessibility and Input Monitoring. On either link the
+  menu names MacRazer's action only while driver mode is on and a press carries it out; until
+  then it names what the button does, the entry's own function over Bluetooth and DPI Cycle
+  (default) on the cable, and the status line under it says why. The keys are watched
   on the one interface of the mouse that declares reports 4 and 5, matched by Razer's vendor
   and the mouse's own product id, so a Razer keyboard, which declares the same reports, is
   never opened. DPI Cycle in driver mode sets the next stage's DPI, then the stage table, and

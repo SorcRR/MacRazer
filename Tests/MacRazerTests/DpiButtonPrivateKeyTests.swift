@@ -1007,13 +1007,18 @@ final class DpiButtonPrivateKeyTests: XCTestCase {
     }
 
     /// The menu names the action MacRazer carries out, whatever the entry holds under it (in
-    /// driver mode the entry isn't run), and the entry's own function without one.
+    /// driver mode the entry isn't run), and the entry's own function without one, or while
+    /// driver mode isn't engaged (`DpiButtonUSBLabelTests` goes through every state).
     func testTheMenuNamesTheActionOverDpiCycle() {
         let emitted = Emitted()
         let r = remapper(emitted)
         XCTAssertEqual(r.dpiCycleLabel(for: .dpiCycle), "Gesture (MacRazer)")
         XCTAssertEqual(r.dpiCycleLabel(for: .softwareBridge), "Gesture (MacRazer)")
         XCTAssertEqual(r.dpiCycleLabel(for: .back), "Gesture (MacRazer)")
+        r.dpiDriverModeChanged(.off)
+        XCTAssertEqual(r.dpiCycleLabel(for: .dpiCycle), "DPI Cycle (default)")
+        XCTAssertEqual(r.dpiCycleLabel(for: .back), "Back")
+        r.dpiDriverModeChanged(.engaged)
         r.saveDpiSoftwareAction(nil)
         XCTAssertEqual(r.dpiCycleLabel(for: .dpiCycle), "DPI Cycle (default)")
         XCTAssertEqual(r.dpiCycleLabel(for: .back), "Back")

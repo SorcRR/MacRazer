@@ -1502,16 +1502,22 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         .gesture(.defaults(click: .dpiCycle))
     }
 
+    /// The DPI button menu's title over an entry holding `binding` (on a cable, DPI Cycle): what
+    /// a press does now. On a mouse with private keys a saved action is carried out only while
+    /// driver mode is in effect (`dpiDriverModeInEffect`), and then the entry isn't run, whatever
+    /// it holds: one saved on the cable, where no entry is written, is loaded over Bluetooth too,
+    /// where the entry may hold Back. Until then the firmware runs the entry: while driver mode is
+    /// being set up or couldn't be, while Accessibility or Input Monitoring is missing or a
+    /// reopen is due, and while the mouse is away. So the title is the entry's own, as with no
+    /// action saved, and the status line under the menu says why the saved one waits
+    /// (`dpiActionStatus`). On the Basilisk V3 X the F20 bridge's title is as it was.
     func dpiCycleLabel(for binding: BLEProtocol.DPIButtonBinding) -> String {
-        // On a mouse with private keys a saved action means driver mode, and in driver mode the
-        // entry isn't run, whatever it holds. The entry can hold something other than DPI Cycle
-        // under a saved action: one saved on the cable, where no entry is written, is loaded
-        // over Bluetooth too. So the label names what a press does.
-        if supportsDpiPrivateKeys, let action = dpiCycleSoftwareAction {
+        let action = supportsDpiPrivateKeys && !dpiDriverModeInEffect ? nil : dpiCycleSoftwareAction
+        if supportsDpiPrivateKeys, let action {
             return action.label + " (MacRazer)"
         }
         if binding == .softwareBridge {
-            return dpiCycleSoftwareAction.map { $0.label + " (MacRazer)" } ?? "MacRazer action (choose…)"
+            return action.map { $0.label + " (MacRazer)" } ?? "MacRazer action (choose…)"
         }
         return binding.label
     }
@@ -1799,6 +1805,11 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// MacRazer's to act on.
     var privateKeysActive: Bool { supportsDpiPrivateKeys && dpiDriverMode == .engaged }
 
+    /// A press of the DPI button is MacRazer's to carry out: driver mode is engaged
+    /// (`privateKeysActive`) and the mouse connected. Exactly what `handlePrivateKey` asks
+    /// before acting on a key, so the menu's title (`dpiCycleLabel`) and the press agree.
+    var dpiDriverModeInEffect: Bool { privateKeysActive && !remappingPaused }
+
     /// `MouseController` published where driver mode stands (`observeDpiCycle`). Internal so
     /// tests can say it too.
     func dpiDriverModeChanged(_ state: DpiDriverModeState) {
@@ -1845,7 +1856,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// short key's release, and any other code, do nothing (another code going down is named
     /// in the trace).
     func handlePrivateKey(_ event: PrivateKeyEvent) {
-        guard let keys = dpiPrivateKeys, privateKeysActive, !remappingPaused,
+        guard let keys = dpiPrivateKeys, dpiDriverModeInEffect,
               let action = dpiCycleSoftwareAction else {
             GestureDebugLog.log(String(format: "PRIVKEY %02x ignored", event.code)
                                 + " active=\(privateKeysActive) paused=\(remappingPaused) hasAction=\(dpiCycleSoftwareAction != nil)")

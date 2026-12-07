@@ -282,7 +282,8 @@ final class DpiButtonUSBRegressionTests: XCTestCase {
 
     /// The same Cobra under one serial: an action chosen on the cable (a key the mouse could
     /// type over Bluetooth) is MacRazer's there, and over Bluetooth it is loaded and carried out
-    /// through the Bluetooth link's keys, once driver mode is engaged there.
+    /// through the Bluetooth link's keys, once driver mode is engaged there. Until then the
+    /// firmware's DPI Cycle runs on either link, and the menu says so.
     func testAnActionChosenOnTheCableIsCarriedOutOverBluetooth() {
         let d = defaults(#function)
         let source = FakeSource()
@@ -290,14 +291,15 @@ final class DpiButtonUSBRegressionTests: XCTestCase {
         let r = ButtonRemapper(defaults: d, actionEmitter: { emitted.append($0) }, privateKeys: source)
         r.setActiveDevice("COBRA-SERIAL", deviceID: cable)
         r.saveDpiSoftwareAction(copy)
-        XCTAssertEqual(r.dpiCycleLabel(for: .dpiCycle), copy.label + " (MacRazer)")
+        XCTAssertEqual(r.dpiCycleLabel(for: .dpiCycle), "DPI Cycle (default)", "saved, driver mode not engaged")
 
         r.setActiveDevice("COBRA-SERIAL", deviceID: bluetooth)
         XCTAssertEqual(r.dpiCycleSoftwareAction, copy)
         XCTAssertTrue(r.supportsDpiButtonBinding)
         XCTAssertTrue(r.supportsDpiPrivateKeys)
-        XCTAssertEqual(r.dpiCycleLabel(for: .dpiCycle), copy.label + " (MacRazer)")
+        XCTAssertEqual(r.dpiCycleLabel(for: .dpiCycle), "DPI Cycle (default)", "loaded, driver mode not engaged")
         r.dpiDriverModeChanged(.engaged)
+        XCTAssertEqual(r.dpiCycleLabel(for: .dpiCycle), copy.label + " (MacRazer)")
         XCTAssertEqual(source.starts, [bluetooth])
         source.send(keys.short, down: true)
         source.send(keys.short, down: false)
