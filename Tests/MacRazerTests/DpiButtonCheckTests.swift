@@ -145,6 +145,17 @@ final class DpiButtonCheckTests: XCTestCase {
         XCTAssertEqual(phase.events.map(\.length), [3, 3])
     }
 
+    func testButtonsInThePointerReportAreKept() {
+        let recorder = DpiButtonRecorder()
+        for down in [false, true, true, false] { recorder.heardButton(6, down: down, reportID: 1) }
+        recorder.heardButton(1, down: true, reportID: 1)
+        recorder.heardButton(2, down: true, reportID: 1)
+        var phase = DeviceReport.DpiButtonPhase()
+        recorder.finish(&phase)
+        XCTAssertEqual(phase.events.map(\.button), [6, 6], "each change once, without left and right")
+        XCTAssertEqual(phase.events.map(\.down), [true, false])
+    }
+
     func testAHeartbeatCantCrowdOutTheButtons() {
         let recorder = DpiButtonRecorder()
         for _ in 0..<500 { recorder.heard(reportID: 5, bytes: [5, 0x10], pointer: [], keyboard: []) }
@@ -181,6 +192,46 @@ final class DpiButtonCheckTests: XCTestCase {
         XCTAssertNil(DeviceTestModel.nextDpiButtonRun(.init(normal: .init(), driver: .init(linkDropped: true))))
     }
 
+    func testADriverRunThatCouldntReadTheModeIsOfferedAgain() {
+        let data = DeviceReport.DpiButtonData(normal: .init(), driver: .init(linkDropped: true), driverWrite: .unreadable)
+        XCTAssertEqual(DeviceTestModel.nextDpiButtonRun(data), .driver)
+        XCTAssertTrue(DeviceTestView.dpiButtonText(data).contains("nothing was changed"), "it never was in that mode")
+        XCTAssertNil(DeviceTestModel.nextDpiButtonRun(.init(normal: .init(), driver: .init(), driverWrite: .notTaken)))
+    }
+
+    // MARK: Replies
+
+    private func header(_ id: UInt8, length: UInt8 = 0, status: UInt8) -> Data { Data([id, length, 0, 0, 0, 0, 0, status]) }
+
+    func testARefusalGivesWayToASuccess() throws {
+        var reply = ProbeReply(id: 0xF0, patient: true)
+        XCTAssertEqual(reply.add(header(0xF0, status: 3)), .refused)
+        XCTAssertThrowsError(try reply.result())
+        XCTAssertEqual(reply.add(header(0xF0, length: 2, status: 2)), .more)
+        XCTAssertEqual(reply.refusals, 1)
+        XCTAssertEqual(reply.add(Data([3, 0])), .done)
+        XCTAssertEqual(try reply.result(), Data([3, 0]))
+        XCTAssertTrue(BluetoothProbe.patientReads.contains(.deviceModeGet))
+
+        var other = ProbeReply(id: 0xF1, patient: false)
+        XCTAssertEqual(other.add(header(0xF1, status: 3)), .done, "the other checks end at a refusal, as before")
+        XCTAssertThrowsError(try other.result())
+    }
+
+    func testALateReplyIsntTakenForAMessage() {
+        var late = LateReplies()
+        late.keep(ProbeReply(id: 0xF0, patient: true))
+        XCTAssertFalse(late.take(Data([4, 0x52, 0])), "a message of the mouse's own")
+        XCTAssertTrue(late.take(header(0xF0, length: 2, status: 2)))
+        XCTAssertTrue(late.take(Data([1, 0x90])))
+        XCTAssertFalse(late.take(Data([4, 0x52, 0])), "the late reply is over")
+
+        var answered = ProbeReply(id: 0xF1, patient: true)
+        _ = answered.add(header(0xF1, status: 2))
+        late.keep(answered)
+        XCTAssertFalse(late.take(header(0xF1, status: 2)), "nothing more is due")
+    }
+
     func testTheLeftoverMark() throws {
         let suite = "DpiButtonCheckTests"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -195,7 +246,7 @@ final class DpiButtonCheckTests: XCTestCase {
     func testTheSummaryLines() {
         XCTAssertEqual(DeviceReportOutput.dpiButtonLines(DeviceReportSenderTests.fullReport().dpiButton), [
             "DPI buttons, normal mode: report 5 ×1; DPI changed",
-            "DPI buttons, driver mode: report 4 ×1, report 6 ×1, Bluetooth service ×1; Bluetooth dropped; normal mode not confirmed afterwards",
+            "DPI buttons, driver mode: report 4 ×1, report 6 ×1, Bluetooth service ×1, mouse button 6 ×1; Bluetooth dropped; normal mode not confirmed afterwards",
         ])
         XCTAssertEqual(DeviceReportOutput.dpiButtonLines(.init(driver: .init(), driverWrite: .notTaken, restored: true)),
                        ["DPI buttons, driver mode: driver mode not taken; nothing heard"])

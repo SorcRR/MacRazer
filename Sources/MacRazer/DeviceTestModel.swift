@@ -653,10 +653,11 @@ final class DeviceTestModel: ObservableObject {
     }
 
     /// The run to offer next, or nil once both are done. One whose link dropped in normal mode
-    /// says nothing about driver mode, so it's offered again first.
+    /// says nothing about driver mode, so it's offered again first. A driver run that couldn't
+    /// read the mode wrote nothing and heard nothing, so that one is offered again too.
     nonisolated static func nextDpiButtonRun(_ data: DeviceReport.DpiButtonData?) -> DpiButtonRun? {
         guard let normal = data?.normal, !normal.linkDropped else { return .normal }
-        return data?.driver == nil ? .driver : nil
+        return data?.driver == nil || data?.driverWrite == .unreadable ? .driver : nil
     }
 
     nonisolated static let dpiButtonNeedsAccess = "MacRazer needs Input Monitoring to hear the buttons. Allow it in System Settings, then reopen MacRazer and run the Bluetooth test again."

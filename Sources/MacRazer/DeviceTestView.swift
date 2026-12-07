@@ -330,14 +330,17 @@ struct DeviceTestView: View {
             return "Recorded. Next, MacRazer can switch your mouse to a mode where it hands its DPI buttons to the Mac, listen again, and switch it back. "
                 + "This may not have been tried on your model, and it could drop the Bluetooth connection. If the DPI buttons stop working, switch the mouse off and on."
         }
+        if data.driverWrite == .unreadable {
+            return "Your mouse didn't answer, so nothing was changed. Wake it and try again, or press Next to go on without this."
+        }
         if data.restored == false {
             return "Recorded, but MacRazer couldn't confirm your mouse is back in its normal mode. Switch the mouse off and on to be sure."
         }
         if driver.linkDropped { return "Your mouse went off Bluetooth in that mode. That's useful to know, and it's in the report." }
         switch data.driverWrite {
-        case .unreadable?, .notTaken?, .notReadBack?:
+        case .notTaken?, .notReadBack?:
             return "Your mouse didn't switch modes. That's useful to know, and it's in the report."
-        case .written?, .alreadySet?, nil:
+        case .written?, .alreadySet?, .unreadable?, nil:
             return "Recorded. Your mouse is back in its normal mode."
         }
     }

@@ -188,13 +188,13 @@ enum DeviceReportOutput {
     }
 
     /// One line per run of the DPI button check, with how many messages came on each report
-    /// id. The Worker's report email words it the same way.
+    /// id, and how often each mouse button was pressed. The Worker's report email words it the same way.
     static func dpiButtonLines(_ data: DeviceReport.DpiButtonData?) -> [String] {
         guard let data else { return [] }
         func heard(_ phase: DeviceReport.DpiButtonPhase) -> [String] {
             var sources: [(name: String, count: Int)] = []
-            for event in phase.events {
-                let name = event.report.map { "report \($0)" } ?? "Bluetooth service"
+            for event in phase.events where event.down != false {
+                let name = event.button.map { "mouse button \($0)" } ?? event.report.map { "report \($0)" } ?? "Bluetooth service"
                 if let i = sources.firstIndex(where: { $0.name == name }) { sources[i].count += 1 } else { sources.append((name, 1)) }
             }
             var parts = [sources.isEmpty ? "nothing heard" : sources.map { "\($0.name) ×\($0.count)" }.joined(separator: ", ")]

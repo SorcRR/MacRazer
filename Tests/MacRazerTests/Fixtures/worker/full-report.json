@@ -515,6 +515,20 @@
           "bytes" : "0102",
           "length" : 8,
           "ms" : 3500
+        },
+        {
+          "button" : 6,
+          "down" : true,
+          "length" : 0,
+          "ms" : 3600,
+          "report" : 1
+        },
+        {
+          "button" : 6,
+          "down" : false,
+          "length" : 0,
+          "ms" : 3700,
+          "report" : 1
         }
       ],
       "eventsDropped" : 4,

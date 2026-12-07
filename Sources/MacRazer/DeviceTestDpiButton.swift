@@ -55,10 +55,15 @@ extension DeviceReport {
         var ms: Int
         /// The HID input report's id. Nil for a message over Razer's Bluetooth service.
         var report: Int?
+        /// 0 for a mouse button.
         var length: Int
         /// The first `DpiButtonRecorder.maxBytes` bytes in hex. Nil for a keyboard report that
         /// holds anything but F13 to F20 (`GestureDebugReportFilter`): that could be typing.
         var bytes: String?
+        /// A mouse button in the pointer report, by its HID usage, and whether it went down or
+        /// up. The report itself is left out: it carries every movement.
+        var button: Int?
+        var down: Bool?
     }
 }
 
@@ -75,6 +80,7 @@ final class DpiButtonRecorder: @unchecked Sendable {
     private var events: [DeviceReport.TraceEvent] = []
     private var counts: [Int?: Int] = [:]
     private var dropped = 0
+    private var held: Set<Int> = []
 
     init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.now = now
@@ -83,7 +89,7 @@ final class DpiButtonRecorder: @unchecked Sendable {
 
     var elapsedMs: Int { max(0, Int((now() - start) * 1000)) }
 
-    /// An input report. Pointer reports are skipped.
+    /// An input report. Pointer reports are skipped: their buttons come through `heardButton`.
     func heard(reportID: Int, bytes: [UInt8], pointer: Set<Int>, keyboard: Set<Int>) {
         switch GestureDebugReportFilter.verdict(reportID: reportID, bytes: bytes, pointer: pointer, keyboard: keyboard) {
         case .pointer: return
@@ -92,10 +98,20 @@ final class DpiButtonRecorder: @unchecked Sendable {
         }
     }
 
+    /// A button in a pointer report. Left and right are left out, as in `ButtonCapture`: the
+    /// person clicks Done with this mouse.
+    func heardButton(_ button: Int, down: Bool, reportID: Int) {
+        guard (3...0xFFFF).contains(button) else { return }
+        lock.lock()
+        let changed = down ? held.insert(button).inserted : held.remove(button) != nil
+        lock.unlock()
+        if changed { add(report: reportID, length: 0, bytes: nil, button: button, down: down) }
+    }
+
     /// A message over Razer's Bluetooth service that answers nothing the test asked.
     func heardOverService(_ bytes: [UInt8]) { add(report: nil, length: bytes.count, bytes: bytes) }
 
-    private func add(report: Int?, length: Int, bytes: [UInt8]?) {
+    private func add(report: Int?, length: Int, bytes: [UInt8]?, button: Int? = nil, down: Bool? = nil) {
         lock.lock()
         defer { lock.unlock() }
         guard events.count < DeviceReport.maxTraceEvents, counts[report, default: 0] < Self.maxPerSource else {
@@ -104,7 +120,8 @@ final class DpiButtonRecorder: @unchecked Sendable {
         }
         counts[report, default: 0] += 1
         events.append(.init(ms: elapsedMs, report: report, length: length,
-                            bytes: bytes.map { DeviceTestSteps.hex($0.prefix(Self.maxBytes)) }))
+                            bytes: bytes.map { DeviceTestSteps.hex($0.prefix(Self.maxBytes)) },
+                            button: button, down: down))
     }
 
     func finish(_ phase: inout DeviceReport.DpiButtonPhase) {
@@ -116,7 +133,7 @@ final class DpiButtonRecorder: @unchecked Sendable {
 }
 
 /// Listens to one mouse's whole input reports, as `GestureDebugHIDWatch` does for the trace,
-/// and hands them to a recorder. Main thread only. Needs Input Monitoring.
+/// and to the buttons in its pointer reports, and hands them to a recorder. Main thread only. Needs Input Monitoring.
 final class DpiButtonCapture {
     /// Only ever touched on the main thread, where its device's callbacks run.
     private final class Source: @unchecked Sendable {
@@ -155,6 +172,15 @@ final class DpiButtonCapture {
                                       bytes: Array(UnsafeBufferPointer(start: report, count: max(0, length))),
                                       pointer: source.ids.pointer, keyboard: source.ids.keyboard)
             }, Unmanaged.passUnretained(source).toOpaque())
+            IOHIDDeviceRegisterInputValueCallback(device, { context, _, _, value in
+                guard let context else { return }
+                let source = Unmanaged<Source>.fromOpaque(context).takeUnretainedValue()
+                let element = IOHIDValueGetElement(value)
+                let reportID = Int(IOHIDElementGetReportID(element))
+                guard Int(IOHIDElementGetUsagePage(element)) == kHIDPage_Button, source.ids.pointer.contains(reportID) else { return }
+                source.recorder.heardButton(Int(IOHIDElementGetUsage(element)), down: IOHIDValueGetIntegerValue(value) != 0,
+                                            reportID: reportID)
+            }, Unmanaged.passUnretained(source).toOpaque())
             IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
             sources.append(source)
         }
@@ -164,6 +190,7 @@ final class DpiButtonCapture {
     func stop() {
         for source in sources {
             IOHIDDeviceRegisterInputReportCallback(source.device, source.buffer, source.size, nil, nil)
+            IOHIDDeviceRegisterInputValueCallback(source.device, nil, nil)
             IOHIDDeviceUnscheduleFromRunLoop(source.device, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
             IOHIDDeviceClose(source.device, IOOptionBits(kIOHIDOptionsTypeNone))
         }
