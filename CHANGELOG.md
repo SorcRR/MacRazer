@@ -19,7 +19,11 @@ expect rough edges until 1.0.
 ### Changed
 - **The presents open in their own window.** The popover has one line for them, with Open,
   so it keeps its usual height. The window has the boxes to open and a Use button for each
-  opened gift. The line stays until Jan 6 while there are presents to use.
+  opened gift, and keeps one height as presents are opened and used. The line stays until Jan 6
+  while there are presents to use, and on Christmas Day its gift wiggles every few seconds until
+  the first one is opened.
+- **The Santa leaderboard page stops short of the popover's edge** when it scrolls, with a small
+  margin under the list.
 - **Cobra Pro on its dongle is fully supported.** Three device tests passed battery, DPI and
   polling rate. Two passed lighting too: the brightness dimmed and a red landed. The cable
   still waits for a report.

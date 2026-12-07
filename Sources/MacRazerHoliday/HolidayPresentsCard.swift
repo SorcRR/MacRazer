@@ -61,8 +61,7 @@ public struct HolidayPresentsRow: View {
         HStack(spacing: 10) {
             Button { presents.onShowWindow?() } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "gift.fill").font(.system(size: 15)).foregroundStyle(HolidayColor.red)
-                        .frame(width: 22)
+                    WigglingGift(wiggles: wiggles)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title).font(.system(size: 12.5, weight: .semibold))
                         Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -90,6 +89,12 @@ public struct HolidayPresentsRow: View {
 
     private var title: String {
         holiday.presentsStage == nil || presents.allOpened ? "Your presents" : "Under the tree"
+    }
+
+    /// Christmas Day with nothing opened yet: the gift wiggles now and then to say there's
+    /// something to open. Still with Reduce Motion or Low Power Mode.
+    private var wiggles: Bool {
+        holiday.presentsStage == .open && presents.opened.isEmpty && !holiday.stillMode
     }
 
     private var subtitle: String {
@@ -131,6 +136,37 @@ public struct HolidayPresentsRow: View {
         .padding(.horizontal, 12).padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+    }
+}
+
+/// The presents line's gift: a quick shake every few seconds while `wiggles`, still otherwise.
+struct WigglingGift: View {
+    let wiggles: Bool
+    /// One shake this long, every `every` seconds.
+    private static let shake = 0.6, every = 3.0
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !wiggles)) { timeline in
+            Image(systemName: "gift.fill").font(.system(size: 15)).foregroundStyle(HolidayColor.red)
+                .rotationEffect(.degrees(wiggles ? Self.angle(at: timeline.date) : 0), anchor: .bottom)
+                .scaleEffect(wiggles ? Self.scale(at: timeline.date) : 1, anchor: .bottom)
+        }
+        .frame(width: 22)
+        .accessibilityHidden(true)
+    }
+
+    /// Back and forth a few times, dying away, then still until the next shake.
+    static func angle(at date: Date) -> Double {
+        let t = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: every)
+        guard t < shake else { return 0 }
+        let fade = 1 - t / shake
+        return 14 * fade * sin(t / shake * 4 * 2 * .pi)
+    }
+
+    static func scale(at date: Date) -> Double {
+        let t = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: every)
+        guard t < shake else { return 1 }
+        return 1 + 0.12 * sin(t / shake * .pi)
     }
 }
 
@@ -262,7 +298,11 @@ public struct HolidayPresentsView: View {
                 }
             }
             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-            HolidayPowerUpTimers()
+            // Room kept for the countdown, so Use never makes the window grow.
+            ZStack(alignment: .leading) {
+                Color.clear.frame(height: 22)
+                HolidayPowerUpTimers()
+            }
         }
     }
 
@@ -293,6 +333,8 @@ public struct HolidayPresentsView: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
+        // One height whether opened or not, so opening a present never makes the list grow.
+        .frame(minHeight: 50)
     }
 }
 

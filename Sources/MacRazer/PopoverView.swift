@@ -307,6 +307,9 @@ struct PopoverView: View {
                 .frame(width: subPageWidth)
                 .frame(maxWidth: .infinity)
         }
+        // A margin under the scrolling list, inside the page's height: the rows stop short of
+        // the popover's edge instead of running into it.
+        .padding(.bottom, 12)
     }
 
     private var profilesPage: some View {

@@ -128,4 +128,14 @@ final class HolidayPowerUpsTests: XCTestCase {
         parts.powerUps.use(1)
         XCTAssertEqual(parts.powerUps.unused.map(\.box), [0, 2])
     }
+
+    /// The unopened presents' gift: a short shake every three seconds, still in between.
+    func testTheGiftShakesBrieflyThenRests() {
+        func at(_ t: Double) -> Date { Date(timeIntervalSinceReferenceDate: 3000 + t) }
+        XCTAssertEqual(WigglingGift.angle(at: at(0)), 0, accuracy: 0.001)
+        XCTAssertGreaterThan(abs(WigglingGift.angle(at: at(0.04))), 1)
+        XCTAssertEqual(WigglingGift.angle(at: at(1.5)), 0)
+        XCTAssertEqual(WigglingGift.scale(at: at(2.5)), 1)
+        XCTAssertGreaterThan(WigglingGift.scale(at: at(0.3)), 1.1)
+    }
 }
