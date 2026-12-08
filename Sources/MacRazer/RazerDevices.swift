@@ -143,6 +143,20 @@ struct RazerDeviceInfo {
     /// Bluetooth firmware doesn't let anything remap. The Buttons page says so.
     var hasMultiFunctionTrigger = false
     var supportsSleepTimeout = false
+    /// The mouse takes OpenRazer's `device_idle_time` (class 0x07, ids 0x03 / 0x83) over USB:
+    /// the seconds before it goes into powersave, 60 to 900. The same setting as
+    /// `supportsSleepTimeout`, which is the Bluetooth command for it. Only where
+    /// razermouse_driver.c's `razer_attr_{read,write}_device_idle_time` list the PID, and the
+    /// ids there are the ones this row sends (`transactionId`, no override). Checked on the
+    /// Viper Ultimate dongle (0x007B, 2026-12-07: 60, 75, 120 and 900 s each read back, and at
+    /// 60 s the mouse went dark after about a minute); its cable (0x007A) is untested.
+    var supportsIdleTime = false
+    /// The mouse takes OpenRazer's `charge_low_threshold` (class 0x07, ids 0x01 / 0x81) over
+    /// USB: the charge at which it flags a low battery, 5% to 25% (`RazerCommands`). Only
+    /// where `razer_attr_{read,write}_charge_low_threshold` list the PID, with the id this row
+    /// sends. Checked on the Viper Ultimate dongle (0x007B, 2026-12-07: 15, 20 and 25% each
+    /// read back); its cable (0x007A) is untested, as is what the mouse does at the threshold.
+    var supportsLowBatteryThreshold = false
     /// Read the side buttons' entries in the mouse's function table over Bluetooth and offer to
     /// put them back when something (Razer Synapse) saved other functions there
     /// (`SideButtonReset`). Off for any mouse whose side-button remaps MacRazer writes to that
@@ -429,10 +443,23 @@ enum RazerDevices {
         // battery, DPI and polling, and LOGO dimmed, but the owner saw no red. Its zone effect
         // read answers on LOGO (0x04) only, not on ZERO_LED, where the effect goes. One report
         // against the earlier passes, so the row stays as it is.
-        .init(pid: 0x007b, name: "Razer Viper Ultimate (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, resetsOnboardSideButtonsOverUSB: true),
+        // Idle time and the low battery threshold (OpenRazer's device_idle_time and
+        // charge_low_threshold, transaction id 0xFF; razermouse_driver.c lists both PIDs).
+        // Checked on this dongle on 2026-12-07, docked and undocked, macOS 27.3: idle 60, 75,
+        // 120 and 900 s and thresholds 15, 20 and 25% each read back exactly with status 0x02,
+        // and the popover's sliders set 1 min and 25%. At 60 s the mouse went dark after about
+        // a minute and the dongle stopped answering until the mouse moved. Not tried:
+        // thresholds above 25% (the code stops there, as OpenRazer does) and what the mouse
+        // does at the threshold.
+        .init(pid: 0x007b, name: "Razer Viper Ultimate (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, supportsIdleTime: true, supportsLowBatteryThreshold: true, resetsOnboardSideButtonsOverUSB: true),
         // Viper Ultimate (Wired): an in-app report over the cable passed battery, DPI, polling
         // and lighting with the same ids as the wireless side.
-        .init(pid: 0x007a, name: "Razer Viper Ultimate (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, resetsOnboardSideButtonsOverUSB: true),
+        // Idle time and the low battery threshold: untested on the cable. OpenRazer lists this
+        // PID for device_idle_time and charge_low_threshold with transaction id 0xFF
+        // (razermouse_driver.c), and mouse.py's RazerViperUltimateWired has get/set_idle_time
+        // and get/set_low_battery_threshold, but only the dongle (0x007B) has been run. A
+        // failed write shows an error under the control.
+        .init(pid: 0x007a, name: "Razer Viper Ultimate (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0xff, matrixTransactionId: 0x3f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, supportsIdleTime: true, supportsLowBatteryThreshold: true, resetsOnboardSideButtonsOverUSB: true),
         // Pro Click V2 Vertical Edition on the cable (#35, from k6n7frbrtc-hub): battery and a
         // static color (status 0x02, the mouse visibly changed) worked with 0x1f. DPI, polling
         // and brightness weren't tried here. OpenRazer drives its brightness, static, spectrum
@@ -1232,6 +1259,8 @@ enum RazerDevices {
     static func hasMultiFunctionTrigger(pid: Int) -> Bool { info(pid: pid)?.hasMultiFunctionTrigger ?? false }
     static func sideKeysTypeNumbers(pid: Int) -> Bool { info(pid: pid)?.sideKeysTypeNumbers ?? false }
     static func supportsSleepTimeout(pid: Int) -> Bool { info(pid: pid)?.supportsSleepTimeout ?? false }
+    static func supportsIdleTime(pid: Int) -> Bool { info(pid: pid)?.supportsIdleTime ?? false }
+    static func supportsLowBatteryThreshold(pid: Int) -> Bool { info(pid: pid)?.supportsLowBatteryThreshold ?? false }
     static func detectsOnboardSideButtonRemaps(pid: Int) -> Bool { info(pid: pid)?.detectsOnboardSideButtonRemaps ?? false }
     static func resetsOnboardSideButtonsOverUSB(pid: Int) -> Bool { info(pid: pid)?.resetsOnboardSideButtonsOverUSB ?? false }
     static func supportsStageEditing(pid: Int) -> Bool { info(pid: pid)?.supportsStageEditing ?? false }

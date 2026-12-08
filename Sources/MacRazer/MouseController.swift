@@ -89,6 +89,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     @Published private(set) var sleepTimeout: Int?
     @Published private(set) var sleepTimeoutError: String?
     @Published private(set) var isUpdatingSleepTimeout = false
+    /// The mouse's low battery threshold in percent (`supportsLowBatteryThreshold`), nil until
+    /// it has answered. Whatever the mouse holds, even a value the controls can't set.
+    @Published private(set) var lowBatteryThreshold: Int?
+    @Published private(set) var lowBatteryThresholdError: String?
     @Published private(set) var timeEstimate: String?
     /// The most recent trusted battery reading, retained while disconnected.
     @Published private(set) var lastBatterySnapshot: LastBatterySnapshot?
@@ -196,6 +200,14 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                                  : RazerDevices.supportsUSBStageEditing(pid: pid) && !dpiStages.isEmpty
     }
     var supportsProfiles: Bool { !deviceIsBluetooth }
+    /// The USB idle time (`RazerDeviceInfo.supportsIdleTime`). It fills `sleepTimeout`, the
+    /// same setting the Bluetooth command (`supportsSleepTimeout`) does.
+    var supportsIdleTime: Bool {
+        !deviceIsBluetooth && deviceID.map(RazerDevices.supportsIdleTime(pid:)) == true
+    }
+    var supportsLowBatteryThreshold: Bool {
+        !deviceIsBluetooth && deviceID.map(RazerDevices.supportsLowBatteryThreshold(pid:)) == true
+    }
     private var ioHasBattery = true // io-queue mirror of deviceHasBattery
     /// False on an AA-cell mouse: it can't charge, so the poll skips the charging read.
     private var ioCanCharge = true
@@ -1007,8 +1019,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 self.update(\.sideButtonResetError, nil)
                 self.update(\.sideButtonResetDone, nil)
                 self.update(\.offersQuarterPollRate, false)
-                // Same for the sleep timeout: the controls wait for a fresh read.
+                // Same for the sleep timeout and the low battery threshold: the controls wait
+                // for a fresh read.
                 self.update(\.sleepTimeout, nil)
+                self.update(\.lowBatteryThreshold, nil)
                 if gone {
                     self.update(\.deviceName, nil)
                     self.update(\.deviceID, nil)
@@ -1138,6 +1152,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         }
         let b = bRead
         let sleep: Int? = {
+            // Over USB the idle time, as the mouse holds it even outside OpenRazer's 60-900 s
+            // (like the low battery threshold): the controls stay usable, and the popover
+            // pins the slider and shows the real value.
+            if !dev.isBluetooth, RazerDevices.supportsIdleTime(pid: dev.productID) {
+                return read(RazerCommands.getIdleTime(), RazerCommands.parseIdleTime)
+            }
             guard RazerDevices.supportsSleepTimeout(pid: dev.productID),
                   let bluetooth = dev as? BluetoothDevice,
                   !linkDead, !self.userWorkPending else { return nil }
@@ -1145,6 +1165,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             catch HIDDevice.HIDError.timeout { linkDead = true; return nil }
             catch { return nil }
         }()
+        let lowBattery: Int? = !dev.isBluetooth && RazerDevices.supportsLowBatteryThreshold(pid: dev.productID)
+            ? read(RazerCommands.getLowBatteryThreshold(), RazerCommands.parseLowBatteryThreshold)
+            : nil
         publish {
             if let d { self.update(\.dpi, d) }
             if let p {
@@ -1155,6 +1178,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             if !stages.isEmpty { self.update(\.dpiStages, stages) }
             self.update(\.activeDpiStage, activeDpiStage)
             if let sleep { self.update(\.sleepTimeout, sleep) }
+            if let lowBattery { self.update(\.lowBatteryThreshold, lowBattery) }
             // The mouse's own controls change config behind the app's back (the DPI-cycle
             // button; onboard memory surviving an app restart). If what we just read
             // contradicts the active profile, its checkmark is a lie — clear it. Comparing
@@ -1442,17 +1466,32 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         return back
     }
 
+    /// Sets the sleep timer: the Bluetooth command, or over USB the idle time
+    /// (`DeviceProbe.writeIdleTime`, read back like the device test's own write).
     func setSleepTimeout(_ seconds: Int) {
-        guard deviceIsBluetooth, deviceID.map(RazerDevices.supportsSleepTimeout(pid:)) == true,
-              BLEProtocol.sleepTimeoutPayload(seconds: seconds) != nil else { return }
+        let overBluetooth = deviceIsBluetooth && deviceID.map(RazerDevices.supportsSleepTimeout(pid:)) == true
+            && BLEProtocol.sleepTimeoutPayload(seconds: seconds) != nil
+        let overUSB = supportsIdleTime && RazerCommands.idleTimeRange.contains(seconds)
+        guard overBluetooth || overUSB else { return }
         isUpdatingSleepTimeout = true
         sleepTimeoutError = nil
         userCommand { [weak self] in
             guard let self else { return }
             do {
-                guard let bluetooth = try self.ensureDevice() as? BluetoothDevice,
-                      RazerDevices.supportsSleepTimeout(pid: bluetooth.productID) else { throw HIDDevice.HIDError.notSupported }
-                try bluetooth.setSleepTimeout(seconds)
+                let dev = try self.ensureDevice()
+                if let bluetooth = dev as? BluetoothDevice {
+                    guard RazerDevices.supportsSleepTimeout(pid: bluetooth.productID) else { throw HIDDevice.HIDError.notSupported }
+                    try bluetooth.setSleepTimeout(seconds)
+                } else if let hid = dev as? HIDDevice, RazerDevices.supportsIdleTime(pid: hid.productID) {
+                    let check = try DeviceProbe.writeIdleTime(hid, seconds: seconds)
+                    guard check.confirmed else {
+                        // Show what the mouse holds, not the value that didn't stick.
+                        self.publish { self.sleepTimeout = check.readBack.value }
+                        throw HIDDevice.HIDError.badResponse
+                    }
+                } else {
+                    throw HIDDevice.HIDError.notSupported
+                }
                 self.publish {
                     self.sleepTimeout = seconds
                     self.isUpdatingSleepTimeout = false
@@ -1462,6 +1501,36 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 self.publish {
                     self.isUpdatingSleepTimeout = false
                     self.sleepTimeoutError = "Sleep timeout could not be verified: \(error.localizedDescription)"
+                    self.lastWriteFailure = Date()
+                }
+            }
+        }
+    }
+
+    /// Sets the mouse's low battery threshold, in percent (`RazerCommands.lowBatteryThresholdRange`),
+    /// and reads it back. Not part of a profile: it is how the mouse itself behaves, not a
+    /// setup to switch between, and a refused write would fail every profile apply.
+    func setLowBatteryThreshold(_ percent: Int) {
+        guard supportsLowBatteryThreshold, RazerCommands.lowBatteryThresholdRange.contains(percent) else { return }
+        lowBatteryThresholdError = nil
+        userCommand { [weak self] in
+            guard let self else { return }
+            do {
+                guard let hid = try self.ensureDevice() as? HIDDevice,
+                      RazerDevices.supportsLowBatteryThreshold(pid: hid.productID) else { throw HIDDevice.HIDError.notSupported }
+                let check = try DeviceProbe.writeLowBatteryThreshold(hid, percent: percent)
+                guard check.confirmed else {
+                    // Show what the mouse holds, not the value that didn't stick.
+                    self.publish { self.lowBatteryThreshold = check.readBack.value }
+                    throw HIDDevice.HIDError.badResponse
+                }
+                self.publish {
+                    self.lowBatteryThreshold = percent
+                    self.lowBatteryThresholdError = nil
+                }
+            } catch {
+                self.publish {
+                    self.lowBatteryThresholdError = "Low battery level could not be verified: \(error.localizedDescription)"
                     self.lastWriteFailure = Date()
                 }
             }
@@ -2527,6 +2596,15 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         timeEstimate = nil
         bluetoothMouse = .needsModeSwitch(name: "Cobra HS")
         updateStatusText()
+    }
+
+    /// For the `render-ui viper` preview: a Viper Ultimate on its dongle, with the power
+    /// settings it reports.
+    func setPreviewViperUltimate() {
+        deviceName = "Razer Viper Ultimate"
+        deviceID = 0x007B
+        sleepTimeout = 300
+        lowBatteryThreshold = 15
     }
 
     // MARK: - Helpers

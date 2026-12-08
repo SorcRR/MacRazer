@@ -93,6 +93,8 @@ Built in [`RazerCommands.swift`](../Sources/MacRazer/RazerCommands.swift). VID `
 | Get charging | `0x07` / `0x84` | `0x02` | response `args[1]` != 0 = charging. |
 | Get / Set DPI | `0x04` / `0x85` / `0x05` | `0x07` | VARSTORE + big-endian x/y; clamp **100-45000** (arbitrary DPI). |
 | Get / Set poll | `0x00` / `0x85` / `0x05` | `0x01` | 1000->`0x01`, 500->`0x02`, 125->`0x08` (basic set only). |
+| Get / Set idle time | `0x07` / `0x83` / `0x03` | `0x02` | Seconds before the mouse goes into powersave: `args[0..1]`, big-endian, 60-900 (OpenRazer `razer_chroma_misc_{get,set}_idle_time`, the `device_idle_time` attribute). Over USB only; Bluetooth has its own command (`BLEProtocol.sleepTimeoutPayload`). Verified on the Viper Ultimate dongle (0x007B: 60, 75, 120 and 900 s read back, status `0x02`); the wired 0x007A is untested. |
+| Get / Set low battery threshold | `0x07` / `0x81` / `0x01` | `0x01` | One byte, `floor(percent * 255 / 100)`, clamped by OpenRazer to `0x0C`-`0x3F` (5%-25%; `razer_chroma_misc_{get,set}_low_battery_threshold`, the `charge_low_threshold` attribute). The get is `0x81`, not `0x82`, which is the dock brightness read. Verified on the Viper Ultimate dongle (0x007B: 15, 20 and 25% read back, status `0x02`); the wired 0x007A is untested, as is the mouse's behaviour at the threshold. |
 | Lighting effect | `0x0F` / `0x02` | varies | extended-matrix on **ZERO_LED (0x00)**; effect ids: none `0x00`, static `0x01`, breathing `0x02`, spectrum `0x03`, wave `0x04`. Breathing takes one colour (arg size `0x09`), two (`0x0C`) or none for random (`0x06`). |
 | Get / Set brightness | `0x0F` / `0x84` / `0x04` | `0x03` | value 0-255. LED group is **per model** (`RazerDevices.brightnessLed`), never ZERO_LED — see quirk below. |
 
@@ -268,7 +270,9 @@ the popover is open, `setPopoverVisible(true)` polls DPI/poll every 2 s so on-mo
 Maps PID to a `RazerDeviceInfo`: name, `unverified` (the features still waiting for a
 report; empty means `fullySupported`), `hasBattery`, `hasLighting`,
 `maxDPI`, transaction ids, the link (`connection`), the header silhouette, and the discharge
-curve key. The connected device's **name comes from its own USB product string** (works for
+curve key, and the USB power settings it takes (`supportsIdleTime`, `supportsLowBatteryThreshold`:
+only the PIDs OpenRazer's `device_idle_time` / `charge_low_threshold` switches list, with the id
+the row already sends). The connected device's **name comes from its own USB product string** (works for
 any Razer mouse); the registry adds what has been verified about the model. Unknown mice show their name +
 "limited support". This is the extension point for universal support (see §8).
 
@@ -333,7 +337,14 @@ long content scrolls without resizing the popover):
  command, lower is faster; `WaveSpeed` maps the slider geometrically to 0xC8...0x08, so the
  standard 0x28 sits in the middle and speed changes evenly along it. It can't be read back, so the last one set is kept (`mouseWaveSpeed`, and in
  a profile). Each accessory card has the same slider.
- - **Power Management** (Basilisk V3 X over Bluetooth): the sleep timer.
+ - **Power Management**: the sleep timer (the Basilisk V3 X over Bluetooth; over USB, the idle
+ time on a mouse with `supportsIdleTime`) and the low battery level (`supportsLowBatteryThreshold`,
+ a slider and chips for 5%-25%, the range OpenRazer's driver takes). Each shows only where the
+ mouse has it, and the row's value shows both. Both are read with the other settings and
+ written with a read-back; a write the mouse doesn't keep shows an error under its control.
+ Today only the Viper Ultimate (dongle and cable) has the two, from OpenRazer's PID lists.
+ They are checked on the dongle; the cable is untested. Neither is part of a profile: they are how the mouse itself
+ behaves, not a setup to switch between, and a refused write would fail every profile apply.
  - **Buttons**: opens the buttons page; shows how many buttons are remapped, or "Needs access"
  when saved remaps can't fire without Accessibility permission.
  - Offline, the section rows still open to show last-known settings; their controls and the
@@ -1188,6 +1199,8 @@ swift run MacRazer battery # read battery %
 swift run MacRazer dpi [x] [y] # read / set DPI
 swift run MacRazer stages # read (and optionally write) the onboard DPI stage table
 swift run MacRazer poll [125|500|1000]
+swift run MacRazer idle [seconds] # read / set the idle time before sleep (60-900)
+swift run MacRazer lowbattery [percent] # read / set the low battery threshold (5-25)
 swift run MacRazer rgb static ff0000 # or: spectrum | wave [speed hex, lower is faster] | off
 swift run MacRazer rgb breathing ff0000 # one colour; two for dual, none for random
 swift run MacRazer brightness [0-100] # sweeps LOGO/SCROLL/ZERO/BACKLIGHT LEDs

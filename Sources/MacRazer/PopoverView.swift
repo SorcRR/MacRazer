@@ -393,7 +393,8 @@ struct PopoverView: View {
             lookForRazerSoftwareIfFailing()
             if controller.dpi != 0 { dpiValue = Double(controller.dpi) }
             brightnessValue = Double(controller.brightness)
-            if let timeout = controller.sleepTimeout { sleepTimeoutValue = Double(timeout) }
+            syncSleepTimeoutValue()
+            syncLowBatteryThresholdValue()
             loadCustomDPI()
             color = controller.lightingColor.swiftUIColor
             waveSpeedValue = WaveSpeed.fraction(fromByte: controller.waveSpeed)
@@ -409,7 +410,8 @@ struct PopoverView: View {
             lookForRazerSoftwareIfFailing()
             if controller.dpi != 0 { dpiValue = Double(controller.dpi) }
             brightnessValue = Double(controller.brightness)
-            if let timeout = controller.sleepTimeout { sleepTimeoutValue = Double(timeout) }
+            syncSleepTimeoutValue()
+            syncLowBatteryThresholdValue()
             waveSpeedValue = WaveSpeed.fraction(fromByte: controller.waveSpeed)
         }
         // A half-typed profile name shouldn't survive its row closing and reappear later.
@@ -422,7 +424,14 @@ struct PopoverView: View {
         }
         .onChangeCompat(of: controller.deviceKey) { _, _ in loadCustomDPI() } // reload/clamp per mouse
         .onChangeCompat(of: controller.deviceMaxDPI) { _, _ in loadCustomDPI() }
-        .onChangeCompat(of: controller.sleepTimeout) { _, new in if let new { sleepTimeoutValue = Double(new) } }
+        .onChangeCompat(of: controller.sleepTimeout) { _, _ in syncSleepTimeoutValue() }
+        .onChangeCompat(of: controller.lowBatteryThreshold) { _, _ in syncLowBatteryThresholdValue() }
+        // A write the mouse didn't keep leaves the value it holds, which may be the one the
+        // slider was already showing before the drag: put the slider back on it.
+        .onChangeCompat(of: controller.lastWriteFailure) { _, _ in
+            syncSleepTimeoutValue()
+            syncLowBatteryThresholdValue()
+        }
     }
 
     /// The battery and DPI, or with no mouse, the card that says what to do.
@@ -505,6 +514,17 @@ struct PopoverView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
         }
+    }
+
+    /// The slider's position from what the mouse holds, pinned to the slider's span.
+    private func syncSleepTimeoutValue() {
+        guard let held = controller.sleepTimeout else { return }
+        sleepTimeoutValue = RazerCommands.sliderPosition(held: held, in: RazerCommands.idleTimeRange)
+    }
+
+    private func syncLowBatteryThresholdValue() {
+        guard let held = controller.lowBatteryThreshold else { return }
+        lowBatteryThresholdValue = RazerCommands.sliderPosition(held: held, in: RazerCommands.lowBatteryThresholdRange)
     }
 
     private var supportsBasiliskBluetooth: Bool {
@@ -1489,10 +1509,35 @@ struct PopoverView: View {
     }
 
     @State private var sleepTimeoutValue: Double = 300
+    @State private var lowBatteryThresholdValue: Double = 15
 
-    /// The Power Management row's expanded content; the row itself shows the sleep timer.
+    private var lowBatteryRange: ClosedRange<Double> {
+        Double(RazerCommands.lowBatteryThresholdRange.lowerBound)...Double(RazerCommands.lowBatteryThresholdRange.upperBound)
+    }
+
+    /// The sleep timer: the Bluetooth one on the Basilisk, or the USB idle time
+    /// (`RazerDeviceInfo.supportsIdleTime`).
+    private var showsSleepTimer: Bool { supportsBasiliskBluetooth || controller.supportsIdleTime }
+
+    /// The Power Management row's expanded content: the sleep timer and the low battery level,
+    /// each only where the mouse has it.
     private var powerManagementContent: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if showsSleepTimer { sleepTimerControls }
+            if controller.supportsLowBatteryThreshold { lowBatteryControls }
+        }
+    }
+
+    /// A caption over each group, but only where there are two of them to tell apart.
+    @ViewBuilder private func powerCaption(_ text: String) -> some View {
+        if showsSleepTimer && controller.supportsLowBatteryThreshold {
+            Text(text).font(.system(size: 10.5)).foregroundStyle(.secondary)
+        }
+    }
+
+    private var sleepTimerControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            powerCaption("Sleep after")
             HStack(spacing: 6) {
                 Image(systemName: "moon.fill").font(.system(size: 10)).foregroundStyle(.secondary)
                 Slider(value: $sleepTimeoutValue, in: 60...900, step: 15) { editing in
@@ -1507,7 +1552,9 @@ struct PopoverView: View {
             ChipPicker(label: "Sleep after", values: [60, 120, 300, 600, 900],
                        // The slider's value, so the row agrees with itself; nothing before the
                        // mouse has reported one.
-                       selection: controller.sleepTimeout == nil ? nil : Int(sleepTimeoutValue),
+                       selection: RazerCommands.chipSelection(held: controller.sleepTimeout,
+                                                              sliderValue: sleepTimeoutValue,
+                                                              in: RazerCommands.idleTimeRange),
                        title: { formatSleepTimeout($0, compact: true) },
                        spokenTitle: { "Sleep after \(formatSleepTimeout($0))" }) { value in
                 sleepTimeoutValue = Double(value)
@@ -1520,6 +1567,42 @@ struct PopoverView: View {
         }
     }
 
+    /// The charge at which the mouse flags a low battery. A slider and chips like the sleep
+    /// timer, over the 5% to 25% OpenRazer's driver takes.
+    private var lowBatteryControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            powerCaption("Low battery at")
+            HStack(spacing: 6) {
+                Image(systemName: "battery.25").font(.system(size: 10)).foregroundStyle(.secondary)
+                Slider(value: $lowBatteryThresholdValue, in: lowBatteryRange, step: 1) { editing in
+                    if !editing { controller.setLowBatteryThreshold(Int(lowBatteryThresholdValue)) }
+                }
+                .tint(.razerGreen)
+                .controlSize(.small)
+                .holidaySliderStripes((lowBatteryThresholdValue - lowBatteryRange.lowerBound)
+                                      / (lowBatteryRange.upperBound - lowBatteryRange.lowerBound))
+                .scrollAdjusts($lowBatteryThresholdValue, in: lowBatteryRange, snap: 1) {
+                    controller.setLowBatteryThreshold(Int($0))
+                }
+            }
+            .disabled(controller.lowBatteryThreshold == nil)
+            ChipPicker(label: "Low battery at", values: [5, 10, 15, 20, 25],
+                       selection: RazerCommands.chipSelection(held: controller.lowBatteryThreshold,
+                                                              sliderValue: lowBatteryThresholdValue,
+                                                              in: RazerCommands.lowBatteryThresholdRange),
+                       title: { "\($0)%" },
+                       spokenTitle: { "Low battery at \($0) percent" }) { value in
+                lowBatteryThresholdValue = Double(value)
+                controller.setLowBatteryThreshold(value)
+            }
+            .disabled(controller.lowBatteryThreshold == nil)
+            .help("The charge level where the mouse itself flags a low battery.")
+            if let error = controller.lowBatteryThresholdError {
+                Text(error).font(.system(size: 10.5)).foregroundStyle(Color.batteryLow)
+            }
+        }
+    }
+
     /// Nothing to show until the mouse has reported its value: the slider's starting position
     /// is a placeholder, not the mouse's setting.
     ///
@@ -1527,13 +1610,31 @@ struct PopoverView: View {
     /// last confirmed timeout is still the useful thing to show, and the error itself is in
     /// the expanded controls.
     private var sleepTimeoutSummary: String {
-        controller.sleepTimeout == nil ? "…" : formatSleepTimeout(Int(sleepTimeoutValue))
+        guard let held = controller.sleepTimeout else { return "…" }
+        // A value past the slider's span is shown as the mouse holds it, like the low battery one.
+        return formatSleepTimeout(RazerCommands.idleTimeRange.contains(held) ? Int(sleepTimeoutValue) : held)
+    }
+
+    /// A value the mouse holds past what the slider spans (Razer's own software may set one)
+    /// is shown as it is, not pinned to the slider's end.
+    private var lowBatteryThresholdSummary: String {
+        guard let held = controller.lowBatteryThreshold else { return "…" }
+        return "\(RazerCommands.lowBatteryThresholdRange.contains(held) ? Int(lowBatteryThresholdValue) : held)%"
+    }
+
+    /// The Power Management row's value: whichever of the two the mouse has, or both.
+    private var powerSummary: String {
+        var parts: [String] = []
+        if showsSleepTimer { parts.append(sleepTimeoutSummary) }
+        if controller.supportsLowBatteryThreshold { parts.append(lowBatteryThresholdSummary) }
+        return parts.joined(separator: " · ")
     }
 
     /// "5 min" or "4 min 45 s", the way System Settings words its sleep timers, instead of
     /// "5m 00s". `compact` is for the preset chips, five to a row: "5m".
     private func formatSleepTimeout(_ seconds: Int, compact: Bool = false) -> String {
         let minutes = seconds / 60, rest = seconds % 60
+        if minutes == 0 { return compact ? "\(rest)s" : "\(rest) s" }
         if compact { return rest == 0 ? "\(minutes)m" : "\(minutes)m\(rest)s" }
         return rest == 0 ? "\(minutes) min" : "\(minutes) min \(rest) s"
     }
@@ -1781,7 +1882,7 @@ struct PopoverView: View {
         var rows: [GroupRow] = []
         if controller.supportsPollRate { rows.append(.section(.polling)) }
         if controller.deviceHasLighting { rows.append(.section(.lighting)) } // none on e.g. the Atheris
-        if supportsBasiliskBluetooth { rows.append(.section(.power)) }
+        if showsSleepTimer || controller.supportsLowBatteryThreshold { rows.append(.section(.power)) }
         rows.append(.buttons)
         if controller.supportsProfiles { rows.append(.section(.profiles)) }
         return rows
@@ -1806,8 +1907,9 @@ struct PopoverView: View {
                                       value: lightingSummary) { lightingContent }
                     case .section(.power):
                         disclosureRow(.power, title: "Power Management", symbol: "moon.zzz", tint: .indigo,
-                                      value: sleepTimeoutSummary,
-                                      valueColor: controller.sleepTimeoutError == nil ? .secondary : .batteryLow) {
+                                      value: powerSummary,
+                                      valueColor: controller.sleepTimeoutError == nil
+                                          && controller.lowBatteryThresholdError == nil ? .secondary : .batteryLow) {
                             powerManagementContent
                         }
                     case .section(.profiles):
