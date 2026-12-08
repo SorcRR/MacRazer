@@ -1020,9 +1020,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 self.update(\.sideButtonResetDone, nil)
                 self.update(\.offersQuarterPollRate, false)
                 // Same for the sleep timeout and the low battery threshold: the controls wait
-                // for a fresh read.
+                // for a fresh read, and an error from a change before the disconnect doesn't
+                // carry over to the next connection.
                 self.update(\.sleepTimeout, nil)
+                self.update(\.sleepTimeoutError, nil)
                 self.update(\.lowBatteryThreshold, nil)
+                self.update(\.lowBatteryThresholdError, nil)
                 if gone {
                     self.update(\.deviceName, nil)
                     self.update(\.deviceID, nil)
