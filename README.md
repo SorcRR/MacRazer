@@ -64,7 +64,8 @@ Razer mice that use the same HID protocol family, but those are untested, so tre
   keyboards and the Firefly V2, Firefly V2 Pro, Goliathus Chroma and Goliathus Chroma Extended
   mousepads. The Cynosa Chroma Pro, the Huntsman Mini, the Ornata V3's other versions and the
   Goliathus Chroma 3XL use the same commands but are untested. An untested one's card has a
-  Test it button.
+  Test it button. Docks get a card too: the Mouse Dock Chroma and Thunderbolt 5 Dock Chroma
+  are tested, the Thunderbolt 4 Dock Chroma is not.
 - **Asks for help with a new mouse.** When a mouse MacRazer doesn't fully support connects, a
   small window offers the device test (see below). It can be turned off in Settings.
 - Settings are written to the mouse's **onboard memory** where supported, so they persist when

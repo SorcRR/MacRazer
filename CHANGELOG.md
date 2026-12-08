@@ -7,6 +7,9 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Mouse Dock Chroma lighting.** The Viper Ultimate's charging dock gets its own card in
+  the popover, like the Thunderbolt docks: static, breathing, spectrum, off and brightness for
+  its light ring. All of them were checked on a real dock. It has no wave, as in OpenRazer.
 - **Naga Trinity lighting, still untested on some profiles.** Its colour, effect and
   brightness controls are back, for the logo, scroll wheel and side keypad. They now change
   the onboard profile the mouse is using. Before, they always changed the first one, and

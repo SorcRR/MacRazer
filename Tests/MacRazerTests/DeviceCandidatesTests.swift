@@ -7,12 +7,13 @@ import XCTest
 /// Which devices count as a possible mouse, the intro's hint when there's more than one, and
 /// what the review asks about a dock.
 final class DeviceCandidatesTests: XCTestCase {
-    /// A Mouse Dock (0x007E) next to a mouse's dongle, neither in the registry, plus an
-    /// Ornata V2 keyboard. First seen in a Basilisk Ultimate report; that dongle has a row
-    /// now, and so does the Mamba Wireless receiver, so a made-up id (0x00FE) stands in for it.
+    /// A Mouse Dock next to a mouse's dongle, neither in the registry, plus an Ornata V2
+    /// keyboard. First seen in a Basilisk Ultimate report; that dongle has a row now, and so
+    /// does the Mamba Wireless receiver, so a made-up id (0x00FE) stands in for it. The dock's
+    /// own id (0x007E) is an accessory now, so a made-up one (0x00FD) stands in for it too.
     private let dock: [HIDInterfaceInfo] = [
-        .init(pid: 0x007E, locationID: 0x1100000, usagePage: 0x01, usage: 0x02, maxFeatureReportSize: 90, productName: "Razer Mouse Dock"),
-        .init(pid: 0x007E, locationID: 0x1100000, usagePage: 0x01, usage: 0x06, maxFeatureReportSize: 0, productName: "Razer Mouse Dock"),
+        .init(pid: 0x00FD, locationID: 0x1100000, usagePage: 0x01, usage: 0x02, maxFeatureReportSize: 90, productName: "Razer Mouse Dock"),
+        .init(pid: 0x00FD, locationID: 0x1100000, usagePage: 0x01, usage: 0x06, maxFeatureReportSize: 0, productName: "Razer Mouse Dock"),
     ]
     private let dongle: [HIDInterfaceInfo] = [
         .init(pid: 0x00FE, locationID: 0x1200000, usagePage: 0x01, usage: 0x02, maxFeatureReportSize: 90, productName: "Razer Mamba Wireless Receiver"),
@@ -24,7 +25,7 @@ final class DeviceCandidatesTests: XCTestCase {
     func testCandidatesLeaveOutTheKeyboardAndKeepSelectionsOrder() {
         let interfaces = keyboard + dongle + dock
         let candidates = HIDDeviceSelection.candidates(interfaces: interfaces)
-        XCTAssertEqual(candidates.map(\.key.pid), [0x007E, 0x00FE], "lower USB location first; no keyboard")
+        XCTAssertEqual(candidates.map(\.key.pid), [0x00FD, 0x00FE], "lower USB location first; no keyboard")
         XCTAssertEqual(candidates.map(\.name), ["Razer Mouse Dock", "Razer Mamba Wireless Receiver"])
         XCTAssertEqual(HIDDeviceSelection.controlInterfaceIndex(interfaces: interfaces), candidates.first?.index)
     }
@@ -33,7 +34,17 @@ final class DeviceCandidatesTests: XCTestCase {
         let known: [HIDInterfaceInfo] = [
             .init(pid: 0x00DB, locationID: 0x3000000, usagePage: 0x01, usage: 0x02, maxFeatureReportSize: 90, productName: "Razer Cobra HyperSpeed"),
         ]
-        XCTAssertEqual(HIDDeviceSelection.candidates(interfaces: dock + known).map(\.key.pid), [0x00DB, 0x007E])
+        XCTAssertEqual(HIDDeviceSelection.candidates(interfaces: dock + known).map(\.key.pid), [0x00DB, 0x00FD])
+    }
+
+    /// The real Mouse Dock Chroma (0x007E) is only its light ring, an accessory: never offered
+    /// as the mouse.
+    func testTheMouseDockChromaIsNotACandidate() {
+        let real = dock.map {
+            HIDInterfaceInfo(pid: 0x007E, locationID: $0.locationID, usagePage: $0.usagePage, usage: $0.usage,
+                             maxFeatureReportSize: $0.maxFeatureReportSize, productName: $0.productName)
+        }
+        XCTAssertEqual(HIDDeviceSelection.candidates(interfaces: real + dongle).map(\.key.pid), [0x00FE])
     }
 
     func testLabelsNumberDevicesThatShareAName() {
