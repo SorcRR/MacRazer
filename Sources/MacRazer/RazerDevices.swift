@@ -1402,7 +1402,8 @@ enum RazerDevices {
 
     /// Models whose lighting the app itself reads and writes on the active onboard slot. Naga
     /// Trinity: both reports with slot 2 active saw no change from writes to slot 1. The
-    /// Mamba Wireless isn't here, since its lighting is still hidden.
+    /// Mamba Wireless and Basilisk Ultimate (dongle) aren't here, since their lighting is still
+    /// hidden. If a test on another slot passes, add the model here when its lighting is shown.
     static let lightsInActiveSlot: Set<Int> = [0x0067]
 
     /// Every LED group an effect write goes to. ZERO_LED alone unless `effectZones` lists

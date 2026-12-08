@@ -46,8 +46,9 @@ expect rough edges until 1.0.
 - **Cobra Pro is fully supported on its dongle and cable.** Battery, DPI, polling rate and
   lighting passed device tests on both. Thanks to Eduard and the other owners who sent one.
 - **The Basilisk Ultimate's lighting test uses the profile the mouse is on.** Over the dongle,
-  the test always changed the first onboard profile, so an owner on another one saw nothing.
-  Its lighting controls stay hidden over the dongle until a test confirms them.
+  the test always changed the first onboard profile. One owner was on the third and saw no
+  change, which may be why. Its lighting controls stay hidden over the dongle until a test
+  confirms them.
 - **Thunderbolt 5 Dock Chroma and Huntsman Mini lighting are confirmed.** Each passed a
   lighting test: the brightness dimmed and came back, and a static red landed. Their cards no
   longer ask for a test. The Huntsman Mini's JP layout still does.
