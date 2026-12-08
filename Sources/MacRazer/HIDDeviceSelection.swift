@@ -134,6 +134,13 @@ enum HIDDeviceSelection {
         return !nonMouseProductLines.contains { name.contains($0) }
     }
 
+    /// Whether a Razer device with the Mouse usage counts as a mouse when listing them: not an
+    /// accessory MacRazer lights (the Mouse Dock Chroma reports the Mouse usage and a name
+    /// `couldBeMouse` lets through), and not a product line that is never a mouse.
+    static func listsAsMouse(pid: Int, productName: String) -> Bool {
+        RazerAccessories.info(pid: pid) == nil && couldBeMouse(productName: productName)
+    }
+
     /// Higher score = more likely to be this device's Razer control interface. (Which
     /// *device* to use is decided by the ranking above; this only picks among one device's
     /// own interfaces.)
