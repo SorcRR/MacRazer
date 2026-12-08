@@ -137,9 +137,10 @@ enum CrashReportParser {
             .prefix(maxFrames).map { frameLine($0, images: images) }
         let exceptionFrames = loggedFrames.isEmpty
             ? (noted?.frames ?? []).prefix(maxFrames).map { capped(redacted($0)) } : loggedFrames
+        // Not on lines of their own: the Worker takes line breaks out of this field.
         let message = [applicationMessage(body["asi"]), swallowedMarker(threads),
                        noted.map { redacted("Last exception on the main thread, \($0.time): \($0.what)") }]
-            .compactMap { $0 }.joined(separator: "\n")
+            .compactMap { $0 }.joined(separator: " | ")
 
         return CrashReport(
             appVersion: header["app_version"] as? String ?? "",

@@ -13,6 +13,8 @@ static const NSUInteger maxReason = 500;
 static objc_exception_preprocessor previousPreprocessor;
 static NSString *notePath;
 static BOOL writing = NO;
+static NSArray<NSNumber *> *lastStack;
+static NSTimeInterval lastWritten;
 
 /// "AppKit  -[NSPopover show] + 52", as `CrashReportParser.frameLine` writes one. Swift names
 /// stay mangled: `xcrun swift-demangle` reads them.
@@ -49,6 +51,18 @@ NSString *ExceptionNoteText(NSException *exception, NSDate *date) {
     return [lines componentsJoinedByString:@"\n"];
 }
 
+/// Skips a repeat from the same place within a second: an exception raised on every frame
+/// would otherwise rewrite the file every frame.
+static void writeNote(NSException *exception) {
+    NSArray<NSNumber *> *stack = exception.callStackReturnAddresses;
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    if (lastStack && now - lastWritten < 1 && [stack isEqualToArray:lastStack]) return;
+    lastStack = [stack copy];
+    lastWritten = now;
+    [ExceptionNoteText(exception, [NSDate date]) writeToFile:notePath atomically:YES
+                                                   encoding:NSUTF8StringEncoding error:NULL];
+}
+
 static id noteException(id thrown) {
     // Foundation's own, which fills in the call stack.
     id exception = previousPreprocessor ? previousPreprocessor(thrown) : thrown;
@@ -58,10 +72,7 @@ static id noteException(id thrown) {
         writing = YES;
         @autoreleasepool {
             @try {
-                if ([exception isKindOfClass:NSException.class]) {
-                    [ExceptionNoteText(exception, [NSDate date]) writeToFile:notePath atomically:YES
-                                                                   encoding:NSUTF8StringEncoding error:NULL];
-                }
+                if ([exception isKindOfClass:NSException.class]) writeNote(exception);
             } @catch (id ignored) {
             }
         }

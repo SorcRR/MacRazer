@@ -167,7 +167,7 @@ final class ExceptionNoteTests: XCTestCase {
 
     func testTheReportSaysWhatWasSwallowedAndWhere() throws {
         let r = try XCTUnwrap(CrashReportParser.parse(ips(asi: "Fatal error: boom"), note: note()))
-        let lines = try XCTUnwrap(r.message).components(separatedBy: "\n")
+        let lines = try XCTUnwrap(r.message).components(separatedBy: " | ")
         XCTAssertEqual(lines.count, 3)
         XCTAssertEqual(lines[0], "Fatal error: boom", "the crash's own message comes first")
         XCTAssertEqual(lines[1], "macOS swallowed an exception before the crash (HIE: M_ 79ba824916e37f12 2026-12-07 18:48:13.913).")
