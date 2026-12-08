@@ -311,6 +311,14 @@ final class PopoverThemeTests: XCTestCase {
             waitForHeight(height, of: hosting.view)
             XCTAssertEqual(hosting.view.frame.height, height, accuracy: 1)
         }
+
+        // Grown past the bottom of the screen, it reopens with its buttons in reach.
+        let screen = try XCTUnwrap(window.screen).visibleFrame
+        window.setFrameOrigin(NSPoint(x: window.frame.minX, y: screen.minY + 20))
+        model.height = 450
+        waitForHeight(450, of: hosting.view)
+        XCTAssertEqual(hosting.view.frame.height, 450, accuracy: 1)
+        XCTAssertEqual(window.frame.minY, screen.minY, accuracy: 1)
     }
 
     /// Lets the main run loop go round until the view has that height, for 3 seconds at most: a

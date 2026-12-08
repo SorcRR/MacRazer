@@ -327,7 +327,8 @@ final class WindowBackdropContainer: NSViewController {
         let old = window.frame
         var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: wanted))
         frame.origin = NSPoint(x: old.minX, y: old.maxY - frame.height)
-        if window.isVisible, frame.height > old.height, let screen = window.screen?.visibleFrame {
+        // A closed window too: it reopens where it is.
+        if frame.height > old.height, let screen = window.screen?.visibleFrame {
             frame.origin.y = Self.raised(frame, onto: screen)
         }
         window.setFrame(frame, display: window.isVisible)
