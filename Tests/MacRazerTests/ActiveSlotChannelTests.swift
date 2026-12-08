@@ -5,7 +5,8 @@ import XCTest
 @testable import MacRazer
 
 /// The device test's lighting and DPI commands pointed at the active onboard slot, for the
-/// models listed in `RazerDevices.testsInActiveSlot` (the Naga Trinity, Mamba Wireless and Basilisk Ultimate).
+/// models listed in `RazerDevices.testsInActiveSlot` (the Naga Trinity, Mamba
+/// Wireless and Basilisk Ultimate).
 final class ActiveSlotChannelTests: XCTestCase {
     /// A mouse with onboard slots: brightness is kept per slot, and only the active slot's
     /// value is what its owner sees. Every write is acked, whichever slot it names.
