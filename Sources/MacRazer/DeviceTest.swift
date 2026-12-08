@@ -472,7 +472,8 @@ enum DeviceTestSteps {
     /// mouse refuses or doesn't answer. With `activeSlot` (`RazerDevices.testsInActiveSlot`),
     /// the DPI is read from the slot just read, as the DPI step reads it, so a DPI button
     /// pressed on slot 2 shows as a change.
-    static func mouseState(_ channel: DeviceProbeChannel, activeSlot: Bool = false) -> (dpi: Int?, slot: Int?) {
+    static func mouseState(_ channel: DeviceProbeChannel, activeSlot: Bool = false,
+                           oneByteDPI: Bool = false) -> (dpi: Int?, slot: Int?) {
         let slotReply = try? channel.send(activeSlotRead)
         let slot = slotReply.map { Int($0.arguments[0]) }
         var dpiChannel = channel
@@ -484,7 +485,8 @@ enum DeviceTestSteps {
                 dpiChannel = ActiveSlotChannel(base: channel, slot: active)
             }
         }
-        let dpi = (try? dpiChannel.send(RazerCommands.getDPI())).map { Int(RazerCommands.parseDPI($0).x) }
+        let read = RazerCommands.dpiRead(oneByte: oneByteDPI)
+        let dpi = (try? dpiChannel.send(read.report)).map { Int(read.parse($0).x) }
         return (dpi, slot)
     }
 
@@ -506,7 +508,8 @@ enum DeviceTestSteps {
                          others: () -> [DeviceReport.InterfaceAttempt] = { [] })
         -> (record: DeviceReport.StepRecord<DeviceReport.IdentifyData>, sweep: [DeviceProbe.LEDAnswer]?) {
         let found = identify(device, preferredStandard: registry?.transactionId,
-                             preferredMatrix: registry?.matrixTransactionId, others: others)
+                             preferredMatrix: registry?.matrixTransactionId,
+                             oneByteDPI: registry?.usesOneByteDPI ?? false, others: others)
         var record = found.record
         // On a known model, the ids on record must be ones the mouse answers to: that is the
         // regression a confirmation exists to catch, and lighting's id counts only where the
@@ -549,13 +552,15 @@ enum DeviceTestSteps {
     /// Tries every transaction id, preferred ones first, then reads the firmware with the one
     /// chosen. Passed when some read got a real answer.
     private static func identify(_ device: TransactionChannel, preferredStandard: UInt8?, preferredMatrix: UInt8?,
+                                 oneByteDPI: Bool = false,
                                  others: () -> [DeviceReport.InterfaceAttempt])
         -> (record: DeviceReport.StepRecord<DeviceReport.IdentifyData>, sweep: [DeviceProbe.LEDAnswer]?) {
         let recording = RecordingChannel(base: device)
         let firmware = DeviceProbe.discoverTransactionIds(recording, read: RazerCommands.getFirmwareVersion(),
                                                           preferred: preferredStandard)
         let dpi = firmware.contains(where: \.answered) ? nil
-            : DeviceProbe.discoverTransactionIds(recording, read: RazerCommands.getDPI(), preferred: preferredStandard)
+            : DeviceProbe.discoverTransactionIds(recording, read: RazerCommands.dpiRead(oneByte: oneByteDPI).report,
+                                                 preferred: preferredStandard)
         let standard = firmware + (dpi ?? [])
         // An answer to either read beats a refusal of either, and the firmware read's come first.
         let standardId = DeviceProbe.chosenId(standard)
@@ -950,28 +955,38 @@ enum DeviceTestSteps {
     /// stage table. `maxProbe` also asks for the protocol's ceiling to see what the mouse
     /// keeps, then restores again.
     /// `singleAxis` confirms the writes on X alone (`RazerDeviceInfo.singleAxisDPI`).
-    static func dpi(_ channel: DeviceProbeChannel, maxProbe: Bool, singleAxis: Bool = false) -> DeviceReport.StepRecord<DeviceReport.DPIData> {
+    /// `oneByte` uses the older DPI command (`RazerDeviceInfo.usesOneByteDPI`) and leaves the
+    /// stage table alone.
+    static func dpi(_ channel: DeviceProbeChannel, maxProbe: Bool, singleAxis: Bool = false,
+                    oneByte: Bool = false) -> DeviceReport.StepRecord<DeviceReport.DPIData> {
         var record = DeviceReport.StepRecord<DeviceReport.DPIData>()
         var data = DeviceReport.DPIData()
         data.onboardSlot = (channel as? ActiveSlotChannel).map { Int($0.slot) }
         do {
-            let original = try DeviceProbe.readDPI(channel).value
+            let original = try DeviceProbe.readDPI(channel, oneByte: oneByte).value
             data.original = Int(original.x)
-            let test = original.x > 150 ? original.x - 50 : original.x + 50
+            // The lowest one-byte values can't be written back, so don't change them.
+            if oneByte, [original.x, original.y].contains(where: { RazerCommands.landedDPI($0, oneByte: true) != $0 }) {
+                record.outcome = .failed
+                record.error = "The mouse reported a DPI too low to put back."
+                record.data = data
+                return record
+            }
+            let test = RazerCommands.landedDPI(original.x > 150 ? original.x - 50 : original.x + 50, oneByte: oneByte)
             data.test = Int(test)
             var wrote = false
             defer {
                 // On every path, including a failed read-back: the user's DPI goes back.
-                if wrote { data.restored = (try? DeviceProbe.writeDPI(channel, original).confirmed(singleAxis: singleAxis)) ?? false }
+                if wrote { data.restored = (try? DeviceProbe.writeDPI(channel, original, oneByte: oneByte).confirmed(singleAxis: singleAxis)) ?? false }
             }
             wrote = true
-            let check = try DeviceProbe.writeDPI(channel, .init(x: test, y: test))
+            let check = try DeviceProbe.writeDPI(channel, .init(x: test, y: test), oneByte: oneByte)
             data.readBack = Int(check.readBack.value.x)
             if maxProbe {
                 // nil, not 0, when the probe got no answer: 0 would read as a real ceiling.
-                data.maxProbe = (try? DeviceProbe.writeDPI(channel, .init(x: 45000, y: 45000))).map { Int($0.readBack.value.x) }
+                data.maxProbe = (try? DeviceProbe.writeDPI(channel, .init(x: 45000, y: 45000), oneByte: oneByte)).map { Int($0.readBack.value.x) }
             }
-            if let table = try? DeviceProbe.readStages(channel) {
+            if !oneByte, let table = try? DeviceProbe.readStages(channel) {
                 data.stages = table.value.stages
                 data.activeStageByte = table.value.activeByte
                 if !table.value.stages.isEmpty { data.firstStageNumber = Int(table.response.arguments[3]) }

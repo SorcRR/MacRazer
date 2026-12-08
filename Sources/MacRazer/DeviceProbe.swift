@@ -124,15 +124,21 @@ enum DeviceProbe {
 
     // MARK: - DPI
 
-    static func readDPI(_ channel: DeviceProbeChannel) throws -> Reading<DPI> {
-        let response = try channel.sendWithRetry(RazerCommands.getDPI(), attempts: attempts)
-        let parsed = RazerCommands.parseDPI(response)
+    /// `oneByte` picks the older command (`RazerDeviceInfo.usesOneByteDPI`).
+    static func readDPI(_ channel: DeviceProbeChannel, oneByte: Bool = false) throws -> Reading<DPI> {
+        let read = RazerCommands.dpiRead(oneByte: oneByte)
+        let response = try channel.sendWithRetry(read.report, attempts: attempts)
+        let parsed = read.parse(response)
         return Reading(value: DPI(x: parsed.x, y: parsed.y), response: response)
     }
 
-    static func writeDPI(_ channel: DeviceProbeChannel, _ value: DPI) throws -> WriteCheck<DPI> {
-        let set = try channel.sendWithRetry(RazerCommands.setDPI(x: value.x, y: value.y), attempts: attempts)
-        return WriteCheck(requested: value, setResponse: set, readBack: try readDPI(channel))
+    /// On the one-byte scale `requested` is the DPI the byte sent stands for, so `confirmed`
+    /// compares what the mouse was really asked for.
+    static func writeDPI(_ channel: DeviceProbeChannel, _ value: DPI, oneByte: Bool = false) throws -> WriteCheck<DPI> {
+        let set = try channel.sendWithRetry(RazerCommands.dpiWrite(x: value.x, y: value.y, oneByte: oneByte), attempts: attempts)
+        let requested = DPI(x: RazerCommands.landedDPI(value.x, oneByte: oneByte),
+                            y: RazerCommands.landedDPI(value.y, oneByte: oneByte))
+        return WriteCheck(requested: requested, setResponse: set, readBack: try readDPI(channel, oneByte: oneByte))
     }
 
     // MARK: - DPI stages
