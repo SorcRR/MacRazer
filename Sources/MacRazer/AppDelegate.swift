@@ -114,9 +114,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// Catches a window that was already open behind another app being brought back, which
     /// `windowsBeforePopover` alone cannot see.
     private var windowRequested = false
-    /// One of the app's own windows was clicked while the popover was open
+    /// The last of the app's own windows clicked while the popover was open
     /// (`watchForWindowClicks`).
-    private var windowClicked = false
+    private weak var clickedWindow: NSWindow?
     private var windowClickMonitor: Any?
     /// Every window, including system panels, already on screen when the popover opened, so
     /// its close can tell whether it led somewhere new. The colour picker's panel is the case
@@ -1053,11 +1053,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// afterwards can't tell: AppKit also makes an open one key after Esc. The popover and the
     /// menu bar icon have no title bar, so a click on those doesn't count.
     private func watchForWindowClicks() {
-        windowClicked = false
+        clickedWindow = nil
         guard windowClickMonitor == nil else { return }
         windowClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             MainActor.assumeIsolated {
-                if event.window?.styleMask.contains(.titled) == true { self?.windowClicked = true }
+                if let window = event.window, window.styleMask.contains(.titled) { self?.clickedWindow = window }
             }
             return event
         }
@@ -1078,7 +1078,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                                                             control: NSEvent.modifierFlags.contains(.control)),
             popoverShown: popover.isShown,
             windowOpened: windowRequested || somethingNewOnScreen,
-            windowClicked: windowClicked,
+            // Still there: an alert answered along the way is gone, and leaves nowhere to stay.
+            windowClicked: clickedWindow?.isVisible == true,
             appIsActive: NSApp.isActive,
             hasPreviousApp: previous != nil))
         switch verdict {
