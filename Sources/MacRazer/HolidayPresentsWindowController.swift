@@ -30,7 +30,10 @@ final class HolidayPresentsWindowController: NSObject, AppWindowPresenter, NSWin
             AppearanceSettings.shared.track(w)
             w.center()
             window = w
-            // The season ended or the decorations went off: nothing in it works any more.
+        }
+        // The season ended or the decorations went off: nothing in it works any more. Set on
+        // every show, so a quick reopen after a close still has it.
+        if seasonWatch == nil {
             seasonWatch = Holiday.shared.$isFestive.removeDuplicates()
                 .sink { [weak self] festive in if !festive { self?.window?.close() } }
         }

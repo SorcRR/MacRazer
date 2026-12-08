@@ -302,7 +302,7 @@ public struct HolidaySettingsRow: View {
                 .toggleStyle(.switch)
                 .tint(HolidayColor.deepRed)
                 // Whenever the popover's presents line can show: brings it back after hiding.
-                if holiday.presentsStage != nil || !powerUps.unused.isEmpty {
+                if holiday.presentsStage != nil || (!powerUps.unused.isEmpty && !holiday.stillMode) {
                     Toggle(isOn: Binding(get: { !presents.hidden }, set: { presents.setHidden(!$0) })) {
                         HStack(spacing: 8) {
                             Image(systemName: "gift").font(.system(size: 12)).foregroundStyle(HolidayColor.red)

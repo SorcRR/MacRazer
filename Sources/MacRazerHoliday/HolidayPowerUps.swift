@@ -81,6 +81,10 @@ public final class HolidayPowerUps: ObservableObject {
     private let holiday: Holiday
     private let presents: HolidayPresents
     private var cancellables: Set<AnyCancellable> = []
+    /// While playing, saves what's left every few seconds: a crash or a forced quit gives
+    /// back at most that much.
+    private var saver: Task<Void, Never>?
+    static let saveEvery: Duration = .seconds(5)
 
     init(holiday: Holiday, presents: HolidayPresents) {
         self.holiday = holiday
@@ -119,6 +123,8 @@ public final class HolidayPowerUps: ObservableObject {
         for kind in gift.powerUps { left[kind, default: 0] += Self.duration }
         used.insert(box)
         save()
+        // Used while playing: save as it runs.
+        if isPlaying { startSaving() }
         return gift.powerUps
     }
 
@@ -131,13 +137,39 @@ public final class HolidayPowerUps: ObservableObject {
         settle(at: now)
         playingSince = playing ? now : nil
         save()
+        if playing { startSaving() } else { stopSaving() }
+    }
+
+    private func startSaving() {
+        guard saver == nil, !left.isEmpty else { return }
+        saver = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.saveEvery)
+                guard let self, !Task.isCancelled else { return }
+                self.flush()
+                if self.left.isEmpty { self.saver = nil; return }
+            }
+        }
+    }
+
+    private func stopSaving() {
+        saver?.cancel()
+        saver = nil
+    }
+
+    /// Settles and saves what's left now. The app calls it as it quits, so time played with
+    /// the popover open isn't given back on the next launch.
+    public func flush() {
+        settle(at: holiday.now())
+        save()
     }
 
     /// Seconds of play left for a power-up.
     public func timeLeft(_ kind: HolidayPowerUp, at now: Date) -> TimeInterval {
         let l = left[kind] ?? 0
         guard let since = playingSince else { return l }
-        return max(0, l - now.timeIntervalSince(since))
+        // A clock set back never adds time.
+        return max(0, l - max(0, now.timeIntervalSince(since)))
     }
 
     /// Changing the game now: some time left, and the game running.

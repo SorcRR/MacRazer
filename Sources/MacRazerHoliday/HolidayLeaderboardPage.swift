@@ -272,14 +272,19 @@ public struct HolidayLeaderboardPage: View {
             if board.visibleRows.count <= Self.wholeUpTo {
                 ViewThatFits(in: .vertical) {
                     rowList(lazy: false)
-                    ScrollView { rowList(lazy: true) }
+                    scrolling
                 }
             } else {
-                ScrollView { rowList(lazy: true) }
+                scrolling
             }
         }
         .background(Color.primary.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// The list scrolling in its box: never shorter than a few rows, however much sits above.
+    private var scrolling: some View {
+        ScrollView { rowList(lazy: true) }.frame(minHeight: 140)
     }
 
     /// Up to this many rows are measured whole to see if they fit; past it, the list scrolls.

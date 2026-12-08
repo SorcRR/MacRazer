@@ -48,7 +48,7 @@ public struct HolidayPresentsRow: View {
     public init() {}
 
     public var body: some View {
-        if holiday.isFestive, holiday.presentsStage != nil || !powerUps.unused.isEmpty {
+        if holiday.isFestive, holiday.presentsStage != nil || (!powerUps.unused.isEmpty && !holiday.stillMode) {
             if presents.hidden {
                 if undoShown { hiddenNotice }
             } else {
@@ -328,14 +328,15 @@ public struct HolidayPresentsView: View {
     private var powerUpList: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Power-ups").font(.system(size: 13, weight: .semibold))
+            // Two lines whichever it says, so the window keeps its height.
             Text(holiday.stillMode
-                 ? "Power-ups need the characters, and they don't come out while Reduce Motion or Low Power Mode is on."
+                 ? "Power-ups need the characters, who stay in while Reduce Motion or Low Power Mode is on."
                  : holiday.presentsStage == .waiting
                  ? "From Christmas Day, each present you open is a two-minute boost for catching Santa."
-                 : "Use each present once for two minutes of play. The clock runs only while the popover or "
-                    + "Settings is open. Use them until Jan 6.")
+                 : "Use each present once, until Jan 6. Its two minutes count only while the popover or Settings is open.")
                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(2)
+                .frame(height: 32, alignment: .topLeading)
             VStack(spacing: 0) {
                 ForEach(0..<HolidayPresents.count, id: \.self) { box in
                     if box > 0 { Divider().padding(.leading, 44) }
@@ -356,10 +357,13 @@ public struct HolidayPresentsView: View {
         HStack(spacing: 10) {
             if let gift = presents.gift(in: box) {
                 Text(gift.emoji).font(.system(size: 20)).frame(width: 26)
+                // One line each, so a golden gift's longer text never makes the window grow.
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(gift.name): \(gift.powerUpName)").font(.system(size: 12, weight: .semibold))
-                    Text(gift.powerUps.map(\.effect).joined(separator: ". "))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Text(gift.powerUps.count > 1 ? "All three at once" : gift.powerUps.first?.effect ?? "")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 if powerUps.isUsed(box) {

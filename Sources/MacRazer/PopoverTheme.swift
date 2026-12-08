@@ -314,6 +314,10 @@ final class WindowBackdropContainer: NSViewController {
         let old = window.frame
         var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: wanted))
         frame.origin = NSPoint(x: old.minX, y: old.maxY - frame.height)
+        // Grown past the bottom of a small screen: up, so the bottom buttons stay in reach.
+        if let visible = (window.screen ?? NSScreen.main)?.visibleFrame, frame.minY < visible.minY {
+            frame.origin.y = min(visible.minY, visible.maxY - frame.height)
+        }
         window.setFrame(frame, display: window.isVisible)
     }
 }

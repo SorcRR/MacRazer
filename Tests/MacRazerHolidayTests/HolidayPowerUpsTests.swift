@@ -125,6 +125,27 @@ final class HolidayPowerUpsTests: XCTestCase {
         XCTAssertTrue(parts.game.canPlay)
     }
 
+    /// Quitting with the popover open: the time played is kept as played, not given back.
+    func testQuittingWhilePlayingKeepsTheTimeUsed() throws {
+        let parts = make()
+        let kind = try XCTUnwrap(XCTUnwrap(parts.presents.open(0)).powerUps.first)
+        parts.powerUps.setPlaying(true)
+        parts.powerUps.use(0)
+        clock.addTimeInterval(110)
+        parts.powerUps.flush()
+        let again = HolidayPowerUps(holiday: parts.holiday, presents: HolidayPresents(holiday: parts.holiday))
+        XCTAssertEqual(again.timeLeft(kind, at: clock), 10, accuracy: 0.01)
+    }
+
+    func testAClockSetBackAddsNoTime() throws {
+        let parts = make()
+        let kind = try XCTUnwrap(XCTUnwrap(parts.presents.open(0)).powerUps.first)
+        parts.powerUps.setPlaying(true)
+        parts.powerUps.use(0)
+        clock.addTimeInterval(-600)
+        XCTAssertEqual(parts.powerUps.timeLeft(kind, at: clock), HolidayPowerUps.duration, accuracy: 0.01)
+    }
+
     func testNotWithReduceMotion() throws {
         let h = Holiday(defaults: defaults, calendar: calendar, now: { [unowned self] in clock }, watchSystem: false, stillness: { true })
         let presents = HolidayPresents(holiday: h)
