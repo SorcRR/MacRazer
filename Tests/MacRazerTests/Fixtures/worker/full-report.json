@@ -152,7 +152,7 @@
       {
         "answer" : "notSupported",
         "commandClass" : 7,
-        "commandId" : 130,
+        "commandId" : 129,
         "name" : "lowBatteryThreshold"
       },
       {

@@ -439,14 +439,14 @@ final class DeviceTestTests: XCTestCase {
     }
 
     func testCapabilitiesSortEachAnswer() {
-        /// Answers by command id: 0xC0 timeout, 0x83 not supported, 0x82 failed, the rest answer.
+        /// Answers by command id: 0xC0 timeout, 0x83 not supported, 0x07/0x81 failed, the rest answer.
         final class Scripted: DeviceProbeChannel {
             func send(_ report: RazerReport) throws -> RazerReport { try sendWithRetry(report, attempts: 1) }
             func sendWithRetry(_ report: RazerReport, attempts: Int) throws -> RazerReport {
                 switch report.commandId {
                 case 0xC0: throw HIDDevice.HIDError.timeout
                 case 0x83: throw HIDDevice.HIDError.notSupported
-                case 0x82 where report.commandClass == 0x07: throw HIDDevice.HIDError.commandFailed
+                case 0x81 where report.commandClass == 0x07: throw HIDDevice.HIDError.commandFailed
                 default:
                     var reply = report
                     reply.arguments[2] = 0x2A

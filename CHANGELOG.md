@@ -65,6 +65,10 @@ expect rough edges until 1.0.
   the popover in a way that could make MacRazer quit a moment later, if macOS hit an error
   while opening it. Crash reports now also include the last such error, so the cause of a
   crash like this can be found. It's kept on your Mac unless you send a report.
+- **The device test reads the right low-battery threshold.** It asked the mouse with
+  command 0x07/0x82, which OpenRazer uses for dock brightness, not the threshold. It now
+  uses 0x07/0x81. In reports from older versions, `lowBatteryThreshold` holds that other
+  byte, not the threshold: a Viper Ultimate set to 20% answered 85 there, not 51.
 
 ## [0.12.1] — 2026-12-05
 
