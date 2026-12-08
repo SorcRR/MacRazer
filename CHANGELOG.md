@@ -7,6 +7,10 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Naga Epic on its cable, with DPI still to confirm.** Battery and polling rate passed a
+  device test. This older mouse takes its DPI with a different command, which MacRazer now
+  has, but nobody has tried it on the mouse yet. If you own one, run the device test to help
+  confirm it. It has no DPI stages to edit, and its scroll wheel light can't be changed yet.
 - **Naga Trinity lighting, still untested on some profiles.** Its colour, effect and
   brightness controls are back, for the logo, scroll wheel and side keypad. They now change
   the onboard profile the mouse is using. Before, they always changed the first one, and

@@ -369,7 +369,7 @@ struct DeviceTestView: View {
     private var dpi: some View {
         VStack(alignment: .leading, spacing: 10) {
             stepTitle("DPI", changes: true)
-            reportNote("Sets a value 50 away from yours, reads it back, then puts yours back.")
+            reportNote("Sets a value about 50 away from yours, reads it back, then puts yours back.")
             if model.running {
                 reportRunning("Testing DPI…")
             } else if let record = model.report?.dpi, record.data != nil || record.error != nil {

@@ -140,10 +140,13 @@ struct PopoverView: View {
         guard showsQuarter, !rates.contains(250) else { return rates }
         return (rates + [250]).sorted()
     }
-    private let defaultStages = [400, 800, 1600, 3200, 6400]
+    /// DPI chips for a mouse whose stages weren't read: none past what it can do.
+    nonisolated static func defaultStages(maxDPI: Int) -> [Int] {
+        [400, 800, 1600, 3200, 6400].filter { $0 <= maxDPI }
+    }
     /// The connected mouse's actual configured DPI stages, or sensible defaults.
     private var displayedStages: [Int] {
-        controller.dpiStages.isEmpty ? defaultStages : controller.dpiStages
+        controller.dpiStages.isEmpty ? Self.defaultStages(maxDPI: controller.deviceMaxDPI) : controller.dpiStages
     }
     /// Popover sizes to the MAIN page content (no empty space); sub-pages match that height
     /// (but never less than `subPageMinHeight`). Buttons page scrolls if taller; colour page
@@ -1433,8 +1436,9 @@ struct PopoverView: View {
         }
         .help(inStageEditMode ? "Stage \(index + 1) · Click to change its DPI"
               : controller.supportsDpiStageEditing ? "Stage \(index + 1) · Right-click or use Edit to change it"
-              : "Stage \(index + 1)")
-        .accessibilityLabel(editing ? "Stage \(index + 1) DPI" : DPIStageAccent.accessibilityLabel(
+              : controller.hasDpiStageTable ? "Stage \(index + 1)" : "Set \(value) DPI")
+        .accessibilityLabel(editing ? "Stage \(index + 1) DPI"
+                            : !controller.hasDpiStageTable ? "\(value) DPI" : DPIStageAccent.accessibilityLabel(
             value: value, stageIndex: index))
         .accessibilityAddTraits(active ? .isSelected : [])
         // In Edit mode another chip stays clickable while a field is open: it moves the editor.
