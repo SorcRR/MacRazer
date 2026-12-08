@@ -156,4 +156,16 @@ final class DeviceTestFlowTests: XCTestCase {
         d.set(true, forKey: DeviceTestModel.resumeKey)
         XCTAssertFalse(DeviceTestModel.takeResumeRequest(d, now: now), "the old flag from a dev build")
     }
+
+    /// One size for the usual steps, smaller where the screen is.
+    func testWindowHeightFitsTheScreen() {
+        func height(_ bluetooth: Bool, _ screen: CGFloat?) -> CGFloat {
+            DeviceTestView.minHeight(bluetooth: bluetooth, screenHeight: screen)
+        }
+        XCTAssertEqual(height(false, nil), 600)
+        XCTAssertEqual(height(false, 1290), 600)
+        XCTAssertEqual(height(true, 1290), 720)
+        XCTAssertEqual(height(true, 750), 650)
+        XCTAssertEqual(height(false, 400), 420)
+    }
 }

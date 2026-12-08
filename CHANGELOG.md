@@ -60,7 +60,8 @@ expect rough edges until 1.0.
 ### Fixed
 - **Windows grow with what's in them again.** Since 0.12.0 a window could keep its old size
   when its content got longer, which cut off the rest. In the device test that could hide a
-  question and the buttons below it. A window that grows also moves up now if it would run
+  question and the buttons below it. The device test's window is also bigger now, so its
+  steps fit without it changing size. A window that grows also moves up now if it would run
   off the bottom of the screen.
 - **White text in Settings on macOS 13 Ventura.** On the Dark and Razer Green themes the
   Settings window could still show black text, while the popover was already right. The

@@ -273,7 +273,7 @@ final class PopoverThemeTests: XCTestCase {
 
         for height in [320, 210, 290] as [CGFloat] {
             model.height = height
-            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            waitForHeight(height, of: hosting.view)
             XCTAssertEqual(window.frame.height, height + strip, accuracy: 0.5)
             XCTAssertEqual(hosting.view.frame.height, height, accuracy: 0.5)
             XCTAssertEqual(window.frame.maxY, top, accuracy: 0.5, "the top edge stays put")
@@ -281,8 +281,18 @@ final class PopoverThemeTests: XCTestCase {
 
         // Configure Buttons gets its last frame back, which can be a size it no longer has.
         window.setContentSize(NSSize(width: 300, height: 150))
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        waitForHeight(290, of: hosting.view)
         XCTAssertEqual(hosting.view.frame.height, 290, accuracy: 0.5)
+    }
+
+    /// Lets the main run loop go round until the view has that height, for 3 seconds at most: a
+    /// busy Mac can need longer than any short fixed wait.
+    @MainActor
+    private func waitForHeight(_ height: CGFloat, of view: NSView) {
+        let end = Date().addingTimeInterval(3)
+        while abs(view.frame.height - height) > 0.5, Date() < end {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
     }
 
     /// A window that grows past the bottom of the screen moves up, title bar still in reach.

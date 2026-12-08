@@ -14,6 +14,8 @@ final class DeviceTestWindowController: NSObject, AppWindowPresenter, NSWindowDe
     var isVisible: Bool { window?.isVisible ?? false }
 
     func show() {
+        // First, so the window opens at the height it will have (`expectsBluetooth`).
+        if model.stage == .intro { model.refreshBluetoothOffer() }
         if window == nil {
             let root = DeviceTestView(model: model, onClose: { [weak self] in self?.window?.close() })
             let hosting = WindowHostingController(rootView: root)

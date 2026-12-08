@@ -14,13 +14,13 @@ struct DeviceTestView: View {
         VStack(alignment: .leading, spacing: 0) {
             if model.visibleSteps.contains(model.stage) { progress.padding(.bottom, 14) }
             content
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .frame(minHeight: 330, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Divider().padding(.vertical, 12)
             footer
         }
         .padding(20)
-        .frame(width: 440)
+        .frame(width: Self.width)
+        .frame(minHeight: Self.minHeight(bluetooth: model.expectsBluetooth, screenHeight: NSScreen.main?.visibleFrame.height))
         .alert("Could you run this test?", isPresented: $confirmingSkip) {
             // First, so macOS makes it the alert's default button.
             Button("Run Test") { runCurrentStep() }
@@ -30,6 +30,18 @@ struct DeviceTestView: View {
         } message: {
             if let feature = DeviceTestFlow.feature(for: model.stage) { Text(Self.skipMessage(for: feature)) }
         }
+    }
+
+    static let width: CGFloat = 560
+
+    /// Tall enough for the longest usual screen, so the window keeps one size from step to
+    /// step: Review, or on Bluetooth the one screen with the results, the questions about the
+    /// lights and the DPI buttons. A longer one still makes the window grow. Less on a small
+    /// screen, so the window doesn't start out taller than it.
+    nonisolated static func minHeight(bluetooth: Bool, screenHeight: CGFloat?) -> CGFloat {
+        let usual: CGFloat = bluetooth ? 720 : 600
+        guard let screenHeight else { return usual }
+        return max(420, min(usual, screenHeight - 100))
     }
 
     nonisolated static func skipMessage(for feature: RazerFeature) -> String {
