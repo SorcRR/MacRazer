@@ -361,8 +361,8 @@ struct DeviceTestView: View {
         let back = "Your mouse is back in its normal mode."
         switch (data.presses.taps > 0, data.presses.holds > 0) {
         case (true, true): return back
-        case (true, false): return back + " To record the hold too, try again and keep the button down for two full seconds."
-        case (false, true): return back + " To record a tap too, try again and press the button briefly."
+        case (true, false): return back + " To record both, try again: tap the button once, then keep it down for two full seconds."
+        case (false, true): return back + " To record both, try again: tap the button briefly, then hold it."
         case (false, false): return back + " You can try again. If it stays silent, that's useful to know too."
         }
     }

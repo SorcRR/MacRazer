@@ -220,6 +220,15 @@ final class DpiButtonCheckTests: XCTestCase {
         XCTAssertEqual(button(2100), .init(taps: 0, holds: 1))
     }
 
+    func testAnotherButtonIsntTheHold() {
+        let tap: [DeviceReport.TraceEvent] = [.init(ms: 100, report: 4, length: 9, bytes: "040452"), .init(ms: 155, report: 4, length: 9, bytes: "040400")]
+        for button in [4, 6] {
+            let click: [DeviceReport.TraceEvent] = [.init(ms: 900, report: 1, length: 0, button: button, down: true),
+                                                    .init(ms: 1000, report: 1, length: 0, button: button, down: false)]
+            XCTAssertEqual(DeviceReport.DpiButtonPhase(events: tap + click, askedAt: 0).presses, .init(taps: button == 4 ? 1 : 2, holds: 0))
+        }
+    }
+
     private func recorded(taps: Bool = false, holds: Bool = false, write: DeviceReport.DriverWrite = .written,
                           restored: Bool? = true, dropped: Bool = false) -> DeviceReport.DpiButtonData {
         var events: [DeviceReport.TraceEvent] = []
@@ -237,10 +246,11 @@ final class DpiButtonCheckTests: XCTestCase {
         XCTAssertFalse(recorded(write: .notTaken).canRepeat)
     }
 
-    func testARetryThatHeardNothingKeepsTheEarlierPresses() {
+    func testARetryThatHeardLessKeepsTheEarlierPresses() {
         let first = recorded(taps: true)
         XCTAssertEqual(recorded(write: .unreadable, restored: nil).following(first), first)
         XCTAssertEqual(recorded().following(first), first)
+        XCTAssertEqual(first.following(recorded(taps: true, holds: true)), recorded(taps: true, holds: true))
         XCTAssertEqual(recorded(taps: true, holds: true).following(first), recorded(taps: true, holds: true))
         XCTAssertEqual(recorded(restored: false).following(first), recorded(restored: false), "a mouse left in that mode is always told")
         XCTAssertEqual(recorded().following(nil), recorded())

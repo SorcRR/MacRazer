@@ -31,12 +31,12 @@ extension DeviceReport {
             driverWrite == .unreadable || (listened && restored == true && driver?.linkDropped == false)
         }
 
-        /// This run's data after `earlier`. One that heard nothing and went well doesn't replace
-        /// one that heard a press, nor does one that couldn't read the mode.
+        /// This run's data after `earlier`. One that went well but heard less, a tap without the
+        /// hold say, doesn't replace the earlier one, nor does one that couldn't read the mode.
         func following(_ earlier: DpiButtonData?) -> DpiButtonData {
             guard let earlier, earlier.listened else { return self }
             if driverWrite == .unreadable { return earlier }
-            return canRepeat && presses == .init() && earlier.presses != .init() ? earlier : self
+            return canRepeat && presses.kinds < earlier.presses.kinds ? earlier : self
         }
     }
 
@@ -44,7 +44,8 @@ extension DeviceReport {
     struct DpiButtonPresses: Equatable, Sendable {
         var taps = 0
         var holds = 0
-        var both: Bool { taps > 0 && holds > 0 }
+        var kinds: Int { (taps > 0 ? 1 : 0) + (holds > 0 ? 1 : 0) }
+        var both: Bool { kinds == 2 }
     }
 
     /// How the switch to driver mode went (`BluetoothDevice.setDeviceMode`).
@@ -74,23 +75,24 @@ extension DeviceReport {
         static let holdMs = 400
 
         /// The taps and holds since the person was asked to press. A hold is a signal that stayed
-        /// down, or, after a tap, one the tap didn't send: a mouse may have a short signal for it.
+        /// down, or one on the same report that an earlier tap didn't send: a mouse may have a
+        /// short signal for it. The middle and side buttons are recorded but aren't counted.
         /// A notice (report 5) or a message over Razer's service has no release, so each counts
         /// as a tap.
         var presses: DpiButtonPresses {
             var presses = DpiButtonPresses()
             guard let askedAt else { return presses }
             var down: [String: (ms: Int, signal: String)] = [:]
-            var tapSignals: Set<String> = []
-            func ended(_ press: (ms: Int, signal: String), at ms: Int?) {
-                if let ms, ms - press.ms >= Self.holdMs || (!tapSignals.isEmpty && !tapSignals.contains(press.signal)) {
+            var tapSignals: [String: Set<String>] = [:]
+            func ended(_ press: (ms: Int, signal: String), from source: String, at ms: Int?) {
+                if let ms, ms - press.ms >= Self.holdMs || tapSignals[source]?.contains(press.signal) == false {
                     presses.holds += 1
                 } else {
                     presses.taps += 1
-                    tapSignals.insert(press.signal)
+                    tapSignals[source, default: []].insert(press.signal)
                 }
             }
-            for event in events where event.ms >= askedAt {
+            for event in events where event.ms >= askedAt && !(3...5).contains(event.button ?? 0) {
                 guard let report = event.report, report != MouseNoticeReport.reportID else {
                     if event.couldBePress { presses.taps += 1 }
                     continue
@@ -101,7 +103,7 @@ extension DeviceReport {
                 if let press = down[source] {
                     if isDown, press.signal == signal { continue }
                     // Another signal with no release in between says nothing about how long.
-                    ended(press, at: isDown ? nil : event.ms)
+                    ended(press, from: source, at: isDown ? nil : event.ms)
                     down[source] = nil
                 }
                 if isDown { down[source] = (event.ms, signal) }
