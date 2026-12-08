@@ -41,7 +41,9 @@ enum CrashReportSender {
 /// The full file has the person's username in its paths, a key that identifies the Mac across
 /// every report it ever sends (`crashReporterKey`), boot and sleep IDs, register contents and
 /// the parent process. None of that helps fix a crash. What does is here: versions, the
-/// exception, the crashed thread's stack, and the message Swift or the system attached.
+/// exception, the crashed thread's stack, and the message Swift or the system attached. The
+/// one thing not from the file is the app's own note of an exception before the crash
+/// (`ExceptionNote`).
 /// Everything shown in the window is exactly what goes.
 struct CrashReport: Codable, Equatable {
     var appVersion: String
@@ -61,14 +63,14 @@ struct CrashReport: Codable, Equatable {
     /// Why the system ended the process, when it says, like a missing privacy usage string.
     var termination: String?
     /// What the crashing code said: a Swift `fatalError`, a failed precondition, an
-    /// Objective-C exception's reason.
+    /// Objective-C exception's reason. Then any exception swallowed before the crash.
     var message: String?
     /// The dispatch queue the crash happened on, which is how the relaunch crash was found.
     var queue: String?
     /// The crashed thread, innermost first, one line a frame: "MacRazer  symbol + 52".
     var frames: [String]
     /// The stack where an Objective-C exception was thrown, which the crashed thread no
-    /// longer shows by the time it aborts.
+    /// longer shows by the time it aborts. From the log, or else from `ExceptionNote`.
     var exceptionFrames: [String]?
     /// Frames cut to fit `CrashReportOutput.maxReportBytes`, so the report says it's partial.
     var framesDropped: Int?
@@ -96,7 +98,8 @@ enum CrashReportParser {
     /// The report, or nil when the file isn't a MacRazer crash in a format this understands.
     ///
     /// An `.ips` file is two JSON documents: a one-line header, then the body.
-    static func parse(_ data: Data) -> CrashReport? {
+    /// `note` finds the exception noted by the run with that process ID.
+    static func parse(_ data: Data, note: (Int) -> ExceptionNote? = { _ in nil }) -> CrashReport? {
         guard let newline = data.firstIndex(of: UInt8(ascii: "\n")),
               let header = try? JSONSerialization.jsonObject(with: data[..<newline]) as? [String: Any],
               header["bug_type"] as? String == crashBugType,
@@ -126,8 +129,17 @@ enum CrashReportParser {
         let threadQueue = crashed?["queue"] as? String
         let legacyQueue = ((body["legacyInfo"] as? [String: Any])?["threadTriggered"] as? [String: Any])?["queue"] as? String
 
-        let exceptionFrames = ((body["lastExceptionBacktrace"] as? [[String: Any]]) ?? [])
+        let noted = (body["pid"] as? Int).flatMap(note).flatMap {
+            $0.isFrom(launch: body["procLaunch"] as? String, crash: body["captureTime"] as? String) ? $0 : nil
+        }
+        // The log's own is the exception that ended the app. The note's may be an earlier one.
+        let loggedFrames = ((body["lastExceptionBacktrace"] as? [[String: Any]]) ?? [])
             .prefix(maxFrames).map { frameLine($0, images: images) }
+        let exceptionFrames = loggedFrames.isEmpty
+            ? (noted?.frames ?? []).prefix(maxFrames).map { capped(redacted($0)) } : loggedFrames
+        let message = [applicationMessage(body["asi"]), swallowedMarker(threads),
+                       noted.map { redacted("Last exception on the main thread, \($0.time): \($0.what)") }]
+            .compactMap { $0 }.joined(separator: "\n")
 
         return CrashReport(
             appVersion: header["app_version"] as? String ?? "",
@@ -140,7 +152,7 @@ enum CrashReportParser {
             exception: exceptionText,
             codes: exception?["codes"] as? String,
             termination: terminationText,
-            message: applicationMessage(body["asi"]),
+            message: message.isEmpty ? nil : message,
             queue: threadQueue ?? legacyQueue,
             frames: ((crashed?["frames"] as? [[String: Any]]) ?? [])
                 .prefix(maxFrames).map { frameLine($0, images: images) },
@@ -163,12 +175,28 @@ enum CrashReportParser {
         }()
         if let symbol = frame["symbol"] as? String {
             let location = (frame["symbolLocation"] as? Int).map { " + \($0)" } ?? ""
-            let line = redacted("\(image)  \(symbol)\(location)")
-            // The start says which code it is. The offset at the end matters less.
-            return line.count > maxFrameLine ? String(line.prefix(maxFrameLine - 1)) + "…" : line
+            return capped(redacted("\(image)  \(symbol)\(location)"))
         }
         let offset = (frame["imageOffset"] as? Int).map { String(format: "0x%x", $0) } ?? "?"
         return "\(image)  +\(offset)"
+    }
+
+    /// The start says which code it is. The offset at the end matters less.
+    private static func capped(_ line: String) -> String {
+        line.count > maxFrameLine ? String(line.prefix(maxFrameLine - 1)) + "…" : line
+    }
+
+    /// macOS parks a thread in a function with this name once it has swallowed an exception,
+    /// so a crash log shows it happened. The thread's name ends with the time.
+    static func swallowedMarker(_ threads: [[String: Any]]) -> String? {
+        let marker = threads.first { thread in
+            ((thread["frames"] as? [[String: Any]]) ?? []).contains {
+                ($0["symbol"] as? String)?.contains("SWALLOWED_AT_LEAST_ONE_EXCEPTION") == true
+            }
+        }
+        guard let marker else { return nil }
+        let name = (marker["name"] as? String).map { " (\($0.prefix(100)))" } ?? ""
+        return "macOS swallowed an exception before the crash\(name)."
     }
 
     /// The "Application Specific Information": `{"libswiftCore.dylib": ["Fatal error: …"]}`.
@@ -243,6 +271,7 @@ struct CrashLogScanner {
         return [logs, logs.appendingPathComponent("Retired", isDirectory: true)]
     }()
     var defaults: UserDefaults = .standard
+    var exceptionNotes = ExceptionNotes()
 
     /// The person said "don't ask again", or switched it off in Settings.
     var isOffering: Bool {
@@ -271,7 +300,7 @@ struct CrashLogScanner {
         // parse (a hang, a `swift run` build, a format from a future macOS) is passed over,
         // not offered blank, and not counted either: "it quit 4 times" has to mean 4 crashes.
         let reports = found.reversed().compactMap { file in
-            (try? Data(contentsOf: file.url)).flatMap(CrashReportParser.parse)
+            (try? Data(contentsOf: file.url)).flatMap { CrashReportParser.parse($0, note: exceptionNotes.note(pid:)) }
         }
         return reports.first.map { ($0, reports.count) }
     }

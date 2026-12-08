@@ -18,6 +18,9 @@ let args = Array(CommandLine.arguments.dropFirst())
 
 // No arguments → launch the menu bar app. Subcommands → run the CLI diagnostics below.
 if args.isEmpty {
+    // First, so an exception during launch is noted too. Only for a crash report, so not in a
+    // build that can't send one, or once the person has said not to ask.
+    if CrashReporting.isAvailable, CrashLogScanner().isOffering { ExceptionNotes().start() }
     let app = NSApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate
