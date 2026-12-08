@@ -14,7 +14,7 @@ import IOKit.hid
 @MainActor
 final class DeviceTestModel: ObservableObject {
     enum Stage: Int, Comparable {
-        case intro, permission, bluetooth, identify, battery, dpi, polling, lighting, buttons, review
+        case intro, permission, bluetooth, dpiButton, identify, battery, dpi, polling, lighting, buttons, review
         static func < (a: Stage, b: Stage) -> Bool { a.rawValue < b.rawValue }
     }
 
@@ -118,7 +118,7 @@ final class DeviceTestModel: ObservableObject {
             }
         }
     }
-    /// The run is the Bluetooth test, whose steps are its own screen, then the button step.
+    /// The run is the Bluetooth test, whose steps are its own screen, the DPI button, then the button step.
     @Published private(set) var bluetoothRun = false
     /// The Bluetooth test's DPI and lighting checks ran (`startBluetoothChecks`), so its
     /// screen asks the lighting questions instead of offering them.
@@ -126,17 +126,13 @@ final class DeviceTestModel: ObservableObject {
     /// Why the last try at the checks couldn't reach the mouse, shown with the offer to try
     /// again. Nil once they ran, or before any try.
     @Published private(set) var bluetoothChecksProblem: String?
-    enum DpiButtonRun: Equatable { case normal, driver }
-    /// The run of the DPI button check going on now (DeviceTestDpiButton.swift).
-    @Published private(set) var dpiButtonRun: DpiButtonRun?
-    /// The run is listening: time to press. Before that, it's still connecting.
+    /// The DPI button check is going on now (DeviceTestDpiButton.swift).
+    @Published private(set) var dpiButtonRunning = false
+    /// It's listening: time to press. Before and after that, it's talking to the mouse.
     @Published private(set) var dpiButtonListening = false
-    /// Messages that could be a press since the person was asked for one, so the screen answers a press.
-    @Published private(set) var dpiButtonHeard = 0
-    /// A run has started since the reads. Its card then leads the screen: a run swaps the whole
-    /// screen out, and back at the bottom of a long one the second run was missed.
-    @Published private(set) var dpiButtonTried = false
-    /// Why the last try at a run got nowhere, shown with the offer to try again.
+    /// What it has heard so far, so the screen answers each press.
+    @Published private(set) var dpiButtonPresses = DeviceReport.DpiButtonPresses()
+    /// Why the last try at it got nowhere, shown with the offer to try again.
     @Published private(set) var dpiButtonProblem: String?
     /// Signalled to end the listening early: Done, or the window closing.
     private var dpiButtonStop = DispatchSemaphore(value: 0)
@@ -275,11 +271,15 @@ final class DeviceTestModel: ObservableObject {
     private var testedPID: Int? { previewPID ?? controller.deviceID }
     /// The steps this run is limited to, or nil for the full test. Set by "Test what's missing".
     @Published private(set) var focus: [RazerFeature]?
-    /// The screens a focused run passes over.
-    var skippedStages: Set<Stage> { DeviceTestFlow.skipped(focus: focus) }
+    /// The screens this run passes over: a focused run's, and the DPI button's on a mouse that can't have it.
+    var skippedStages: Set<Stage> {
+        let skipped = DeviceTestFlow.skipped(focus: focus)
+        // Counted until the reads say whether the mouse can have it.
+        return report.map(DeviceTestSteps.offersDpiButtonCheck) == false ? skipped.union([.dpiButton]) : skipped
+    }
     /// The stages the progress bar and the step count show for this run.
     var visibleSteps: [Stage] {
-        bluetoothRun ? [.bluetooth, .buttons, .review] : Self.steps.filter { !skippedStages.contains($0) }
+        (bluetoothRun ? [.bluetooth, .dpiButton, .buttons, .review] : Self.steps).filter { !skippedStages.contains($0) }
     }
     /// What a step left out of a focused run records, so the report doesn't read as if the
     /// person skipped it.
@@ -562,7 +562,6 @@ final class DeviceTestModel: ObservableObject {
         bluetoothChecksRan = false
         bluetoothChecksProblem = nil
         dpiButtonProblem = nil
-        dpiButtonTried = false
         guard let mouse = HIDDevice.bluetoothRazerMouse(preferring: name) else {
             blocker = Self.unavailable()
             return
@@ -649,38 +648,20 @@ final class DeviceTestModel: ObservableObject {
         endSession()
     }
 
-    // MARK: - DPI buttons over Bluetooth
+    // MARK: - The DPI button over Bluetooth
 
-    /// Last on the Bluetooth screen: after the DPI and lighting checks, or when they aren't
-    /// offered, so a link this costs can't take their results with it.
+    /// Whether the check can start: it hasn't run, or may run again. Its screen comes after the
+    /// DPI and lighting checks, so a link this costs can't take their results with it.
     var offersDpiButtonCheck: Bool {
-        stage == .bluetooth && !running && !offersBluetoothChecks
-            && report.map(DeviceTestSteps.offersDpiButtonCheck) == true
-    }
-
-    /// The run to offer next, or nil once both are done. One whose link dropped in normal mode
-    /// says nothing about driver mode, so it's offered again first. A driver run that couldn't
-    /// read the mode wrote nothing and heard nothing, so that one is offered again too, as is
-    /// one that heard no press and put the mouse back.
-    nonisolated static func nextDpiButtonRun(_ data: DeviceReport.DpiButtonData?) -> DpiButtonRun? {
-        guard let normal = data?.normal, !normal.linkDropped else { return .normal }
-        if data?.driver == nil || data?.driverWrite == .unreadable { return .driver }
-        return data?.silentInDriverMode == true && data?.restored == true ? .driver : nil
-    }
-
-    /// The first run is done and the second, the one that tells the most, isn't: the footer
-    /// offers Skip instead of a green Next that leads past it. Not after a silent second run:
-    /// trying that again is only an offer.
-    var dpiButtonSecondRunWaits: Bool {
-        offersDpiButtonCheck && report?.dpiButton != nil && report?.dpiButton?.silentInDriverMode != true
-            && Self.nextDpiButtonRun(report?.dpiButton) == .driver
+        stage == .dpiButton && !running && report.map(DeviceTestSteps.offersDpiButtonCheck) == true
+            && report?.dpiButton?.canRepeat != false
     }
 
     nonisolated static let dpiButtonNeedsAccess = "MacRazer needs Input Monitoring to hear the buttons. Allow it in System Settings, then reopen MacRazer and run the Bluetooth test again."
     nonisolated static let dpiButtonNotHeard = "MacRazer couldn't listen to your mouse, so nothing was changed. If you just allowed Input Monitoring, reopen MacRazer and run the Bluetooth test again."
 
-    func startDpiButtonRun() {
-        guard offersDpiButtonCheck, let report, let run = Self.nextDpiButtonRun(report.dpiButton) else { return }
+    func startDpiButtonCheck() {
+        guard offersDpiButtonCheck, let report else { return }
         dpiButtonProblem = nil
         guard Self.inputMonitoringGranted else {
             permissions.grantInputMonitoring()
@@ -688,10 +669,13 @@ final class DeviceTestModel: ObservableObject {
             return
         }
         // Listening before anything is written: driver mode with no way to hear is no use.
-        let recorder = DpiButtonRecorder(onPress: { [weak self] in
+        let stop = DispatchSemaphore(value: 0)
+        let recorder = DpiButtonRecorder(onPresses: { [weak self] presses in
             Task { @MainActor in
-                guard let self, self.dpiButtonListening else { return }
-                self.dpiButtonHeard += 1
+                // Not an earlier check's, or an older count that arrives late.
+                guard let self, self.dpiButtonStop === stop,
+                      presses.taps + presses.holds > self.dpiButtonPresses.taps + self.dpiButtonPresses.holds else { return }
+                self.dpiButtonPresses = presses
             }
         })
         let capture = DpiButtonCapture()
@@ -703,21 +687,19 @@ final class DeviceTestModel: ObservableObject {
             controller.beginDeviceTest()
             sessionOpen = true
         }
-        dpiButtonStop = DispatchSemaphore(value: 0)
-        dpiButtonRun = run
-        dpiButtonTried = true
-        dpiButtonHeard = 0
+        dpiButtonStop = stop
+        dpiButtonRunning = true
+        dpiButtonPresses = .init()
         dpiButtonListening = false
         running = true
         bluetoothRunning = true
-        Task { await runDpiButton(run, name: report.device.name, pid: report.device.productID, recorder: recorder, capture: capture) }
+        Task { await runDpiButton(name: report.device.name, pid: report.device.productID, recorder: recorder, capture: capture) }
     }
 
     /// Done: stop listening now rather than when the time is up.
     func finishDpiButtonListening() { dpiButtonStop.signal() }
 
-    private func runDpiButton(_ run: DpiButtonRun, name: String, pid: Int, recorder: DpiButtonRecorder,
-                              capture: DpiButtonCapture) async {
+    private func runDpiButton(name: String, pid: Int, recorder: DpiButtonRecorder, capture: DpiButtonCapture) async {
         await controller.releaseBluetoothForDeviceTest()
         let stop = dpiButtonStop
         // `MouseController` looks after the mode of a mouse with private keys.
@@ -728,39 +710,26 @@ final class DeviceTestModel: ObservableObject {
             Task { @MainActor in self?.dpiButtonListening = false }
         }
         let (data, error) = await Task.detached { () -> (DeviceReport.DpiButtonData?, String?) in
-            var data = DeviceReport.DpiButtonData()
-            switch run {
-            case .normal:
-                let (phase, error, dropped) = BluetoothProbe.check(hidName: name, onUnsolicited: recorder.heardOverService) {
-                    DeviceTestSteps.dpiButtonNormal($0, recorder: recorder, wait: wait)
-                }
-                guard var phase else { return (nil, error) }
-                phase.linkDropped = dropped
-                data.normal = phase
-            case .driver:
-                let (result, error, dropped) = BluetoothProbe.check(hidName: name, onUnsolicited: recorder.heardOverService) {
-                    DeviceTestSteps.dpiButtonDriver($0, recorder: recorder, beforeWrite: {
-                        if keepsLeftover { DpiButtonLeftover.mark(name) }
-                    }, wait: wait)
-                }
-                guard var result else { return (nil, error) }
-                result.phase.linkDropped = dropped
-                data.driver = result.phase
-                data.driverWrite = result.write
-                data.restored = result.restored
-                if keepsLeftover, let restored = result.restored {
-                    if restored { DpiButtonLeftover.clear() } else { DpiButtonLeftover.mark(name) }
-                }
+            let (result, error, dropped) = BluetoothProbe.check(hidName: name, onUnsolicited: recorder.heardOverService) {
+                DeviceTestSteps.dpiButtonDriver($0, recorder: recorder, beforeWrite: {
+                    if keepsLeftover { DpiButtonLeftover.mark(name) }
+                }, wait: wait)
+            }
+            guard var result else { return (nil, error) }
+            result.phase.linkDropped = dropped
+            let data = DeviceReport.DpiButtonData(driver: result.phase, driverWrite: result.write, restored: result.restored)
+            if keepsLeftover, let restored = result.restored {
+                if restored { DpiButtonLeftover.clear() } else { DpiButtonLeftover.mark(name) }
             }
             return (data, nil)
         }.value
         capture.stop()
         bluetoothRunning = false
         running = false
-        dpiButtonRun = nil
+        dpiButtonRunning = false
         dpiButtonListening = false
         // Closed and reset while it ran: the result is for a window that has moved on.
-        if stage == .bluetooth, report != nil {
+        if stage == .dpiButton, report != nil {
             if let data {
                 let kept = data.following(report?.dpiButton)
                 if data.driverWrite == .unreadable, kept.driverWrite != .unreadable {
@@ -1356,18 +1325,17 @@ extension DeviceTestModel {
     /// For `render-device-test intro razer-software`.
     func loadPreviewRazerSoftware(_ names: [String]) { razerSoftware = names }
 
-    /// For `render-device-test dpibutton [recorded|listening|done]`: the Bluetooth screen at
-    /// the DPI button check.
-    func loadPreviewDpiButton(_ data: DeviceReport.DpiButtonData?, listening: Bool) {
+    /// For `render-device-test dpibutton`: what the check recorded, or `heard` while it listens.
+    func loadPreviewDpiButton(_ data: DeviceReport.DpiButtonData?, heard: DeviceReport.DpiButtonPresses? = nil) {
         bluetoothRun = true
         bluetoothChecksRan = true
         report?.device.connection = .bluetooth
         report?.bluetooth = .init(services: [BLEProtocol.serviceUUID], razerService: true)
         report?.dpiButton = data
-        dpiButtonTried = data != nil
-        dpiButtonHeard = listening ? 2 : 0
-        dpiButtonRun = listening ? .driver : nil
-        dpiButtonListening = listening
+        dpiButtonPresses = heard ?? .init()
+        dpiButtonRunning = heard != nil
+        dpiButtonListening = heard != nil
+        running = heard != nil
     }
 
     func loadPreview(_ stage: Stage, pid: Int, ranSteps: Bool) {
@@ -1431,7 +1399,8 @@ enum DeviceTestFlow {
         case .lighting: return .buttons
         // The Bluetooth test has a button step too: side buttons that go unheard over
         // Bluetooth are what it most needs to show.
-        case .bluetooth: return .buttons
+        case .bluetooth: return .dpiButton
+        case .dpiButton: return .buttons
         case .buttons: return .review
         case .intro, .permission, .review: return nil
         }
@@ -1439,7 +1408,7 @@ enum DeviceTestFlow {
 
     /// `identifyRan` is false when the test went straight to Review without Input Monitoring:
     /// there are no steps behind it to go back to. `bluetooth` is the Bluetooth test, whose
-    /// button step follows its own screen.
+    /// button step follows its own screens.
     static func back(from stage: DeviceTestModel.Stage, identifyRan: Bool,
                      bluetooth: Bool = false) -> DeviceTestModel.Stage? {
         switch stage {
@@ -1447,7 +1416,8 @@ enum DeviceTestFlow {
         case .dpi: return .battery
         case .polling: return .dpi
         case .lighting: return .polling
-        case .buttons: return bluetooth ? .bluetooth : .lighting
+        case .dpiButton: return .bluetooth
+        case .buttons: return bluetooth ? .dpiButton : .lighting
         case .review: return identifyRan || bluetooth ? .buttons : nil
         case .intro, .permission, .bluetooth, .identify: return nil
         }

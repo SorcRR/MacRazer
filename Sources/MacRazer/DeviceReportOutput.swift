@@ -58,7 +58,7 @@ enum DeviceReportOutput {
     /// The most a report may be, as compact JSON: the Worker refuses anything bigger.
     static let maxReportBytes = 16 * 1024
 
-    /// What `fitted` leaves of each run of the DPI button check.
+    /// What `fitted` leaves of the DPI button check.
     static let minTraceEvents = 12
 
     static func size(_ report: DeviceReport) -> Int { json(report, forPublic: false, pretty: false).utf8.count }
@@ -77,16 +77,13 @@ enum DeviceReportOutput {
             r[keyPath: path] = []
             r.exchangesDropped = (r.exchangesDropped ?? []) + [name]
         }
-        // Then the DPI button check's latest messages, down to a few per run.
-        let runs: [WritableKeyPath<DeviceReport.DpiButtonData, DeviceReport.DpiButtonPhase?>] = [\.normal, \.driver]
-        for run in runs {
-            while size(r) > maxBytes, var phase = r.dpiButton?[keyPath: run], phase.events.count > minTraceEvents {
-                // A few at a time: each pass encodes the whole report to measure it.
-                let cut = min(6, phase.events.count - minTraceEvents)
-                phase.events.removeLast(cut)
-                phase.eventsDropped = (phase.eventsDropped ?? 0) + cut
-                r.dpiButton?[keyPath: run] = phase
-            }
+        // Then the DPI button check's latest messages, down to a few.
+        while size(r) > maxBytes, var phase = r.dpiButton?.driver, phase.events.count > minTraceEvents {
+            // A few at a time: each pass encodes the whole report to measure it.
+            let cut = min(6, phase.events.count - minTraceEvents)
+            phase.events.removeLast(cut)
+            phase.eventsDropped = (phase.eventsDropped ?? 0) + cut
+            r.dpiButton?.driver = phase
         }
         // One trim fits, since it measures the comment as the encoder writes it (see
         // `ReportComment`). The loop is only a guard in case that measurement and the
@@ -187,41 +184,28 @@ enum DeviceReportOutput {
         return lines.joined(separator: "\n")
     }
 
-    /// One line per run of the DPI button check, with how many messages came on each report
+    /// One line for the DPI button check, with how many messages came on each report
     /// id, and how often each mouse button was pressed. The Worker's report email words it the same way.
     static func dpiButtonLines(_ data: DeviceReport.DpiButtonData?) -> [String] {
-        guard let data else { return [] }
-        func heard(_ phase: DeviceReport.DpiButtonPhase) -> [String] {
-            var sources: [(name: String, count: Int)] = []
-            for event in phase.events where event.down != false {
-                let name = event.button.map { "mouse button \($0)" } ?? event.report.map { "report \($0)" } ?? "Bluetooth service"
-                if let i = sources.firstIndex(where: { $0.name == name }) { sources[i].count += 1 } else { sources.append((name, 1)) }
-            }
-            var parts = [sources.isEmpty ? "nothing heard" : sources.map { "\($0.name) ×\($0.count)" }.joined(separator: ", ")]
-            if let before = phase.dpiBefore, let after = phase.dpiAfter, before != after { parts.append("DPI changed") }
-            if phase.linkDropped { parts.append("Bluetooth dropped") }
-            return parts
+        guard let data, let driver = data.driver else { return [] }
+        var parts: [String]
+        switch data.driverWrite {
+        case .alreadySet?: parts = ["already in driver mode"]
+        case .unreadable?: parts = ["mode unreadable, nothing written"]
+        case .notTaken?: parts = ["driver mode not taken"]
+        case .notReadBack?: parts = ["driver mode not read back"]
+        case .written?, nil: parts = []
         }
-        var lines: [String] = []
-        if let normal = data.normal {
-            // MacRazer keeps a Cobra HyperSpeed in driver mode while it handles its DPI button.
-            let label = normal.mode == Int(BLEProtocol.DeviceMode.driver.value) ? "first run, already in driver mode" : "normal mode"
-            lines.append("DPI buttons, \(label): " + heard(normal).joined(separator: "; "))
+        var sources: [(name: String, count: Int)] = []
+        for event in driver.events where event.down != false {
+            let name = event.button.map { "mouse button \($0)" } ?? event.report.map { "report \($0)" } ?? "Bluetooth service"
+            if let i = sources.firstIndex(where: { $0.name == name }) { sources[i].count += 1 } else { sources.append((name, 1)) }
         }
-        if let driver = data.driver {
-            var parts: [String]
-            switch data.driverWrite {
-            case .alreadySet?: parts = ["already in driver mode"]
-            case .unreadable?: parts = ["mode unreadable, nothing written"]
-            case .notTaken?: parts = ["driver mode not taken"]
-            case .notReadBack?: parts = ["driver mode not read back"]
-            case .written?, nil: parts = []
-            }
-            parts += heard(driver)
-            if data.restored == false { parts.append("normal mode not confirmed afterwards") }
-            lines.append("DPI buttons, driver mode: " + parts.joined(separator: "; "))
-        }
-        return lines
+        parts.append(sources.isEmpty ? "nothing heard" : sources.map { "\($0.name) ×\($0.count)" }.joined(separator: ", "))
+        if let before = driver.dpiBefore, let after = driver.dpiAfter, before != after { parts.append("DPI changed") }
+        if driver.linkDropped { parts.append("Bluetooth dropped") }
+        if data.restored == false { parts.append("normal mode not confirmed afterwards") }
+        return ["DPI buttons, driver mode: " + parts.joined(separator: "; ")]
     }
 
     /// How far before a change an input still counts as its cause, in ms. A change is

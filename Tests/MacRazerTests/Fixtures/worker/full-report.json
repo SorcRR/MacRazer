@@ -537,22 +537,6 @@
       "modeAfter" : 3
     },
     "driverWrite" : "written",
-    "normal" : {
-      "askedAt" : 120,
-      "dpiAfter" : "03e803e8",
-      "dpiBefore" : "01900190",
-      "events" : [
-        {
-          "bytes" : "050203e803e8",
-          "length" : 9,
-          "ms" : 2100,
-          "report" : 5
-        }
-      ],
-      "linkDropped" : false,
-      "mode" : 0,
-      "modeAfter" : 0
-    },
     "restored" : false
   },
   "exchangesDropped" : [

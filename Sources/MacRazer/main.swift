@@ -550,7 +550,7 @@ case "render-device-test":
     let stages: [String: DeviceTestModel.Stage] = [
         "intro": .intro, "permission": .permission, "identify": .identify, "battery": .battery,
         "dpi": .dpi, "polling": .polling, "lighting": .lighting, "buttons": .buttons, "review": .review,
-        "dpibutton": .bluetooth,
+        "dpibutton": .dpiButton,
     ]
     let stage = args.dropFirst().compactMap { stages[$0] }.first ?? .intro
     let controller = MouseController()
@@ -571,13 +571,16 @@ case "render-device-test":
             .init(key: .init(pid: 0x0088, locationID: 0x1200000), name: "Razer Basilisk Ultimate Dongle", index: 1),
         ])
     }
-    // `dpibutton` is the Bluetooth screen at the DPI button check: its first offer, `recorded`
-    // for the second, `listening` during a run, `done` after both.
-    if stage == .bluetooth {
-        let recorded = args.contains("recorded") || args.contains("done")
-        model.loadPreviewDpiButton(recorded ? .init(normal: .init(), driver: args.contains("done") ? .init() : nil,
-                                                    driverWrite: .written, restored: true) : nil,
-                                   listening: args.contains("listening"))
+    // `dpibutton` is the Bluetooth test's DPI button screen before it starts. `listening` shows it
+    // during the check and `done` after it, with `tap` for a tap alone and `both` for a hold too.
+    if stage == .dpiButton {
+        let tap = args.contains("tap") || args.contains("both"), both = args.contains("both")
+        var events: [DeviceReport.TraceEvent] = []
+        if tap { events += [.init(ms: 1000, report: 4, length: 9, bytes: "040452"), .init(ms: 1055, report: 4, length: 9, bytes: "040400")] }
+        if both { events += [.init(ms: 3000, report: 4, length: 9, bytes: "0404d2"), .init(ms: 4000, report: 4, length: 9, bytes: "040400")] }
+        let phase = DeviceReport.DpiButtonPhase(events: events, askedAt: 0)
+        model.loadPreviewDpiButton(args.contains("done") ? .init(driver: phase, driverWrite: .written, restored: true) : nil,
+                                   heard: args.contains("listening") ? phase.presses : nil)
     }
     // `checkup` shows the intro as the check-up ask opens it.
     if args.contains("checkup") { model.checkup = true }

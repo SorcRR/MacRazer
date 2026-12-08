@@ -77,8 +77,6 @@ final class DeviceReportSenderTests: XCTestCase {
             bluetooth: .init(services: [BLEProtocol.serviceUUID, "180F"], razerService: true, pnpVendorID: 0x068E,
                              pnpProductID: 0x00DC, pnpVersion: 0x0100, batteryLevel: 64, error: "an example error"),
             dpiButton: .init(
-                normal: .init(events: [.init(ms: 2100, report: 5, length: 9, bytes: "050203e803e8")], askedAt: 120, mode: 0,
-                              modeAfter: 0, dpiBefore: "01900190", dpiAfter: "03e803e8"),
                 driver: .init(events: [.init(ms: 3000, report: 4, length: 9, bytes: "0404d20000000000"),
                                        .init(ms: 3400, report: 6, length: 9), .init(ms: 3500, length: 8, bytes: "0102"),
                                        .init(ms: 3600, report: 1, length: 0, button: 6, down: true),

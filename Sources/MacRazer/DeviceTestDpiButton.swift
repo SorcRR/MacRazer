@@ -4,43 +4,47 @@
 import Foundation
 import IOKit.hid
 
-/// The Bluetooth test's DPI button check: what a mouse sends when its DPI buttons are tapped
-/// and held, first as it is, then in driver mode (`BLEProtocol.DeviceMode`). It answers what
-/// `RazerDevices.dpiButtonPrivateKeys` needs to know before a model can have its DPI buttons
+/// The Bluetooth test's DPI button check: what a mouse sends when its DPI button is tapped and
+/// held in driver mode (`BLEProtocol.DeviceMode`). It answers what
+/// `RazerDevices.dpiButtonPrivateKeys` needs to know before a model can have its DPI button
 /// remapped. The Cobra HyperSpeed's were found the same way, with `GestureDebugLog`.
 ///
-/// Two runs, each on the person's word. The first only reads and listens. The second writes
-/// driver mode, listens, and writes normal mode back.
+/// One run, on the person's word: it writes driver mode, listens, and writes normal mode back.
 extension DeviceReport {
     static let maxTraceEvents = 48
 
     /// Schema 8.
     struct DpiButtonData: Codable, Equatable, Sendable {
-        var normal: DpiButtonPhase?
         var driver: DpiButtonPhase?
         var driverWrite: DriverWrite?
-        /// Normal mode was read back after the driver run. Nil when nothing was written.
+        /// Normal mode was read back after the run. Nil when nothing was written.
         var restored: Bool?
 
-        /// The driver run got as far as listening.
-        var heardInDriverMode: Bool { driver != nil && (driverWrite == .written || driverWrite == .alreadySet) }
-        /// The driver run listened and nothing that could be a press came once the person was
-        /// asked for one (`TraceEvent.couldBePress`). Done pressed too soon looks
-        /// the same as a mouse that sends nothing, so the run is offered again.
-        var silentInDriverMode: Bool {
-            guard heardInDriverMode, let driver, !driver.linkDropped, let askedAt = driver.askedAt else { return false }
-            return !driver.events.contains { $0.ms >= askedAt && $0.couldBePress }
+        /// The run got as far as listening.
+        var listened: Bool { driver != nil && (driverWrite == .written || driverWrite == .alreadySet) }
+        var presses: DpiButtonPresses { driver?.presses ?? .init() }
+
+        /// Whether the check may run again: the mouse is known to be back in normal mode and
+        /// kept its link, or nothing was written. Done pressed too soon looks the same as a
+        /// mouse that sends nothing, so even a run that heard nothing can be repeated.
+        var canRepeat: Bool {
+            driverWrite == .unreadable || (listened && restored == true && driver?.linkDropped == false)
         }
 
-        /// This run's data after `earlier`. A driver run carries no normal run of its own, and
-        /// one that couldn't read the mode says nothing, so it doesn't replace one that listened.
+        /// This run's data after `earlier`. One that heard nothing and went well doesn't replace
+        /// one that heard a press, nor does one that couldn't read the mode.
         func following(_ earlier: DpiButtonData?) -> DpiButtonData {
-            guard driver != nil, let earlier else { return self }
-            if driverWrite == .unreadable, earlier.heardInDriverMode { return earlier }
-            var data = self
-            data.normal = earlier.normal
-            return data
+            guard let earlier, earlier.listened else { return self }
+            if driverWrite == .unreadable { return earlier }
+            return canRepeat && presses == .init() && earlier.presses != .init() ? earlier : self
         }
+    }
+
+    /// The presses in a stretch of listening.
+    struct DpiButtonPresses: Equatable, Sendable {
+        var taps = 0
+        var holds = 0
+        var both: Bool { taps > 0 && holds > 0 }
     }
 
     /// How the switch to driver mode went (`BluetoothDevice.setDeviceMode`).
@@ -65,6 +69,45 @@ extension DeviceReport {
         var dpiAfter: String?
         /// Messages heard but left out, to keep the report small.
         var eventsDropped: Int?
+
+        /// A signal that stays down this long is a hold. The Cobra HyperSpeed's tap lasts 55 ms.
+        static let holdMs = 400
+
+        /// The taps and holds since the person was asked to press. A hold is a signal that stayed
+        /// down, or, after a tap, one the tap didn't send: a mouse may have a short signal for it.
+        /// A notice (report 5) or a message over Razer's service has no release, so each counts
+        /// as a tap.
+        var presses: DpiButtonPresses {
+            var presses = DpiButtonPresses()
+            guard let askedAt else { return presses }
+            var down: [String: (ms: Int, signal: String)] = [:]
+            var tapSignals: Set<String> = []
+            func ended(_ press: (ms: Int, signal: String), at ms: Int?) {
+                if let ms, ms - press.ms >= Self.holdMs || (!tapSignals.isEmpty && !tapSignals.contains(press.signal)) {
+                    presses.holds += 1
+                } else {
+                    presses.taps += 1
+                    tapSignals.insert(press.signal)
+                }
+            }
+            for event in events where event.ms >= askedAt {
+                guard let report = event.report, report != MouseNoticeReport.reportID else {
+                    if event.couldBePress { presses.taps += 1 }
+                    continue
+                }
+                let source = event.button.map { "button \($0)" } ?? "report \(report)"
+                let signal = event.button == nil ? event.bytes ?? "hidden" : source
+                let isDown = event.down ?? event.couldBePress
+                if let press = down[source] {
+                    if isDown, press.signal == signal { continue }
+                    // Another signal with no release in between says nothing about how long.
+                    ended(press, at: isDown ? nil : event.ms)
+                    down[source] = nil
+                }
+                if isDown { down[source] = (event.ms, signal) }
+            }
+            return presses
+        }
     }
 
     /// One message from the mouse.
@@ -105,8 +148,11 @@ final class DpiButtonRecorder: @unchecked Sendable {
 
     private let lock = NSLock()
     private let now: () -> TimeInterval
-    /// Called for each message kept that could be a press, on whichever thread it came, so the screen can show it.
-    private let onPress: (@Sendable () -> Void)?
+    /// Called with the presses so far when they change, on whichever thread the message came.
+    private let onPresses: (@Sendable (DeviceReport.DpiButtonPresses) -> Void)?
+    /// When the person was asked to press.
+    private var askedAt: Int?
+    private var presses = DeviceReport.DpiButtonPresses()
     private let start: TimeInterval
     private var events: [DeviceReport.TraceEvent] = []
     private var counts: [Int?: Int] = [:]
@@ -114,13 +160,22 @@ final class DpiButtonRecorder: @unchecked Sendable {
     private var held: Set<Int> = []
 
     init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-         onPress: (@Sendable () -> Void)? = nil) {
+         onPresses: (@Sendable (DeviceReport.DpiButtonPresses) -> Void)? = nil) {
         self.now = now
-        self.onPress = onPress
+        self.onPresses = onPresses
         start = now()
     }
 
-    var elapsedMs: Int { max(0, Int((now() - start) * 1000)) }
+    private var elapsedMs: Int { max(0, Int((now() - start) * 1000)) }
+
+    /// The person is asked to press now: what came before isn't a press.
+    func ask() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        let ms = elapsedMs
+        askedAt = ms
+        return ms
+    }
 
     /// An input report. Pointer reports are skipped: their buttons come through `heardButton`.
     func heard(reportID: Int, bytes: [UInt8], pointer: Set<Int>, keyboard: Set<Int>) {
@@ -145,23 +200,21 @@ final class DpiButtonRecorder: @unchecked Sendable {
     func heardOverService(_ bytes: [UInt8]) { add(report: nil, length: bytes.count, bytes: bytes) }
 
     private func add(report: Int?, length: Int, bytes: [UInt8]?, button: Int? = nil, down: Bool? = nil) {
-        if keep(report: report, length: length, bytes: bytes, button: button, down: down) { onPress?() }
-    }
-
-    /// Whether it was kept and could be a press.
-    private func keep(report: Int?, length: Int, bytes: [UInt8]?, button: Int?, down: Bool?) -> Bool {
         lock.lock()
-        defer { lock.unlock() }
         guard events.count < DeviceReport.maxTraceEvents, counts[report, default: 0] < Self.maxPerSource else {
             dropped += 1
-            return false
+            lock.unlock()
+            return
         }
         counts[report, default: 0] += 1
-        let event = DeviceReport.TraceEvent(ms: elapsedMs, report: report, length: length,
-                                            bytes: bytes.map { DeviceTestSteps.hex($0.prefix(Self.maxBytes)) },
-                                            button: button, down: down)
-        events.append(event)
-        return event.couldBePress
+        events.append(.init(ms: elapsedMs, report: report, length: length,
+                            bytes: bytes.map { DeviceTestSteps.hex($0.prefix(Self.maxBytes)) }, button: button, down: down))
+        // From what's kept, so the screen never says more than the report will show.
+        let heard = DeviceReport.DpiButtonPhase(events: events, askedAt: askedAt).presses
+        let changed = heard != presses
+        presses = heard
+        lock.unlock()
+        if changed { onPresses?(heard) }
     }
 
     func finish(_ phase: inout DeviceReport.DpiButtonPhase) {
@@ -255,8 +308,8 @@ enum DpiButtonLeftover {
 extension DeviceTestSteps {
     static func hex(_ bytes: some Sequence<UInt8>) -> String { bytes.map { String(format: "%02x", $0) }.joined() }
 
-    /// How long each run listens, unless the person presses Done sooner.
-    static let dpiButtonSeconds: Double = 25
+    /// How long the check listens, unless the person presses Done sooner.
+    static let dpiButtonSeconds: Double = 40
 
     /// Models never put in driver mode here. The Basilisk V3 X HyperSpeed: another project saw
     /// its Bluetooth link fail on that write (`RazerDevices.dpiButtonPrivateKeys`).
@@ -287,18 +340,10 @@ extension DeviceTestSteps {
         var phase = DeviceReport.DpiButtonPhase()
         phase.mode = (try? readMode(channel)).map(Int.init)
         phase.dpiBefore = liveDPI(channel)
-        phase.askedAt = recorder.elapsedMs
+        phase.askedAt = recorder.ask()
         wait()
         phase.dpiAfter = liveDPI(channel)
         phase.modeAfter = (try? readMode(channel)).map(Int.init)
-        return phase
-    }
-
-    /// The first run: the mouse as it is. Writes nothing.
-    static func dpiButtonNormal(_ channel: BluetoothReadChannel, recorder: DpiButtonRecorder,
-                                wait: () -> Void) -> DeviceReport.DpiButtonPhase {
-        var phase = listen(channel, recorder: recorder, wait: wait)
-        recorder.finish(&phase)
         return phase
     }
 
@@ -308,7 +353,7 @@ extension DeviceTestSteps {
         var restored: Bool?
     }
 
-    /// The second run. Reads the mode, and writes driver mode only when that answered. Listens
+    /// The check. Reads the mode, and writes driver mode only when that answered. Listens
     /// only when the mouse reads as being in it. Normal mode goes back after any write that went
     /// out, answered or not. `beforeWrite` runs just before the write.
     static func dpiButtonDriver(_ channel: BluetoothModeChannel, recorder: DpiButtonRecorder,
