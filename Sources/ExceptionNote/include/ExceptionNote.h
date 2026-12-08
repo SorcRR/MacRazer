@@ -6,7 +6,8 @@
 NS_ASSUME_NONNULL_BEGIN
 
 /// Writes a note to `path` each time an Objective-C exception is thrown on the main thread,
-/// replacing the one before. Call once, at launch; later calls do nothing.
+/// replacing the one before. A repeat from the same place within a second is skipped. Call
+/// once, at launch; later calls do nothing.
 ///
 /// AppKit swallows most exceptions and carries on. One that unwound through a Swift task
 /// leaves the Swift runtime's record of the current executor pointing at a dead stack frame,
