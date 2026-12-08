@@ -1311,12 +1311,13 @@ final class MouseController: ObservableObject, @unchecked Sendable {
 
     /// Sends a DPI with the command this mouse takes, and returns what it now reads back as.
     /// On the one-byte scale that can differ from what was asked, and publishing the asked
-    /// value would make the next poll look like the DPI had changed (`landedDPI`).
+    /// value would make the next poll look like the DPI had changed (`landedDPI`). Not capped
+    /// at the model's maximum: the controls are, and a profile must put back the DPI the mouse
+    /// reported, which can read just past it (5612 for a 5600 DPI mouse holding byte 212).
     static func writeDPI(_ value: UInt16, to dev: any RazerTransport) throws -> Int {
         let oneByte = RazerDevices.usesOneByteDPI(pid: dev.productID)
-        let v = oneByte ? min(value, UInt16(RazerDevices.maxDPI(pid: dev.productID))) : value
-        _ = try dev.sendWithRetry(RazerCommands.dpiWrite(x: v, y: v, oneByte: oneByte))
-        return Int(RazerCommands.landedDPI(v, oneByte: oneByte))
+        _ = try dev.sendWithRetry(RazerCommands.dpiWrite(x: value, y: value, oneByte: oneByte))
+        return Int(RazerCommands.landedDPI(value, oneByte: oneByte))
     }
 
     /// Changes one stage's DPI. The table is read from the mouse right before the write, so
