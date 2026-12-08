@@ -285,6 +285,34 @@ final class PopoverThemeTests: XCTestCase {
         XCTAssertEqual(hosting.view.frame.height, 290, accuracy: 0.5)
     }
 
+    /// A closed window is kept, and its model can still change: the device test's does when the
+    /// mouse drops off Bluetooth. Resized during the layout pass, it crashed the app.
+    @MainActor
+    func testAClosedWindowFollowsItsContentsSize() throws {
+        let suite = "PopoverThemeTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppearanceSettings(defaults: defaults)
+
+        let model = GrowingModel()
+        let hosting = WindowHostingController(rootView: GrowingView(model: model))
+        hosting.sizingOptions = [.preferredContentSize]
+        let window = NSWindow(contentViewController: hosting)
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        settings.track(window)
+        window.center()
+        window.orderFront(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        window.close()
+
+        for height in [500, 320.5, 610, 290, 455.25, 300] as [CGFloat] {
+            model.height = height
+            waitForHeight(height, of: hosting.view)
+            XCTAssertEqual(hosting.view.frame.height, height, accuracy: 1)
+        }
+    }
+
     /// Lets the main run loop go round until the view has that height, for 3 seconds at most: a
     /// busy Mac can need longer than any short fixed wait.
     @MainActor
