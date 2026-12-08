@@ -28,7 +28,8 @@ expect rough edges until 1.0.
   that still needs them are asked for a test again.
 - **The Bluetooth test can record what your DPI buttons send.** It asks you to tap and hold
   them while it listens. If you agree, it then switches the mouse to a mode where it hands
-  those buttons to the Mac, listens again, and switches it back. The report shows whether the
+  those buttons to the Mac, listens again, and switches it back. The window shows when it
+  hears your mouse. The report shows whether the
   DPI buttons on your model could be remapped. It needs Input Monitoring, and it doesn't
   record typing. The Basilisk V3 X HyperSpeed is left out, since that mode may drop its
   Bluetooth connection.

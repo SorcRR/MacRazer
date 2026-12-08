@@ -24,6 +24,13 @@ extension DeviceReport {
 
         /// The driver run got as far as listening.
         var heardInDriverMode: Bool { driver != nil && (driverWrite == .written || driverWrite == .alreadySet) }
+        /// The driver run listened and no message came once the person was asked to press. The
+        /// switch itself makes the mouse send a few, before that. Done pressed too soon looks
+        /// the same as a mouse that sends nothing, so the run is offered again.
+        var silentInDriverMode: Bool {
+            guard heardInDriverMode, let driver, !driver.linkDropped, let askedAt = driver.askedAt else { return false }
+            return !driver.events.contains { $0.ms >= askedAt }
+        }
     }
 
     /// How the switch to driver mode went (`BluetoothDevice.setDeviceMode`).
@@ -76,14 +83,18 @@ final class DpiButtonRecorder: @unchecked Sendable {
 
     private let lock = NSLock()
     private let now: () -> TimeInterval
+    /// Called for each message kept, on whichever thread it came, so the screen can show it.
+    private let onKept: (@Sendable () -> Void)?
     private let start: TimeInterval
     private var events: [DeviceReport.TraceEvent] = []
     private var counts: [Int?: Int] = [:]
     private var dropped = 0
     private var held: Set<Int> = []
 
-    init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+    init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+         onKept: (@Sendable () -> Void)? = nil) {
         self.now = now
+        self.onKept = onKept
         start = now()
     }
 
@@ -112,16 +123,21 @@ final class DpiButtonRecorder: @unchecked Sendable {
     func heardOverService(_ bytes: [UInt8]) { add(report: nil, length: bytes.count, bytes: bytes) }
 
     private func add(report: Int?, length: Int, bytes: [UInt8]?, button: Int? = nil, down: Bool? = nil) {
+        if keep(report: report, length: length, bytes: bytes, button: button, down: down) { onKept?() }
+    }
+
+    private func keep(report: Int?, length: Int, bytes: [UInt8]?, button: Int?, down: Bool?) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         guard events.count < DeviceReport.maxTraceEvents, counts[report, default: 0] < Self.maxPerSource else {
             dropped += 1
-            return
+            return false
         }
         counts[report, default: 0] += 1
         events.append(.init(ms: elapsedMs, report: report, length: length,
                             bytes: bytes.map { DeviceTestSteps.hex($0.prefix(Self.maxBytes)) },
                             button: button, down: down))
+        return true
     }
 
     func finish(_ phase: inout DeviceReport.DpiButtonPhase) {

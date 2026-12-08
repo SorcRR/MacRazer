@@ -131,6 +131,11 @@ final class DeviceTestModel: ObservableObject {
     @Published private(set) var dpiButtonRun: DpiButtonRun?
     /// The run is listening: time to press. Before that, it's still connecting.
     @Published private(set) var dpiButtonListening = false
+    /// Messages heard since the person was asked to press, so the screen answers a press.
+    @Published private(set) var dpiButtonHeard = 0
+    /// A run has started since the reads. Its card then leads the screen: a run swaps the whole
+    /// screen out, and back at the bottom of a long one the second run was missed.
+    @Published private(set) var dpiButtonTried = false
     /// Why the last try at a run got nowhere, shown with the offer to try again.
     @Published private(set) var dpiButtonProblem: String?
     /// Signalled to end the listening early: Done, or the window closing.
@@ -557,6 +562,7 @@ final class DeviceTestModel: ObservableObject {
         bluetoothChecksRan = false
         bluetoothChecksProblem = nil
         dpiButtonProblem = nil
+        dpiButtonTried = false
         guard let mouse = HIDDevice.bluetoothRazerMouse(preferring: name) else {
             blocker = Self.unavailable()
             return
@@ -654,10 +660,20 @@ final class DeviceTestModel: ObservableObject {
 
     /// The run to offer next, or nil once both are done. One whose link dropped in normal mode
     /// says nothing about driver mode, so it's offered again first. A driver run that couldn't
-    /// read the mode wrote nothing and heard nothing, so that one is offered again too.
+    /// read the mode wrote nothing and heard nothing, so that one is offered again too, as is
+    /// one that heard no press and put the mouse back.
     nonisolated static func nextDpiButtonRun(_ data: DeviceReport.DpiButtonData?) -> DpiButtonRun? {
         guard let normal = data?.normal, !normal.linkDropped else { return .normal }
-        return data?.driver == nil || data?.driverWrite == .unreadable ? .driver : nil
+        if data?.driver == nil || data?.driverWrite == .unreadable { return .driver }
+        return data?.silentInDriverMode == true && data?.restored == true ? .driver : nil
+    }
+
+    /// The first run is done and the second, the one that tells the most, isn't: the footer
+    /// offers Skip instead of a green Next that leads past it. Not after a silent second run:
+    /// trying that again is only an offer.
+    var dpiButtonSecondRunWaits: Bool {
+        offersDpiButtonCheck && report?.dpiButton != nil && report?.dpiButton?.silentInDriverMode != true
+            && Self.nextDpiButtonRun(report?.dpiButton) == .driver
     }
 
     nonisolated static let dpiButtonNeedsAccess = "MacRazer needs Input Monitoring to hear the buttons. Allow it in System Settings, then reopen MacRazer and run the Bluetooth test again."
@@ -672,7 +688,12 @@ final class DeviceTestModel: ObservableObject {
             return
         }
         // Listening before anything is written: driver mode with no way to hear is no use.
-        let recorder = DpiButtonRecorder()
+        let recorder = DpiButtonRecorder(onKept: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.dpiButtonListening else { return }
+                self.dpiButtonHeard += 1
+            }
+        })
         let capture = DpiButtonCapture()
         guard capture.start(vendorID: report.device.vendorID, productID: report.device.productID, recorder: recorder) else {
             dpiButtonProblem = Self.dpiButtonNotHeard
@@ -684,6 +705,8 @@ final class DeviceTestModel: ObservableObject {
         }
         dpiButtonStop = DispatchSemaphore(value: 0)
         dpiButtonRun = run
+        dpiButtonTried = true
+        dpiButtonHeard = 0
         dpiButtonListening = false
         running = true
         bluetoothRunning = true
@@ -1338,6 +1361,8 @@ extension DeviceTestModel {
         report?.device.connection = .bluetooth
         report?.bluetooth = .init(services: [BLEProtocol.serviceUUID], razerService: true)
         report?.dpiButton = data
+        dpiButtonTried = data != nil
+        dpiButtonHeard = listening ? 2 : 0
         dpiButtonRun = listening ? .driver : nil
         dpiButtonListening = listening
     }

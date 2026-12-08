@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Part of MacRazer, a control app for Razer mice on macOS. See LICENSE and NOTICE.md.
 
+import os
 import XCTest
 @testable import MacRazer
 
@@ -166,6 +167,52 @@ final class DpiButtonCheckTests: XCTestCase {
         XCTAssertEqual(phase.eventsDropped, 500 - DpiButtonRecorder.maxPerSource)
         XCTAssertEqual(phase.events.last?.length, 61)
         XCTAssertEqual(phase.events.last?.bytes?.count, DpiButtonRecorder.maxBytes * 2)
+    }
+
+    func testTheScreenHearsOfEachMessageKept() {
+        let heard = OSAllocatedUnfairLock(initialState: 0)
+        let recorder = DpiButtonRecorder(onKept: { heard.withLock { $0 += 1 } })
+        recorder.heard(reportID: 1, bytes: [1, 9, 9], pointer: [1], keyboard: [])
+        recorder.heardButton(1, down: true, reportID: 1)
+        XCTAssertEqual(heard.withLock { $0 }, 0, "moving the mouse and clicking Done aren't DPI buttons")
+        for _ in 0..<100 { recorder.heard(reportID: 5, bytes: [5, 2], pointer: [1], keyboard: []) }
+        XCTAssertEqual(heard.withLock { $0 }, DpiButtonRecorder.maxPerSource)
+    }
+
+    /// As a Cobra HyperSpeed's run came back with Done pressed after three seconds: the switch
+    /// itself sent an empty report 4 and 6, and no press followed.
+    func testASilentSecondRunIsOfferedAgain() {
+        let switching = [DeviceReport.TraceEvent(ms: 173, report: 4, length: 9, bytes: "040400000000000000")]
+        var data = DeviceReport.DpiButtonData(normal: .init(), driver: .init(events: switching, askedAt: 246),
+                                              driverWrite: .written, restored: true)
+        XCTAssertTrue(data.silentInDriverMode)
+        XCTAssertEqual(DeviceTestModel.nextDpiButtonRun(data), .driver)
+        XCTAssertTrue(DeviceTestView.dpiButtonText(data).contains("heard no press"))
+        data.restored = false
+        XCTAssertNil(DeviceTestModel.nextDpiButtonRun(data), "not while its mode is in doubt")
+        data.restored = true
+        data.driver?.events.append(.init(ms: 1900, report: 4, length: 9, bytes: "040452000000000000"))
+        XCTAssertFalse(data.silentInDriverMode)
+        XCTAssertNil(DeviceTestModel.nextDpiButtonRun(data))
+    }
+
+    func testTheHeardLineNeverCallsAHoldMissed() {
+        XCTAssertTrue(DeviceTestView.dpiButtonHeardText(0, run: .normal).contains("That's fine"))
+        XCTAssertEqual(DeviceTestView.dpiButtonHeardText(0, run: .driver), "Nothing heard yet.")
+        XCTAssertTrue(DeviceTestView.dpiButtonHeardText(1, run: .normal).hasPrefix("Heard 1 signal from"))
+        XCTAssertEqual(DeviceTestView.dpiButtonHeardText(4, run: .driver), "Heard 4 signals from your mouse.")
+    }
+
+    @MainActor func testSkipTakesNextsPlaceOnlyWhileTheSecondRunWaits() {
+        let model = DeviceTestModel(controller: MouseController(), permissions: PermissionsModel(), reportEndpoint: nil)
+        model.loadPreview(.bluetooth, pid: 0x00DC, ranSteps: true)
+        model.loadPreviewDpiButton(nil, listening: false)
+        XCTAssertFalse(model.dpiButtonSecondRunWaits, "the first run is as optional as it was")
+        model.loadPreviewDpiButton(.init(normal: .init()), listening: false)
+        XCTAssertTrue(model.dpiButtonSecondRunWaits)
+        XCTAssertTrue(model.dpiButtonTried, "its card leads the screen")
+        model.loadPreviewDpiButton(.init(normal: .init(), driver: .init(), driverWrite: .written, restored: true), listening: false)
+        XCTAssertFalse(model.dpiButtonSecondRunWaits)
     }
 
     // MARK: Offer and report
