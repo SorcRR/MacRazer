@@ -20,7 +20,10 @@ struct DeviceTestView: View {
         }
         .padding(20)
         .frame(width: Self.width)
-        .frame(minHeight: Self.minHeight(bluetooth: model.expectsBluetooth, screenHeight: NSScreen.main?.visibleFrame.height))
+        // The smallest screen: `NSScreen.main` is the one with the focus, so clicking on another
+        // screen could resize the window.
+        .frame(minHeight: Self.minHeight(bluetooth: model.expectsBluetooth,
+                                         screenHeight: NSScreen.screens.map(\.visibleFrame.height).min()))
         .alert("Could you run this test?", isPresented: $confirmingSkip) {
             // First, so macOS makes it the alert's default button.
             Button("Run Test") { runCurrentStep() }
@@ -704,8 +707,8 @@ struct DeviceTestView: View {
 
     // MARK: Footer
 
-    /// Large buttons, unless a screen's row doesn't fit at that size: the start screen of a
-    /// partly supported mouse that also offers the Bluetooth test has 12 pt to spare.
+    /// Large buttons, unless a screen's row doesn't fit at that size. The longest row is the
+    /// start screen of a partly supported mouse that also offers the Bluetooth test.
     private var footer: some View {
         ViewThatFits(in: .horizontal) {
             footerRow.controlSize(.large)

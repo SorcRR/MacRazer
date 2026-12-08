@@ -301,8 +301,9 @@ final class WindowBackdropContainer: NSViewController {
     /// The content was laid out, by this view's layout pass or its own, and may want another
     /// size now. A window on screen is resized just after the pass, not during it: resizing
     /// there makes AppKit start over, and it throws an exception once it has done so too often.
+    /// A window in the Dock waits too: it isn't `isVisible`, but it has been on screen.
     func contentDidLayout() {
-        guard view.window?.isVisible == true else { return forwardSize() }
+        guard let window = view.window, window.isVisible || window.isMiniaturized else { return forwardSize() }
         guard !resizePending, let wanted = wantedSize, !fits(wanted) else { return }
         resizePending = true
         // Common modes, so it also runs while a menu is open or a control is being dragged.
