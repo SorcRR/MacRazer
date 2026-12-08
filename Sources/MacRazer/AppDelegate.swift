@@ -683,7 +683,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             await updateChecker.checkForUpdatesNow(userRequested: true)
             // Open the popover either way: with an update it shows the card, without one it
             // shows the version in the footer — both answer "am I up to date?".
-            if !popover.isShown { togglePopover() }
+            // From the run loop, not this task: showing a popover can raise an exception, and one
+            // that unwinds through a task makes a later main-actor check crash. See
+            // `ExceptionNoteInstall`.
+            AppRelaunch.onMainRunLoop {
+                if !self.popover.isShown { self.togglePopover() }
+            }
         }
     }
     @objc private func openRemap() { present(remapWindow) }

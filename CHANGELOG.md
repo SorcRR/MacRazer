@@ -61,6 +61,10 @@ expect rough edges until 1.0.
 - **White text in Settings on macOS 13 Ventura.** On the Dark and Razer Green themes the
   Settings window could still show black text, while the popover was already right. The
   other windows get the same fix.
+- **A possible crash after Check for Updates.** Choosing it from the right-click menu opened
+  the popover in a way that could make MacRazer quit a moment later, if macOS hit an error
+  while opening it. Crash reports now also include the last such error, so the cause of a
+  crash like this can be found. It's kept on your Mac unless you send a report.
 - **The device test reads the right low-battery threshold.** It asked the mouse with
   command 0x07/0x82, which OpenRazer uses for dock brightness, not the threshold. It now
   uses 0x07/0x81. In reports from older versions, `lowBatteryThreshold` holds that other
