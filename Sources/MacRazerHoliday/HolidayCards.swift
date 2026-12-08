@@ -140,7 +140,8 @@ public struct HolidayScoreLine: View {
                 VStack(alignment: .leading, spacing: 4) {
                     score
                     if showsLink {
-                        if leaderboard.showsJoinNudge { joinNudge } else { link }
+                        // One question at a time: the join card waits for the holiday banner.
+                        if leaderboard.showsJoinNudge, !holiday.bannerPending { joinNudge } else { link }
                     }
                 }
                 .padding(.horizontal, 4)
