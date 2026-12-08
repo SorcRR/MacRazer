@@ -22,8 +22,7 @@ struct DeviceTestView: View {
         .frame(width: Self.width)
         // The smallest screen: `NSScreen.main` is the one with the focus, so clicking on another
         // screen could resize the window.
-        .frame(minHeight: Self.minHeight(bluetooth: model.expectsBluetooth,
-                                         screenHeight: NSScreen.screens.map(\.visibleFrame.height).min()))
+        .frame(minHeight: Self.minHeight(screenHeight: NSScreen.screens.map(\.visibleFrame.height).min()))
         .alert("Could you run this test?", isPresented: $confirmingSkip) {
             // First, so macOS makes it the alert's default button.
             Button("Run Test") { runCurrentStep() }
@@ -37,12 +36,11 @@ struct DeviceTestView: View {
 
     static let width: CGFloat = 560
 
-    /// Tall enough for the longest usual screen, so the window keeps one size from step to
-    /// step: Review, or on Bluetooth the one screen with the results, the questions about the
-    /// lights and the DPI buttons. A longer one still makes the window grow. Less on a small
-    /// screen, so the window doesn't start out taller than it.
-    nonisolated static func minHeight(bluetooth: Bool, screenHeight: CGFloat?) -> CGFloat {
-        let usual: CGFloat = bluetooth ? 720 : 600
+    /// Tall enough for the longest usual screen, Review or the Bluetooth results, so the window
+    /// keeps one size from step to step. A longer one still makes the window grow. Less on a
+    /// small screen, so the window doesn't start out taller than it.
+    nonisolated static func minHeight(screenHeight: CGFloat?) -> CGFloat {
+        let usual: CGFloat = 600
         guard let screenHeight else { return usual }
         return max(420, min(usual, screenHeight - 100))
     }

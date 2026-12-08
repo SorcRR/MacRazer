@@ -159,13 +159,9 @@ final class DeviceTestFlowTests: XCTestCase {
 
     /// One size for the usual steps, smaller where the screen is.
     func testWindowHeightFitsTheScreen() {
-        func height(_ bluetooth: Bool, _ screen: CGFloat?) -> CGFloat {
-            DeviceTestView.minHeight(bluetooth: bluetooth, screenHeight: screen)
-        }
-        XCTAssertEqual(height(false, nil), 600)
-        XCTAssertEqual(height(false, 1290), 600)
-        XCTAssertEqual(height(true, 1290), 720)
-        XCTAssertEqual(height(true, 750), 650)
-        XCTAssertEqual(height(false, 400), 420)
+        XCTAssertEqual(DeviceTestView.minHeight(screenHeight: nil), 600)
+        XCTAssertEqual(DeviceTestView.minHeight(screenHeight: 1290), 600)
+        XCTAssertEqual(DeviceTestView.minHeight(screenHeight: 650), 550)
+        XCTAssertEqual(DeviceTestView.minHeight(screenHeight: 400), 420)
     }
 }

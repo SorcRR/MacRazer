@@ -528,13 +528,6 @@ final class DeviceTestModel: ObservableObject {
         return false
     }
 
-    /// The Bluetooth test is running, or is the one this mouse will get. The window opens at
-    /// the height that test needs.
-    var expectsBluetooth: Bool {
-        if case .main = bluetoothOffer { return true }
-        return bluetoothRun
-    }
-
     /// Whether the popover's "Test it over Bluetooth" may start the Bluetooth test itself:
     /// only from the start screen, never over a test the window is already running.
     nonisolated static func startsBluetoothDirectly(stage: Stage, running: Bool) -> Bool {
