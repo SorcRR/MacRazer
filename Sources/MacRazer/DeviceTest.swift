@@ -625,7 +625,7 @@ enum DeviceTestSteps {
         var reads: [(String, RazerReport)] = [
             ("pollingRate2", read(0x00, 0xC0, 0x01)),
             ("idleTime", read(0x07, 0x83, 0x02)),
-            ("lowBatteryThreshold", read(0x07, 0x82, 0x01)),
+            ("lowBatteryThreshold", read(0x07, 0x81, 0x01)),
             ("smartReel", read(0x02, 0x97, 0x02, [Razer.varstore])),
             ("scrollAcceleration", read(0x02, 0x96, 0x02, [Razer.varstore])),
             ("scrollAccelerationLevel", read(0x02, 0xA2, 0x02, [Razer.varstore])),
