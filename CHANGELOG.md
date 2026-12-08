@@ -67,6 +67,16 @@ expect rough edges until 1.0.
   place.", or "to hold 1st place" when you're first on the leaderboard.
 
 ### Fixed
+- **Bluetooth test reports list only your mouse.** They also listed every other Bluetooth
+  keyboard, mouse or similar device connected to the Mac, by name, and that name often has
+  yours in it. With a second Bluetooth mouse connected, the report could also carry that
+  mouse's product ID.
+- **The first click after the right-click menu works.** When you opened a window from the
+  right-click menu, the first button you pressed in it did nothing.
+- **The Bluetooth test's checks can run again.** If you looked away while the lights changed,
+  press Run the checks again.
+- **"Show full report" opens when you click its text**, not only the arrow. The same goes for
+  "What's sent" in Settings and in crash reports.
 - **Cobra Pro brightness reaches the scroll wheel.** The slider only moved the logo, and the
   scroll wheel kept the brightness it had. Both now move together.
 - **White text in Settings on macOS 13 Ventura.** On the Dark and Razer Green themes the

@@ -120,6 +120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private var windowsBeforePopover: Set<ObjectIdentifier> = []
     /// True while the right-click menu is being tracked.
     private var appMenuOpen = false
+    /// The menu bar icon is being let go of after its menu. See `endStatusItemPress`.
+    private var endingStatusItemPress = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Razer HID devices enumerate as a keyboard/mouse, so macOS gates opening them behind
@@ -536,6 +538,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     // MARK: - Click handling
 
     @objc private func statusItemClicked() {
+        // The release posted by `endStatusItemPress`, not a click.
+        guard !endingStatusItemPress else { return }
         let event = NSApp.currentEvent
         if StatusItemClick.opensMenu(eventType: event?.type,
                                      pressedButtons: NSEvent.pressedMouseButtons,
@@ -663,10 +667,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             menu.popUp(positioning: nil, at: origin, in: button)
         }
         appMenuOpen = false
+        endStatusItemPress()
         // Tracking is over, so the choice is made: reopening the popover, opening a window, or
         // nothing. Deferred a turn for the same reason as `popoverDidClose`: the answer is read
         // after the chosen item has acted, rather than raced against it.
         DispatchQueue.main.async { [weak self] in self?.returnFocusAfterPopover() }
+    }
+
+    /// Lets go of the menu bar icon after its right-click menu. The menu opens on the press and
+    /// takes the release itself, so the icon went on waiting for one and swallowed the next
+    /// click anywhere in the app: the first button pressed in a window opened from the menu did
+    /// nothing. The icon answers the posted release with one more action, which
+    /// `statusItemClicked` leaves alone.
+    private func endStatusItemPress() {
+        guard let window = statusItem.button?.window,
+              let release = NSEvent.mouseEvent(with: .rightMouseUp, location: .zero, modifierFlags: [],
+                                               timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil,
+                                               eventNumber: 0, clickCount: 1, pressure: 0) else { return }
+        endingStatusItemPress = true
+        NSApp.postEvent(release, atStart: true)
+        // The default mode only: the icon waits in the event tracking mode, so this runs once
+        // it has stopped waiting.
+        RunLoop.main.perform(inModes: [.default]) { [weak self] in
+            MainActor.assumeIsolated { self?.endingStatusItemPress = false }
+        }
     }
 
     private func appMenuStatusTitle() -> String {

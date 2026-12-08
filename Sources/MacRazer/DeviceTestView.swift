@@ -277,6 +277,13 @@ struct DeviceTestView: View {
                 outcomeRow("Lighting", report.lighting.outcome)
                 if let error = report.lighting.error { reportNote(error) }
             }
+            if model.offersBluetoothChecksAgain {
+                HStack {
+                    Button("Run the checks again") { model.startBluetoothChecks() }
+                    Text("Missed the lights? They can change once more.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
         }
     }
 
@@ -604,7 +611,7 @@ struct DeviceTestView: View {
                 }
                 if let warning = report.software.flatMap(Self.softwareWarning) { reportWarning(warning) }
                 reportNote("The report also names any Razer apps or apps that watch mouse buttons running on this Mac. With keys recorded, it names any app that sent one. Nothing else about your apps. A GitHub issue names only Razer's.")
-                DisclosureGroup("Show full report") {
+                ClickableDisclosure("Show full report") {
                     ScrollView {
                         Text(DeviceReportOutput.json(report, forPublic: true))
                             .font(.system(size: 10, design: .monospaced))

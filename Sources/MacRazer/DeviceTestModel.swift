@@ -585,10 +585,31 @@ final class DeviceTestModel: ObservableObject {
             && report.map(DeviceTestSteps.offersBluetoothChecks) == true
     }
 
+    /// The checks can run again, for someone who looked away while the lights changed.
+    var offersBluetoothChecksAgain: Bool {
+        stage == .bluetooth && !running && bluetoothChecksRan && report.map(Self.canRepeatBluetoothChecks) == true
+    }
+
+    /// Only once everything was put back: the checks return the mouse to what they find, so
+    /// after a failed restore a second run would keep the test's own values.
+    nonisolated static func canRepeatBluetoothChecks(_ report: DeviceReport) -> Bool {
+        // No test DPI: nothing was written, so there was nothing to put back.
+        let dpiBack = report.dpi.data.map { $0.test == nil || $0.restored } ?? true
+        return dpiBack && report.lighting.data?.restored != false
+    }
+
+    nonisolated static func withoutBluetoothChecks(_ report: DeviceReport) -> DeviceReport {
+        var report = report
+        report.dpi = .init()
+        report.lighting = .init()
+        report.verdict = report.currentVerdict()
+        return report
+    }
+
     /// The DPI and lighting checks over Bluetooth (`DeviceTestSteps.bluetoothChecks`), on the
     /// person's word: they write to the mouse, and the lights need watching.
     func startBluetoothChecks() {
-        guard offersBluetoothChecks, let report else { return }
+        guard offersBluetoothChecks || offersBluetoothChecksAgain, let report else { return }
         let name = report.device.name
         let stagesAnswered = DeviceTestSteps.stagesAnswered(report)
         if !sessionOpen {
@@ -597,6 +618,9 @@ final class DeviceTestModel: ObservableObject {
         }
         bluetoothChecksRan = true
         bluetoothChecksProblem = nil
+        // An earlier run's results go: if this one can't reach the mouse, its questions are off
+        // the screen and their missing answers would hold up Next.
+        self.report = Self.withoutBluetoothChecks(report)
         dimmed = nil
         turnedRed = nil
         Task { await runBluetoothChecks(name: name, stagesAnswered: stagesAnswered) }
