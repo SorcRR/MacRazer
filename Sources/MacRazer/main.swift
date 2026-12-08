@@ -800,14 +800,15 @@ case "dpi":
     defer { dev.close() }
     do {
         // Read current DPI first.
-        let before = try DeviceProbe.readDPI(dev).value
+        let oneByte = RazerDevices.usesOneByteDPI(pid: dev.productID)
+        let before = try DeviceProbe.readDPI(dev, oneByte: oneByte).value
         print("Current DPI: x=\(before.x) y=\(before.y)")
 
         // If a value was given, set it and read back to confirm it persisted.
         if let arg = args.dropFirst().first, let x = UInt16(arg) {
             let y = args.dropFirst(2).first.flatMap { UInt16($0) } ?? x
             print("Setting DPI to x=\(x) y=\(y) …")
-            let check = try DeviceProbe.writeDPI(dev, DeviceProbe.DPI(x: x, y: y))
+            let check = try DeviceProbe.writeDPI(dev, DeviceProbe.DPI(x: x, y: y), oneByte: oneByte)
             print("  set status = 0x\(String(check.setResponse.status, radix: 16))")
             let after = check.readBack.value
             print("Read-back DPI: x=\(after.x) y=\(after.y)")
@@ -829,6 +830,10 @@ case "stages":
     // Read (and optionally write) the onboard DPI stage table the mouse's DPI button cycles.
     guard let dev = openDevice() else { exit(1) }
     defer { dev.close() }
+    guard !RazerDevices.usesOneByteDPI(pid: dev.productID) else {
+        print("This model has no DPI stage table MacRazer can read; nothing sent.")
+        exit(2)
+    }
     do {
         let before = try DeviceProbe.readStages(dev).value
         print("Current stages: \(before.stages) (active byte = \(before.activeByte))")
@@ -984,7 +989,8 @@ case "devicetest":
         registry: info.map(DeviceReport.Registry.init),
         identify: identify,
         battery: step { DeviceTestSteps.battery($0, expectsBattery: info?.hasBattery) },
-        dpi: step(slotted: true) { DeviceTestSteps.dpi($0, maxProbe: false, singleAxis: RazerDevices.singleAxisDPI(pid: dev.productID)) },
+        dpi: step(slotted: true) { DeviceTestSteps.dpi($0, maxProbe: false, singleAxis: RazerDevices.singleAxisDPI(pid: dev.productID),
+                                                          oneByte: RazerDevices.usesOneByteDPI(pid: dev.productID)) },
         polling: step { DeviceTestSteps.polling($0, usesPollingRate2: RazerDevices.usesPollingRate2(pid: dev.productID)) },
         lighting: step(slotted: true) {
             DeviceTestSteps.lighting($0, sweep: lightSweep, restoreEffect: nil,

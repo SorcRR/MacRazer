@@ -180,6 +180,11 @@ struct RazerDeviceInfo {
     /// True for a mouse that keeps one DPI axis and reads Y back as 0 (the Basilisk
     /// Essential). The device test then confirms a DPI write on X alone. Only from a report.
     var singleAxisDPI = false
+    /// True for an older mouse that takes its DPI as one byte per axis
+    /// (`RazerCommands.setDPIOneByte`) and refuses the usual DPI command. It has no stage table
+    /// the app can read, so nothing asks for one or offers to edit it. OpenRazer lists which
+    /// mice these are. USB only.
+    var usesOneByteDPI = false
     /// True when the stage table the mouse answers with isn't the one its DPI button steps
     /// through (the Basilisk Essential). The chips still show the table, but the popover
     /// doesn't offer to edit it, since an edit wouldn't change what the button does.
@@ -504,6 +509,18 @@ enum RazerDevices {
         // showed. The zone effect read also answers on 0x04, 0x0A and 0x11. Its 12-key side
         // grid types 1 to 0, minus and equals. 16000 is the vendor spec, as on the Trinity.
         .init(pid: 0x0093, name: "Razer Naga Classic Edition", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Naga Epic (in-app report on 0.12.1, firmware v1.4, 2026-12-07, no credit given): an
+        // older Naga that works by cable or through its charging dock. Battery (100%, not
+        // charging) and polling (1000 to 500 Hz and back) passed with 0x1f, and every id answers
+        // the firmware read. The usual DPI read (04/85) returned 0x03: OpenRazer gives this
+        // mouse the one-byte command, with 0xFF, so only that pair uses 0xFF here. Nobody has
+        // tried it from this app, so DPI is unverified. Every extended-matrix lighting zone
+        // refused. OpenRazer drives only its scroll light, with older commands the app doesn't
+        // build, so lighting stays hidden. 5600 is OpenRazer's DPI_MAX.
+        // The report didn't say cable or dock, and OpenRazer has this one id for the mouse. The
+        // community usb.ids list names 0x001F the cable and 0x0021 the dock, so this row is the
+        // cable. Unknown: whether the dock's id takes the same commands. It has no row.
+        .init(pid: 0x001F, name: "Razer Naga Epic (Wired)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 5600, transactionId: 0x1f, matrixTransactionId: 0x1f, transactionOverrides: [0x0401: 0xff, 0x0481: 0xff], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, usesOneByteDPI: true),
         // Naga Chroma (in-app report, no credit given): an older wired-only Naga. DPI and
         // polling passed with 0x1f. Its battery read answers zeros. The extended-matrix
         // brightness commands are acknowledged but every zone reads back 0 and nothing
@@ -1240,8 +1257,10 @@ enum RazerDevices {
     /// back after every write and reports a mismatch.
     static func supportsUSBStageEditing(pid: Int) -> Bool {
         guard let info = info(pid: pid) else { return false }
-        return info.connection != .bluetooth && !info.unverified.contains(.dpi) && !info.buttonIgnoresStageTable
+        return info.connection != .bluetooth && !info.unverified.contains(.dpi)
+            && !info.buttonIgnoresStageTable && !info.usesOneByteDPI
     }
+    static func usesOneByteDPI(pid: Int) -> Bool { info(pid: pid)?.usesOneByteDPI ?? false }
     static func singleAxisDPI(pid: Int) -> Bool { info(pid: pid)?.singleAxisDPI ?? false }
     static func ignoresPollingWrites(pid: Int) -> Bool { info(pid: pid)?.ignoresPollingWrites ?? false }
     static func verifiesBrightnessWrite(pid: Int) -> Bool { info(pid: pid)?.verifiesBrightnessWrite ?? false }

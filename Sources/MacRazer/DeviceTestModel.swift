@@ -772,7 +772,10 @@ final class DeviceTestModel: ObservableObject {
     func runDPI() async {
         let probe = maxProbe
         let singleAxis = testedPID.map(RazerDevices.singleAxisDPI(pid:)) ?? false
-        await run(\.dpi, slotted: true) { DeviceTestSteps.dpi($0, maxProbe: probe, singleAxis: singleAxis) }
+        let oneByte = testedPID.map(RazerDevices.usesOneByteDPI(pid:)) ?? false
+        await run(\.dpi, slotted: true) {
+            DeviceTestSteps.dpi($0, maxProbe: probe, singleAxis: singleAxis, oneByte: oneByte)
+        }
     }
 
     func runPolling() async {
@@ -948,6 +951,7 @@ final class DeviceTestModel: ObservableObject {
     private func startStateWatch() {
         stateWatch?.cancel()
         let standard = standardId, matrix = matrixId, overrides = overrides, activeSlot = activeSlot
+        let oneByte = testedPID.map(RazerDevices.usesOneByteDPI(pid:)) ?? false
         stateWatch = Task { [weak self] in
             var last: (dpi: Int?, slot: Int?)?
             var silentRounds = 0
@@ -956,7 +960,7 @@ final class DeviceTestModel: ObservableObject {
                 let state = try? await controller.runDeviceTestStep { device in
                     DeviceTestSteps.mouseState(FixedTransactionChannel(base: device, standard: standard,
                                                                        matrix: matrix, overrides: overrides),
-                                               activeSlot: activeSlot)
+                                               activeSlot: activeSlot, oneByteDPI: oneByte)
                 }
                 guard !Task.isCancelled, let self else { return }
                 if let state, state.dpi != nil || state.slot != nil {

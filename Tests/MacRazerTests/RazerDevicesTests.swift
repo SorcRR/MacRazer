@@ -644,6 +644,45 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x008C), [.battery])
     }
 
+    /// Records what `MouseController.writeDPI` sends.
+    private final class DPITransport: RazerTransport {
+        let productID: Int
+        let productName = "Test", locationID = 0, isBluetooth = false
+        var sent: [RazerReport] = []
+        init(_ pid: Int) { productID = pid }
+        func sendWithRetry(_ report: RazerReport) throws -> RazerReport { sent.append(report); return report }
+        func close() {}
+    }
+
+    /// The Naga Epic, from the 2026-12-07 report: the one mouse on the one-byte DPI command.
+    @MainActor func testNagaEpic() throws {
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x001F), [.dpi, .lighting])
+        XCTAssertTrue(RazerDevices.hasBattery(pid: 0x001F))
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x001F))
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x001F), 5600)
+        XCTAssertEqual(RazerDevices.connection(pid: 0x001F), .wired)
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x001F).map(\.connection), [.wirelessDongle], "its dock")
+        // The report passed battery and polling on 0x1f; OpenRazer sends the DPI pair on 0xFF.
+        func id(_ commandClass: UInt8, _ command: UInt8) -> UInt8 {
+            RazerDevices.transactionId(pid: 0x001F, commandClass: commandClass, commandId: command)
+        }
+        XCTAssertEqual([id(0x07, 0x80), id(0x00, 0x05), id(0x04, 0x01), id(0x04, 0x81)], [0x1f, 0x1f, 0xff, 0xff])
+        XCTAssertEqual(RazerDevices.known.filter(\.usesOneByteDPI).map(\.pid), [0x001F])
+        XCTAssertFalse(RazerDevices.usesOneByteDPI(pid: 0x9999))
+        XCTAssertEqual(PopoverView.defaultStages(maxDPI: 5600), [400, 800, 1600, 3200], "no preset past its maximum")
+        XCTAssertEqual(PopoverView.defaultStages(maxDPI: 6400), [400, 800, 1600, 3200, 6400])
+
+        // What the slider and profiles send, and what they then show.
+        let naga = DPITransport(0x001F)
+        XCTAssertEqual(try MouseController.writeDPI(800, to: naga), 800)
+        XCTAssertEqual(try MouseController.writeDPI(1234, to: naga), 1218)
+        XCTAssertEqual(try MouseController.writeDPI(9000, to: naga), 5600, "no more than it can do")
+        XCTAssertEqual(naga.sent.map(\.commandId), [0x01, 0x01, 0x01])
+        let cobra = DPITransport(0x00DB)
+        XCTAssertEqual(try MouseController.writeDPI(1234, to: cobra), 1234)
+        XCTAssertEqual(cobra.sent.map { $0.serialized() }, [RazerCommands.setDPI(x: 1234, y: 1234).serialized()])
+    }
+
     /// The Mamba Wireless on its cable, from the 2026-11-28 report: lighting missed on slot 2.
     func testMambaWirelessCable() {
         XCTAssertEqual(RazerDevices.connection(pid: 0x0073), .wired)

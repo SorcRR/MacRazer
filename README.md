@@ -131,6 +131,7 @@ says so.
 | Razer Naga Trinity | DPI, DPI stages, polling; lighting and brightness offered but untested on every onboard profile | anonymous reports |
 | Razer Naga Left Handed Edition | DPI, DPI stages, polling, lighting, brightness | anonymous report |
 | Razer Naga Classic Edition | DPI, DPI stages, polling, lighting, brightness | spellbook |
+| Razer Naga Epic (Wired) | Battery, polling; DPI offered but untested, lighting not working yet | anonymous report |
 | Razer Lancehead Tournament Edition | DPI, polling, lighting (side strips too), brightness | fortinmike and an anonymous report |
 | Razer Viper V3 HyperSpeed | Battery, DPI, DPI stages, polling | anonymous report |
 | Razer Basilisk V3 | DPI, DPI stages, polling, lighting, brightness | SuperSpacer54376 |
