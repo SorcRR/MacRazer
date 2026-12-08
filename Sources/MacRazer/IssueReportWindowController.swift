@@ -19,7 +19,7 @@ final class IssueReportWindowController: NSObject, AppWindowPresenter {
         if !isVisible { model.windowWillShow() }
         if window == nil {
             let root = IssueReportView(model: model, onClose: { [weak self] in self?.window?.close() })
-            let hosting = NSHostingController(rootView: root)
+            let hosting = WindowHostingController(rootView: root)
             hosting.sizingOptions = [.preferredContentSize]
             let w = NSWindow(contentViewController: hosting)
             w.title = "Report an Issue"

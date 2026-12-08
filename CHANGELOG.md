@@ -58,6 +58,10 @@ expect rough edges until 1.0.
   place.", or "to hold 1st place" when you're first on the leaderboard.
 
 ### Fixed
+- **Windows grow with what's in them again.** Since 0.12.0 a window could keep its old size
+  when its content got longer, which cut off the rest. In the device test that could hide a
+  question and the buttons below it. A window that grows also moves up now if it would run
+  off the bottom of the screen.
 - **White text in Settings on macOS 13 Ventura.** On the Dark and Razer Green themes the
   Settings window could still show black text, while the popover was already right. The
   other windows get the same fix.

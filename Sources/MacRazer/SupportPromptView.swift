@@ -394,7 +394,7 @@ final class SupportPromptWindowController: NSObject, AppWindowPresenter, NSWindo
         window?.close()
         // As the view words it: without Input Monitoring it leads with the permission.
         let retest = !checkup && mouse.canControl && prompt.isRetest(pid: mouse.pid)
-        let controller = NSHostingController(rootView: SupportPromptView(
+        let controller = WindowHostingController(rootView: SupportPromptView(
             mouse: mouse,
             checkup: checkup,
             retest: retest,
