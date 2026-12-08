@@ -131,7 +131,7 @@ final class DeviceTestModel: ObservableObject {
     @Published private(set) var dpiButtonRun: DpiButtonRun?
     /// The run is listening: time to press. Before that, it's still connecting.
     @Published private(set) var dpiButtonListening = false
-    /// Messages heard since the person was asked to press, so the screen answers a press.
+    /// Messages that could be a press since the person was asked for one, so the screen answers a press.
     @Published private(set) var dpiButtonHeard = 0
     /// A run has started since the reads. Its card then leads the screen: a run swaps the whole
     /// screen out, and back at the bottom of a long one the second run was missed.
@@ -688,7 +688,7 @@ final class DeviceTestModel: ObservableObject {
             return
         }
         // Listening before anything is written: driver mode with no way to hear is no use.
-        let recorder = DpiButtonRecorder(onKept: { [weak self] in
+        let recorder = DpiButtonRecorder(onPress: { [weak self] in
             Task { @MainActor in
                 guard let self, self.dpiButtonListening else { return }
                 self.dpiButtonHeard += 1
@@ -761,9 +761,12 @@ final class DeviceTestModel: ObservableObject {
         dpiButtonListening = false
         // Closed and reset while it ran: the result is for a window that has moved on.
         if stage == .bluetooth, report != nil {
-            if var data {
-                if run == .driver { data.normal = report?.dpiButton?.normal }
-                report?.dpiButton = data
+            if let data {
+                let kept = data.following(report?.dpiButton)
+                if data.driverWrite == .unreadable, kept.driverWrite != .unreadable {
+                    dpiButtonProblem = "This time your mouse didn't answer, so nothing was changed. Wake it and try again."
+                }
+                report?.dpiButton = kept
             } else {
                 dpiButtonProblem = "MacRazer couldn't reach your mouse, so nothing was changed. " + (error ?? "")
             }

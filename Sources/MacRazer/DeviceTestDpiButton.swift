@@ -24,12 +24,22 @@ extension DeviceReport {
 
         /// The driver run got as far as listening.
         var heardInDriverMode: Bool { driver != nil && (driverWrite == .written || driverWrite == .alreadySet) }
-        /// The driver run listened and no message came once the person was asked to press. The
-        /// switch itself makes the mouse send a few, before that. Done pressed too soon looks
+        /// The driver run listened and nothing that could be a press came once the person was
+        /// asked for one (`TraceEvent.couldBePress`). Done pressed too soon looks
         /// the same as a mouse that sends nothing, so the run is offered again.
         var silentInDriverMode: Bool {
             guard heardInDriverMode, let driver, !driver.linkDropped, let askedAt = driver.askedAt else { return false }
-            return !driver.events.contains { $0.ms >= askedAt }
+            return !driver.events.contains { $0.ms >= askedAt && $0.couldBePress }
+        }
+
+        /// This run's data after `earlier`. A driver run carries no normal run of its own, and
+        /// one that couldn't read the mode says nothing, so it doesn't replace one that listened.
+        func following(_ earlier: DpiButtonData?) -> DpiButtonData {
+            guard driver != nil, let earlier else { return self }
+            if driverWrite == .unreadable, earlier.heardInDriverMode { return earlier }
+            var data = self
+            data.normal = earlier.normal
+            return data
         }
     }
 
@@ -71,6 +81,18 @@ extension DeviceReport {
         /// up. The report itself is left out: it carries every movement.
         var button: Int?
         var down: Bool?
+
+        /// False for what the mouse sends without a press: its heartbeat and battery notices,
+        /// and an input report with nothing in it, which the switch to driver mode also causes.
+        var couldBePress: Bool {
+            guard let report, button == nil, let bytes else { return true }
+            let digits = Array(bytes)
+            let raw = stride(from: 0, to: digits.count - 1, by: 2).compactMap { UInt8(String(digits[$0...$0 + 1]), radix: 16) }
+            switch MouseNoticeReport.notice(reportID: report, bytes: raw) {
+            case .heartbeat?, .battery?: return false
+            default: return raw.contains { $0 != 0 && Int($0) != report }
+            }
+        }
     }
 }
 
@@ -83,8 +105,8 @@ final class DpiButtonRecorder: @unchecked Sendable {
 
     private let lock = NSLock()
     private let now: () -> TimeInterval
-    /// Called for each message kept, on whichever thread it came, so the screen can show it.
-    private let onKept: (@Sendable () -> Void)?
+    /// Called for each message kept that could be a press, on whichever thread it came, so the screen can show it.
+    private let onPress: (@Sendable () -> Void)?
     private let start: TimeInterval
     private var events: [DeviceReport.TraceEvent] = []
     private var counts: [Int?: Int] = [:]
@@ -92,9 +114,9 @@ final class DpiButtonRecorder: @unchecked Sendable {
     private var held: Set<Int> = []
 
     init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-         onKept: (@Sendable () -> Void)? = nil) {
+         onPress: (@Sendable () -> Void)? = nil) {
         self.now = now
-        self.onKept = onKept
+        self.onPress = onPress
         start = now()
     }
 
@@ -123,9 +145,10 @@ final class DpiButtonRecorder: @unchecked Sendable {
     func heardOverService(_ bytes: [UInt8]) { add(report: nil, length: bytes.count, bytes: bytes) }
 
     private func add(report: Int?, length: Int, bytes: [UInt8]?, button: Int? = nil, down: Bool? = nil) {
-        if keep(report: report, length: length, bytes: bytes, button: button, down: down) { onKept?() }
+        if keep(report: report, length: length, bytes: bytes, button: button, down: down) { onPress?() }
     }
 
+    /// Whether it was kept and could be a press.
     private func keep(report: Int?, length: Int, bytes: [UInt8]?, button: Int?, down: Bool?) -> Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -134,10 +157,11 @@ final class DpiButtonRecorder: @unchecked Sendable {
             return false
         }
         counts[report, default: 0] += 1
-        events.append(.init(ms: elapsedMs, report: report, length: length,
-                            bytes: bytes.map { DeviceTestSteps.hex($0.prefix(Self.maxBytes)) },
-                            button: button, down: down))
-        return true
+        let event = DeviceReport.TraceEvent(ms: elapsedMs, report: report, length: length,
+                                            bytes: bytes.map { DeviceTestSteps.hex($0.prefix(Self.maxBytes)) },
+                                            button: button, down: down)
+        events.append(event)
+        return event.couldBePress
     }
 
     func finish(_ phase: inout DeviceReport.DpiButtonPhase) {

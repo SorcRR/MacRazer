@@ -169,14 +169,20 @@ final class DpiButtonCheckTests: XCTestCase {
         XCTAssertEqual(phase.events.last?.bytes?.count, DpiButtonRecorder.maxBytes * 2)
     }
 
-    func testTheScreenHearsOfEachMessageKept() {
+    func testTheScreenHearsOfEachPress() {
         let heard = OSAllocatedUnfairLock(initialState: 0)
-        let recorder = DpiButtonRecorder(onKept: { heard.withLock { $0 += 1 } })
+        let recorder = DpiButtonRecorder(onPress: { heard.withLock { $0 += 1 } })
         recorder.heard(reportID: 1, bytes: [1, 9, 9], pointer: [1], keyboard: [])
         recorder.heardButton(1, down: true, reportID: 1)
         XCTAssertEqual(heard.withLock { $0 }, 0, "moving the mouse and clicking Done aren't DPI buttons")
+        recorder.heard(reportID: 4, bytes: [4, 4, 0, 0], pointer: [1], keyboard: [])
+        recorder.heard(reportID: 5, bytes: [5, 5, 0x10, 1], pointer: [1], keyboard: [])
+        recorder.heard(reportID: 5, bytes: [5, 5, 0x31, 14], pointer: [1], keyboard: [])
+        XCTAssertEqual(heard.withLock { $0 }, 0, "an empty report, the heartbeat and the battery aren't either")
+        recorder.heard(reportID: 4, bytes: [4, 4, 0x52, 0], pointer: [1], keyboard: [])
+        XCTAssertEqual(heard.withLock { $0 }, 1)
         for _ in 0..<100 { recorder.heard(reportID: 5, bytes: [5, 2], pointer: [1], keyboard: []) }
-        XCTAssertEqual(heard.withLock { $0 }, DpiButtonRecorder.maxPerSource)
+        XCTAssertEqual(heard.withLock { $0 }, 1 + DpiButtonRecorder.maxPerSource - 2, "only what's kept")
     }
 
     /// As a Cobra HyperSpeed's run came back with Done pressed after three seconds: the switch
@@ -194,6 +200,16 @@ final class DpiButtonCheckTests: XCTestCase {
         data.driver?.events.append(.init(ms: 1900, report: 4, length: 9, bytes: "040452000000000000"))
         XCTAssertFalse(data.silentInDriverMode)
         XCTAssertNil(DeviceTestModel.nextDpiButtonRun(data))
+    }
+
+    func testAFailedRetryKeepsTheRunThatListened() {
+        let first = DeviceReport.DpiButtonData(normal: .init(mode: 0), driver: .init(askedAt: 246), driverWrite: .written, restored: true)
+        XCTAssertEqual(DeviceReport.DpiButtonData(driver: .init(), driverWrite: .unreadable).following(first), first)
+        let retry = DeviceReport.DpiButtonData(driver: .init(mode: 3), driverWrite: .written, restored: true).following(first)
+        XCTAssertEqual(retry.normal, first.normal)
+        XCTAssertEqual(retry.driver?.mode, 3)
+        let normal = DeviceReport.DpiButtonData(normal: .init(mode: 0))
+        XCTAssertEqual(normal.following(nil), normal)
     }
 
     func testTheHeardLineNeverCallsAHoldMissed() {

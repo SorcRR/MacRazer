@@ -685,7 +685,7 @@ struct DeviceTestView: View {
                             reportRow("Buttons not heard", "\(unheard)")
                         }
                         if let data = report.dpiButton {
-                            reportRow("DPI buttons", data.heardInDriverMode ? "Recorded twice" : "Recorded once")
+                            reportRow("DPI buttons", data.silentInDriverMode ? "No press heard in part 2" : data.heardInDriverMode ? "Recorded twice" : "Recorded once")
                         }
                         if let keys = report.buttons.data?.keys {
                             reportRow(report.buttons.outcome == .passed || keys.isEmpty ? "Keys recorded" : "Keys only, no buttons",
