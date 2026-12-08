@@ -274,8 +274,13 @@ enum RazerDevices {
         // credit given) passed DPI, polling and lighting with these ids: LOGO dimmed and turned
         // red, and everything came back. The zone read answers on ZERO_LED and LOGO.
         .init(pid: 0x00A3, name: "Razer Cobra", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 8500, transactionId: 0xff, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
-        // Cobra Pro: OpenRazer's values, the Cobra HyperSpeed's ids. No report yet on the cable.
-        .init(pid: 0x00AF, name: "Razer Cobra Pro (Wired)", unverified: [.battery, .dpi, .polling, .lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobraPro, dischargeCurveModelKey: nil),
+        // Cobra Pro on its cable, from two in-app reports on 0.12.1 (firmware v2.50, 2026-12-06
+        // and 12-07, one with credit Eduard): battery (charging), DPI and stages, polling and
+        // lighting all passed with 0x1f, on onboard slot 1. LOGO and SCROLL dimmed, the red
+        // showed, and everything came back. The second passed with Razer's services running.
+        // SCROLL keeps its own brightness: between Eduard's dongle and cable reports LOGO went
+        // from 18 to 51 and SCROLL stayed at 17, so the slider writes both, on both links.
+        .init(pid: 0x00AF, name: "Razer Cobra Pro (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobraPro, dischargeCurveModelKey: nil),
         // Its dongle, from three in-app reports on 0.12.1 (firmware v2.50, 2026-12-05, one with
         // credit Eduard): battery, DPI and polling passed every time with 0x1f. Lighting passed
         // twice, on onboard slot 1 with no Razer software running: LOGO and SCROLL dimmed, a
@@ -285,7 +290,7 @@ enum RazerDevices {
         // Synapse for Mac installed: MacRazer couldn't change anything then, and everything
         // passed once Synapse was uninstalled. So the miss was Synapse, not the slot. The
         // firmware echoed a 45000 DPI write; 30000 is the vendor spec.
-        .init(pid: 0x00B0, name: "Razer Cobra Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobraPro, dischargeCurveModelKey: nil),
+        .init(pid: 0x00B0, name: "Razer Cobra Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wirelessDongle, silhouette: .cobraPro, dischargeCurveModelKey: nil),
         // OpenRazer uses 0xFF for the Atheris, but 0x1f is what this app was hardware-tested
         // with (README) — verified behavior wins over the reference here.
         .init(pid: 0x0062, name: "Razer Atheris", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 7200, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .atheris, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false),
@@ -366,6 +371,10 @@ enum RazerDevices {
         // software running) all failed: the red never showed, though brightness was raised to
         // 255 first. On v1.7 the dim showed. On v1.3 brightness read 0 before the test, so the
         // lights started off and the dim couldn't show. Lighting stays hidden.
+        // Another 0.12.1 report (2026-12-07, firmware v1.1, no Razer software running) saw
+        // neither the dim nor the red, with slot 3 active and every write sent to slot 1. So
+        // its test now goes to the slot in use (`testsInActiveSlot`). That can't explain the
+        // v1.7 report, where the dim showed and the red didn't.
         .init(pid: 0x0088, name: "Razer Basilisk Ultimate (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its cable (two in-app reports on 0.9.0, firmware v1.3 and v1.8, no credit given):
         // battery (charging), DPI and stages, and polling passed with 0x1f, and every id
@@ -771,8 +780,17 @@ enum RazerDevices {
         // no credit given): battery, DPI and stages, and polling passed with 0x1f. Lighting
         // was skipped. The owner picked "dongle", but OpenRazer (PR 2583) lists 0x00D6 as the
         // cable and 0x00D7 as the dongle. Both were attached and the battery read said
-        // charging, so this row follows OpenRazer. 0x00D7 has no row until a report.
+        // charging, so this row follows OpenRazer.
+        // Two 0.12.1 reports two minutes apart (firmware v2.51, 2026-12-07, likely one owner, on
+        // the cable, slot 1): the first passed lighting, the second saw the dim but not the
+        // red, though every zone acked it. One each way, so lighting stays hidden.
         .init(pid: 0x00D6, name: "Razer Basilisk V3 Pro 35K Phantom Green Edition (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Its dongle (in-app report on 0.12.1, firmware v2.51, 2026-12-07, no credit given):
+        // battery, DPI and stages, and polling passed with 0x1f. Neither the dim nor the red
+        // showed, but with no row the test dimmed only LOGO and SCROLL and sent the red only to
+        // ZERO_LED. The zone read answers on 0x0A too, so it gets the cable's zones, and
+        // lighting waits for a report that uses them.
+        .init(pid: 0x00D7, name: "Razer Basilisk V3 Pro 35K Phantom Green Edition (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Basilisk V3 Pro over its dongle (in-app report on firmware v1.1, no credit given):
         // battery, DPI and stages, polling and lighting all passed with 0x1f. LOGO and SCROLL
         // answer brightness, and both dimmed and came back. 30000 is the vendor spec.
@@ -1348,8 +1366,9 @@ enum RazerDevices {
         // Basilisk V3 Pro 35K: logo and scroll wheel per OpenRazer, and 0x0A answers too.
         0x00CC: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.underglowLed],
         0x00CD: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.underglowLed],
-        // Its Phantom Green Edition, taken to have the same zones until a report says.
+        // Its Phantom Green Edition: the same zones answer, cable and dongle.
         0x00D6: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.underglowLed],
+        0x00D7: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.underglowLed],
         // Lancehead Tournament Edition: logo, scroll wheel and both sides.
         0x0060: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed, Razer.rightSideLed],
         // Basilisk V3 35K: as the V3 Pro 35K, from its report's zone read.
@@ -1376,9 +1395,10 @@ enum RazerDevices {
     /// Models whose device test sends lighting and DPI to the active onboard slot
     /// (`ActiveSlotChannel`), not slot 1. Naga Trinity: its third report had slot 2 of 3
     /// active and saw neither the dim nor the red, though every write was acked and read back.
-    /// Mamba Wireless (cable): the same miss, on slot 2. The app's own traffic still uses
-    /// slot 1, except lighting on the models in `lightsInActiveSlot`.
-    static let testsInActiveSlot: Set<Int> = [0x0067, 0x0073]
+    /// Mamba Wireless (cable): the same miss, on slot 2. Basilisk Ultimate (dongle): the same
+    /// miss, on slot 3. The app's own traffic still uses slot 1, except lighting on the models
+    /// in `lightsInActiveSlot`.
+    static let testsInActiveSlot: Set<Int> = [0x0067, 0x0073, 0x0088]
 
     /// Models whose lighting the app itself reads and writes on the active onboard slot. Naga
     /// Trinity: both reports with slot 2 active saw no change from writes to slot 1. The

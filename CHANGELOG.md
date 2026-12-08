@@ -22,6 +22,8 @@ expect rough edges until 1.0.
 - **Cobra Pro over Bluetooth.** MacRazer now knows the Cobra Pro's Bluetooth ID, so it shows
   the battery there. DPI and lighting answered a Bluetooth test but haven't been set over
   Bluetooth yet, so they wait for a test with the new checks. Thanks to Eduard for the report.
+- **Basilisk V3 Pro 35K Phantom Green Edition on its dongle.** Battery, DPI and polling rate
+  passed a device test. Lighting stays hidden, as on its cable, until a test confirms it.
 - **Viper Mini Signature Edition on its dongle.** Battery, DPI and polling rate passed a
   device test over the dongle, as they did on the cable. It has no lighting.
 - **The Bluetooth test can check DPI and lighting.** After its reads, it offers to run two
@@ -41,9 +43,11 @@ expect rough edges until 1.0.
   "What's sent" first. Only shared if you turned usage stats on.
 
 ### Changed
-- **Cobra Pro on its dongle is fully supported.** Three device tests passed battery, DPI and
-  polling rate. Two passed lighting too: the brightness dimmed and a red landed. The cable
-  still waits for a report.
+- **Cobra Pro is fully supported on its dongle and cable.** Battery, DPI, polling rate and
+  lighting passed device tests on both. Thanks to Eduard and the other owners who sent one.
+- **The Basilisk Ultimate's lighting test uses the profile the mouse is on.** Over the dongle,
+  the test always changed the first onboard profile, so an owner on another one saw nothing.
+  Its lighting controls stay hidden over the dongle until a test confirms them.
 - **Thunderbolt 5 Dock Chroma and Huntsman Mini lighting are confirmed.** Each passed a
   lighting test: the brightness dimmed and came back, and a static red landed. Their cards no
   longer ask for a test. The Huntsman Mini's JP layout still does.
@@ -58,6 +62,8 @@ expect rough edges until 1.0.
   place.", or "to hold 1st place" when you're first on the leaderboard.
 
 ### Fixed
+- **Cobra Pro brightness reaches the scroll wheel.** The slider only moved the logo, and the
+  scroll wheel kept the brightness it had. Both now move together.
 - **White text in Settings on macOS 13 Ventura.** On the Dark and Razer Green themes the
   Settings window could still show black text, while the popover was already right. The
   other windows get the same fix.
