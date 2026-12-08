@@ -616,6 +616,8 @@ final class DeviceTestModel: ObservableObject {
             controller.beginDeviceTest()
             sessionOpen = true
         }
+        // Now, not once the task starts: a second click before then would start a second run.
+        running = true
         bluetoothChecksRan = true
         bluetoothChecksProblem = nil
         // An earlier run's results go: if this one can't reach the mouse, its questions are off
