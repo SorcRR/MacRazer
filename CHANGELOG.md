@@ -9,9 +9,9 @@ expect rough edges until 1.0.
 ### Added
 - **Presents are power-ups.** From Christmas Day until the season ends, each opened present
   can be used once for two minutes of play: the clock runs only while the popover or Settings
-  is open. Every gift is one of three: Slow-mo (characters stay out
-  half as long again), Rush (no wait between peeks) or Lucky (every other peek is Rudolph or
-  Little Krampus). The golden mouse and golden chocolate are all three at once. A running one
+  is open. Every gift is one of three: Slow-mo (characters stay out half as long again), Rush
+  (no wait between peeks) or Lucky (half the peeks, on average, are Rudolph or Little
+  Krampus). The golden mouse and golden chocolate are all three at once. A running one
   shows under the score with its time left; the same kind again adds two minutes.
 - **Viper Mini Signature Edition on its dongle.** Battery, DPI and polling rate passed a
   device test over the dongle, as they did on the cable. It has no lighting.
@@ -46,10 +46,6 @@ expect rough edges until 1.0.
   place.", or "to hold 1st place" when you're first on the leaderboard.
 
 ### Fixed
-- **A crash risk in January's thank-you window.** After each step it resized itself while its
-  backdrop resized it too, a title bar apart; the two could correct each other in a loop until
-  macOS stopped the app. The same fight crashed the new presents window in testing. Now only
-  the backdrop sizes the window.
 - **White text in Settings on macOS 13 Ventura.** On the Dark and Razer Green themes the
   Settings window could still show black text, while the popover was already right. The
   other windows get the same fix.

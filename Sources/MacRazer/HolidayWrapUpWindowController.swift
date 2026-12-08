@@ -45,19 +45,19 @@ final class HolidayWrapUpWindowController: NSObject, AppWindowPresenter, NSWindo
         model.shown()
     }
 
-    /// Asks for the page's size again. Only the content's requested size is set here: the
-    /// window itself is resized by its backdrop container (`AppearanceSettings.track`), which
-    /// adds the title bar and keeps the top edge. Setting the window's frame here as well had
-    /// two owners of its size, a title bar apart, correcting each other in a layout loop: the
-    /// presents window crashed that way.
+    /// The window resized to its page, its top edge where it was.
     private func fitToContent() {
-        guard let hosting else { return }
+        guard let window, let hosting else { return }
         let size = hosting.sizeThatFits(in: NSSize(width: 440, height: 10_000))
-        guard size.height > 0, abs(size.height - hosting.preferredContentSize.height) > 0.5
-                || abs(size.width - hosting.preferredContentSize.width) > 0.5 else { return }
-        hosting.preferredContentSize = size
-        // The container passes it on to the window in its next layout.
-        window?.contentView?.needsLayout = true
+        guard size.height > 0, size != window.contentLayoutRect.size else { return }
+        let frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+        let top = window.frame.maxY
+        window.setFrame(NSRect(x: window.frame.minX, y: top - frame.height, width: frame.width, height: frame.height),
+                        display: true, animate: false)
+        // A tall page shouldn't run off the bottom of a small screen.
+        if let visible = window.screen?.visibleFrame, window.frame.minY < visible.minY {
+            window.setFrameOrigin(NSPoint(x: window.frame.minX, y: visible.minY))
+        }
     }
 
     /// Closed after sending, it's done. Closed without sending, it comes back once on a later day.

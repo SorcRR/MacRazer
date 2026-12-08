@@ -301,13 +301,27 @@ struct PopoverView: View {
     }
 
     /// The Santa leaderboard, Dec 1 to Jan 6, from the score line's link.
-    /// Not in a ScrollView like the other pages: its list scrolls in a box of its own, under
-    /// a header that stays put, with the page's margin below it.
+    /// Not in a ScrollView like the other pages when there's room: its list scrolls in a box of
+    /// its own, under a header that stays put. A short popover (one column, no mouse) scrolls
+    /// the whole page instead, so the cards and the footnote are always in reach.
     private var leaderboardPage: some View {
-        HolidayLeaderboardPage(onBack: { page = .main })
-            .frame(width: subPageWidth)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        GeometryReader { geo in
+            if geo.size.height >= Self.leaderboardPinnedMinHeight {
+                HolidayLeaderboardPage(onBack: { page = .main }, listScrolls: true)
+                    .frame(width: subPageWidth)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            } else {
+                ScrollView {
+                    HolidayLeaderboardPage(onBack: { page = .main }, listScrolls: false)
+                        .frame(width: subPageWidth)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
     }
+
+    /// Room for the header, a join or rename card with its note, a few rows and the footnote.
+    private static let leaderboardPinnedMinHeight: CGFloat = 560
 
     private var profilesPage: some View {
         ScrollView {

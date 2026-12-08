@@ -220,6 +220,7 @@ public struct HolidayScoreLine: View {
         .padding(.top, 4)
     }
 
+    @ViewBuilder
     private var score: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
@@ -236,10 +237,11 @@ public struct HolidayScoreLine: View {
                 .controlSize(.mini)
             Text(breakdown).font(.system(size: 10.5)).foregroundStyle(.secondary)
             Text(next).font(.system(size: 10.5)).foregroundStyle(.secondary)
-            // A present used as a power-up, while it runs.
-            HolidayPowerUpTimers(topPadding: 2)
         }
         .accessibilityElement(children: .combine)
+        // A present used as a power-up, while it runs: its own element, so the score's summary
+        // doesn't change every second as it counts down.
+        HolidayPowerUpTimers(topPadding: 2)
     }
 
     private var link: some View {
@@ -303,7 +305,7 @@ public struct HolidaySettingsRow: View {
                 .toggleStyle(.switch)
                 .tint(HolidayColor.deepRed)
                 // Whenever the popover's presents line can show: brings it back after hiding.
-                if holiday.presentsStage != nil || (!powerUps.unused.isEmpty && !holiday.stillMode) {
+                if holiday.presentsStage != nil || (holiday.isFestive && !powerUps.unused.isEmpty && !holiday.stillMode) {
                     Toggle(isOn: Binding(get: { !presents.hidden }, set: { presents.setHidden(!$0) })) {
                         HStack(spacing: 8) {
                             Image(systemName: "gift").font(.system(size: 12)).foregroundStyle(HolidayColor.red)

@@ -11,7 +11,7 @@ public enum HolidayPowerUp: String, CaseIterable, Sendable {
     case slowMo
     /// No gaps: the next one peeks out straight after.
     case rush
-    /// Every other peek is Rudolph or Little Krampus.
+    /// Half the peeks, on average, are Rudolph or Little Krampus.
     case lucky
 
     public var name: String {
@@ -200,7 +200,11 @@ public final class HolidayPowerUps: ObservableObject {
         let raw = holiday.stored([String: Double].self, "powerups.left") ?? [:]
         left = Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in HolidayPowerUp(rawValue: k).map { ($0, v) } })
             .filter { $0.value > 0 }
-        playingSince = nil
+        // A new season mid-game: the clock goes on running if the game is, from now.
+        let playing = isPlaying
+        stopSaving()
+        playingSince = playing ? holiday.now() : nil
+        if playing { startSaving() }
         #if DEBUG
         // `MACRAZER_HOLIDAY_POWERUP=slowMo` (or rush, lucky) starts one with 1:37 left, as if
         // box 1's present were used, for still renders.
