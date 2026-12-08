@@ -78,6 +78,8 @@ expect rough edges until 1.0.
   mouse's product ID.
 - **The first click after the right-click menu works.** When you opened a window from the
   right-click menu, the first button you pressed in it did nothing.
+- **A window you click stays in front.** With the popover open, clicking another MacRazer
+  window closed the popover and then put that window behind your other apps.
 - **The Bluetooth test's checks can run again.** If you looked away while the lights changed,
   press Run the checks again.
 - **"Show full report" opens when you click its text**, not only the arrow. The same goes for
