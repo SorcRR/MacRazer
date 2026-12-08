@@ -301,15 +301,12 @@ struct PopoverView: View {
     }
 
     /// The Santa leaderboard, Dec 1 to Jan 6, from the score line's link.
+    /// Not in a ScrollView like the other pages: its list scrolls in a box of its own, under
+    /// a header that stays put, with the page's margin below it.
     private var leaderboardPage: some View {
-        ScrollView {
-            HolidayLeaderboardPage(onBack: { page = .main })
-                .frame(width: subPageWidth)
-                .frame(maxWidth: .infinity)
-        }
-        // A margin under the scrolling list, inside the page's height: the rows stop short of
-        // the popover's edge instead of running into it.
-        .padding(.bottom, 12)
+        HolidayLeaderboardPage(onBack: { page = .main })
+            .frame(width: subPageWidth)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var profilesPage: some View {

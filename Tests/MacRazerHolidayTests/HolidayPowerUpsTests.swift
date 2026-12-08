@@ -105,11 +105,24 @@ final class HolidayPowerUpsTests: XCTestCase {
     /// The game starts and stops the clock as the popover opens and closes.
     func testTheGameRunsTheClock() {
         let parts = make()
+        parts.holiday.keep()
         XCTAssertFalse(parts.powerUps.isPlaying)
         parts.game.setVisible(.popover, true)
         XCTAssertTrue(parts.powerUps.isPlaying)
         parts.game.setVisible(.popover, false)
         XCTAssertFalse(parts.powerUps.isPlaying)
+    }
+
+    /// Nothing peeks over the first-open banner: the game, and the power-ups' clock, wait for
+    /// "Keep it".
+    func testNothingPlaysUntilTheBannerIsAnswered() {
+        let parts = make()
+        XCTAssertTrue(parts.holiday.bannerPending)
+        XCTAssertFalse(parts.game.canPlay)
+        parts.game.setVisible(.popover, true)
+        XCTAssertFalse(parts.powerUps.isPlaying)
+        parts.holiday.keep()
+        XCTAssertTrue(parts.game.canPlay)
     }
 
     func testNotWithReduceMotion() throws {

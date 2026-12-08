@@ -22,8 +22,14 @@ expect rough edges until 1.0.
   opened gift, and keeps one height as presents are opened and used. The line stays until Jan 6
   while there are presents to use, and on Christmas Day its gift wiggles every few seconds until
   the first one is opened.
-- **The Santa leaderboard page stops short of the popover's edge** when it scrolls, with a small
-  margin under the list.
+- **The presents line looks like a present:** red wrapping with a gold ribbon and an Open tag,
+  apart from the app's own cards. Opening a present no longer nudges the others sideways or
+  cuts its name off mid-animation.
+- **The Santa leaderboard's list scrolls in its own rounded box,** under a header and your own
+  card that stay put. A short board shows whole.
+- **Nothing peeks until the holiday banner is answered.** Santa and the others, and the "Catch
+  Santa" hint, wait for Keep it, or for the banner to settle on its own. Until then the popover
+  has a question to ask, and nothing should jump out over it.
 - **Cobra Pro on its dongle is fully supported.** Three device tests passed battery, DPI and
   polling rate. Two passed lighting too: the brightness dimmed and a red landed. The cable
   still waits for a report.
@@ -39,6 +45,10 @@ expect rough edges until 1.0.
   place.", or "to hold 1st place" when you're first on the leaderboard.
 
 ### Fixed
+- **A crash risk in January's thank-you window.** After each step it resized itself while its
+  backdrop resized it too, a title bar apart; the two could correct each other in a loop until
+  macOS stopped the app. The same fight crashed the new presents window in testing. Now only
+  the backdrop sizes the window.
 - **White text in Settings on macOS 13 Ventura.** On the Dark and Razer Green themes the
   Settings window could still show black text, while the popover was already right. The
   other windows get the same fix.

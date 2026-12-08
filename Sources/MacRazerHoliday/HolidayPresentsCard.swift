@@ -63,28 +63,35 @@ public struct HolidayPresentsRow: View {
                 HStack(spacing: 10) {
                     WigglingGift(wiggles: wiggles)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(title).font(.system(size: 12.5, weight: .semibold))
-                        Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white)
+                        Text(subtitle).font(.system(size: 11)).foregroundStyle(HolidayColor.blush.opacity(0.9))
                     }
                     Spacer(minLength: 4)
-                    Text("Open").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(HolidayColor.red)
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                    HStack(spacing: 3) {
+                        Text("Open").font(.system(size: 11.5, weight: .bold))
+                        Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .bold))
+                    }
+                    .foregroundStyle(HolidayColor.wine)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(HolidayColor.paleGold, in: Capsule())
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(title). \(subtitle). Open")
             Button(action: hide) {
-                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(HolidayColor.blush.opacity(0.8))
                     .frame(width: 18, height: 18).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Hide the presents")
             .accessibilityLabel("Hide the presents")
         }
-        .padding(.horizontal, 12).padding(.vertical, 9)
+        .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+        .background(WrappingPaper())
+        .clipShape(RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(HolidayColor.paleGold.opacity(0.55), lineWidth: 1))
     }
 
     private var title: String {
@@ -139,6 +146,35 @@ public struct HolidayPresentsRow: View {
     }
 }
 
+/// The presents line's background, like the paper on the presents: red with faint candy
+/// stripes and a gold ribbon across, so it reads as a present, not one of the app's controls.
+private struct WrappingPaper: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [HolidayColor.red, HolidayColor.deepRed], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Canvas { ctx, size in
+                let band: CGFloat = 5
+                var x = -size.height
+                while x < size.width + size.height {
+                    var stripe = Path()
+                    stripe.move(to: CGPoint(x: x, y: size.height))
+                    stripe.addLine(to: CGPoint(x: x + size.height, y: 0))
+                    stripe.addLine(to: CGPoint(x: x + size.height + band, y: 0))
+                    stripe.addLine(to: CGPoint(x: x + band, y: size.height))
+                    stripe.closeSubpath()
+                    ctx.fill(stripe, with: .color(.white.opacity(0.07)))
+                    x += band * 3
+                }
+                // The ribbon, down behind the gift.
+                ctx.fill(Path(CGRect(x: 21.5, y: 0, width: 3, height: size.height)),
+                         with: .color(HolidayColor.paleGold.opacity(0.35)))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// The presents line's gift: a quick shake every few seconds while `wiggles`, still otherwise.
 struct WigglingGift: View {
     let wiggles: Bool
@@ -147,11 +183,12 @@ struct WigglingGift: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !wiggles)) { timeline in
-            Image(systemName: "gift.fill").font(.system(size: 15)).foregroundStyle(HolidayColor.red)
+            Image(systemName: "gift.fill").font(.system(size: 16)).foregroundStyle(HolidayColor.paleGold)
+                .shadow(color: HolidayColor.wine.opacity(0.6), radius: 1, y: 1)
                 .rotationEffect(.degrees(wiggles ? Self.angle(at: timeline.date) : 0), anchor: .bottom)
                 .scaleEffect(wiggles ? Self.scale(at: timeline.date) : 1, anchor: .bottom)
         }
-        .frame(width: 22)
+        .frame(width: 24)
         .accessibilityHidden(true)
     }
 
@@ -182,6 +219,8 @@ public struct HolidayPresentsView: View {
     @State private var openedAt: [Int: Date] = [:]
 
     public static let width: CGFloat = 400
+    /// The window's 18-point margins either side, shared three ways.
+    static let slotWidth: CGFloat = (width - 36) / CGFloat(HolidayPresents.count)
 
     public init() {}
 
@@ -235,9 +274,15 @@ public struct HolidayPresentsView: View {
             NightScene()
             HStack(alignment: .bottom, spacing: 0) {
                 ForEach(0..<HolidayPresents.count, id: \.self) { box in
-                    slot(box, stage: stage).frame(maxWidth: .infinity)
+                    // A fixed width each: the opening box is wider than a still gift, and
+                    // sized by its content the slots shifted sideways while it played.
+                    // A fixed height too, anchored at the bottom: the opening box with its lid
+                    // is taller than the scene, and its extra height now goes up into the sky
+                    // instead of pushing the names down into the strip.
+                    slot(box, stage: stage).frame(width: Self.slotWidth, height: sceneHeight - 10, alignment: .bottom)
                 }
             }
+            .frame(maxWidth: .infinity)
             .padding(.bottom, 10)
         }
         .frame(height: sceneHeight)
@@ -784,7 +829,9 @@ private struct NamePill: View {
         Text(gift.name)
             .font(.system(size: 10, weight: .semibold))
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            // Its own width, wider than the box if it must: squeezed to the opening box's
+            // width it showed cut off until the opening finished.
+            .fixedSize()
             .foregroundStyle(gift.rarity == .regular ? Color.white : HolidayColor.ink)
             .padding(.horizontal, 7).padding(.vertical, 2.5)
             .background(gift.rarity == .regular ? AnyShapeStyle(stripFill.opacity(0.88)) : AnyShapeStyle(HolidayColor.paleGold),

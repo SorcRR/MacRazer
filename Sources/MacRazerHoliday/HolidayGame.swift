@@ -88,9 +88,9 @@ public final class HolidayGame: ObservableObject {
         load()
         // A turn later: @Published sends before the property changes, so reading `isFestive`
         // straight away would see the old value.
-        holiday.$isFestive.combineLatest(holiday.$stillMode)
+        holiday.$isFestive.combineLatest(holiday.$stillMode, holiday.$bannerPending)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _, _ in MainActor.assumeIsolated { self?.restartAll() } }
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.restartAll() } }
             .store(in: &cancellables)
         // A new season starts at zero: the stored values are per season.
         holiday.$storageSeason.removeDuplicates().dropFirst()
@@ -99,6 +99,11 @@ public final class HolidayGame: ObservableObject {
     }
 
     public var level: Int { HolidayGameRules.level(for: score) }
+
+    /// Whether characters may come out at all: decorations on and moving, and the first-open
+    /// banner answered (or settled on its own). Until then the popover has a question to ask,
+    /// and nothing peeks over it.
+    public var canPlay: Bool { holiday.isFestive && !holiday.stillMode && !holiday.bannerPending }
 
     // MARK: What the views tell the game
 
@@ -165,7 +170,7 @@ public final class HolidayGame: ObservableObject {
     private func restart(_ surface: HolidaySurface) {
         loops[surface]?.cancel()
         loops[surface] = nil
-        guard holiday.isFestive, !holiday.stillMode, visibleSurfaces.contains(surface) else {
+        guard canPlay, visibleSurfaces.contains(surface) else {
             if let peek, !peekIsPinned, spots[peek.spot]?.surface == surface { self.peek = nil }
             return
         }
@@ -233,8 +238,8 @@ public final class HolidayGame: ObservableObject {
     /// open surface: never off season. It only notes the time; the event goes on untouched.
     private func updateClickMonitor() {
         // The power-ups' clock runs exactly while the game can: the same test.
-        powerUps?.setPlaying(!(visibleSurfaces.isEmpty || !holiday.isFestive || holiday.stillMode))
-        if visibleSurfaces.isEmpty || !holiday.isFestive || holiday.stillMode {
+        powerUps?.setPlaying(canPlay && !visibleSurfaces.isEmpty)
+        if visibleSurfaces.isEmpty || !canPlay {
             if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
             clickMonitor = nil
         } else if clickMonitor == nil {

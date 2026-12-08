@@ -144,8 +144,9 @@ public struct HolidayScoreLine: View {
                     }
                 }
                 .padding(.horizontal, 4)
-            } else if !holiday.stillMode {
-                // Still mode (Reduce Motion, Low Power) has no characters to catch.
+            } else if game.canPlay {
+                // Not while the first-open banner waits for an answer, and not in still mode
+                // (Reduce Motion, Low Power): no characters to catch then.
                 hint
             }
         }

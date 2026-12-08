@@ -55,7 +55,7 @@ extension HolidayGift {
     public var powerUpName: String {
         let names = powerUps.map(\.name)
         guard names.count > 1 else { return names.first ?? "" }
-        return names.dropLast().joined(separator: ", ") + " and " + names.last!
+        return names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "")
     }
 }
 

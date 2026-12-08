@@ -4,7 +4,7 @@
 import SwiftUI
 
 /// The popover's leaderboard page: join with a festive name, then every player and your own
-/// place. The popover scrolls the page once the list is taller than it. The board is fetched
+/// place. A long list scrolls in its own box under the page's header. The board is fetched
 /// when the page opens, never in the background.
 public struct HolidayLeaderboardPage: View {
     @ObservedObject private var holiday = Holiday.shared
@@ -37,7 +37,7 @@ public struct HolidayLeaderboardPage: View {
             }
         }
         .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { board.setPageVisible(true) }
         .onDisappear { board.setPageVisible(false) }
     }
@@ -265,23 +265,48 @@ public struct HolidayLeaderboardPage: View {
     }
 
     /// Lazy: a long board builds only the rows scrolled into view.
+    /// The players, in a rounded box. A short board shows whole; a long one scrolls inside the
+    /// box, so the page's header and your own card stay put and the list's corners stay round.
     private var rows: some View {
-        LazyVStack(spacing: 0) {
-            ForEach(board.visibleRows, id: \.player.id) { row in
-                if row.gapAbove {
-                    Image(systemName: "ellipsis").font(.system(size: 10)).foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity).padding(.vertical, 4)
-                        .accessibilityHidden(true)
+        Group {
+            if board.visibleRows.count <= Self.wholeUpTo {
+                ViewThatFits(in: .vertical) {
+                    rowList(lazy: false)
+                    ScrollView { rowList(lazy: true) }
                 }
-                LeaderboardRow(rank: row.rank, player: row.player, expanded: expanded == row.player.id) {
-                    withAnimation(holiday.stillMode ? nil : .easeOut(duration: 0.18)) {
-                        expanded = expanded == row.player.id ? nil : row.player.id
-                    }
+            } else {
+                ScrollView { rowList(lazy: true) }
+            }
+        }
+        .background(Color.primary.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// Up to this many rows are measured whole to see if they fit; past it, the list scrolls.
+    private static let wholeUpTo = 30
+
+    @ViewBuilder
+    private func rowList(lazy: Bool) -> some View {
+        if lazy {
+            LazyVStack(spacing: 0) { rowItems }.padding(4)
+        } else {
+            VStack(spacing: 0) { rowItems }.padding(4)
+        }
+    }
+
+    private var rowItems: some View {
+        ForEach(board.visibleRows, id: \.player.id) { row in
+            if row.gapAbove {
+                Image(systemName: "ellipsis").font(.system(size: 10)).foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 4)
+                    .accessibilityHidden(true)
+            }
+            LeaderboardRow(rank: row.rank, player: row.player, expanded: expanded == row.player.id) {
+                withAnimation(holiday.stillMode ? nil : .easeOut(duration: 0.18)) {
+                    expanded = expanded == row.player.id ? nil : row.player.id
                 }
             }
         }
-        .padding(4)
-        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var footnote: some View {
