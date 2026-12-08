@@ -176,11 +176,11 @@ says so.
 | Razer Naga X | DPI, DPI stages, polling; lighting not working yet | anonymous report |
 | Razer Basilisk Ultimate (wired + wireless) | Battery, DPI, DPI stages, polling; lighting and brightness on the cable (over the dongle it waits on a clear result) | anonymous reports |
 | Razer Basilisk | DPI, DPI stages, polling, lighting, brightness | anonymous reports |
-| Razer DeathAdder V2 Mini | DPI, DPI stages, polling; lighting not confirmed yet | anonymous reports |
+| Razer DeathAdder V2 Mini | DPI, DPI stages, polling, lighting, brightness | anonymous reports |
 | Razer Basilisk V3 Pro 35K (Wireless) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous reports |
-| Razer Basilisk V3 Pro 35K (Wired) | Battery, DPI, DPI stages, polling; lighting not confirmed yet | anonymous reports |
-| Razer Basilisk V3 Pro 35K Phantom Green Edition (Wired) | Battery, DPI, DPI stages, polling; lighting not tried yet | anonymous report |
-| Razer Mamba Elite | DPI, DPI stages, polling; lighting not confirmed yet | mikey-vivedia and anonymous reports |
+| Razer Basilisk V3 Pro 35K (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous reports |
+| Razer Basilisk V3 Pro 35K Phantom Green Edition (wired + wireless) | Battery, DPI, DPI stages, polling; lighting not confirmed yet | anonymous reports |
+| Razer Mamba Elite | DPI, DPI stages, polling, lighting, brightness | mikey-vivedia and anonymous reports |
 | Razer Basilisk Essential | DPI, polling, lighting, brightness; its DPI button keeps its own stages | anonymous reports |
 | Razer Basilisk V3 Pro 35K (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous reports |
 | Razer Basilisk V4 HyperSpeed (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous report |
@@ -189,7 +189,7 @@ says so.
 | Razer DeathAdder Essential (2018) | DPI, polling, brightness (its one light is green only) | anonymous report |
 | Razer DeathAdder Essential (White Edition) | DPI, polling, brightness (its one light is white only) | anonymous report |
 | Razer Cobra | DPI, DPI stages, polling, lighting and brightness (wired only, no battery) | anonymous reports |
-| Razer Cobra Pro (wireless) | Battery, DPI, DPI stages, polling, lighting and brightness over the dongle; the cable is untested | Eduard and anonymous reports |
+| Razer Cobra Pro (wired + wireless) | Battery, DPI, DPI stages, polling, lighting, brightness | Eduard and anonymous reports |
 | Any other Razer mouse | Nothing; detected and named, controls attempted | — |
 
 An unverified mouse is not a broken one. Detection and naming work for any Razer mouse, and

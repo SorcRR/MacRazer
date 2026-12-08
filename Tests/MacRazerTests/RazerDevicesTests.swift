@@ -899,11 +899,10 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x005C))
         XCTAssertFalse(RazerDevices.fixedColor(pid: 0x005C), "the red showed")
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x005C), [Razer.logoLed, Razer.scrollLed])
-        // Basilisk V3 Pro 35K Phantom Green Edition: OpenRazer's cable id, lighting not tried.
+        // Basilisk V3 Pro 35K Phantom Green Edition: OpenRazer's cable id, lighting one pass and one miss.
         XCTAssertEqual(RazerDevices.connection(pid: 0x00D6), .wired)
         XCTAssertEqual(RazerDevices.unverified(pid: 0x00D6), [.lighting])
         XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00D6))
-        XCTAssertNil(RazerDevices.info(pid: 0x00D7), "its dongle has no report yet")
     }
 
     /// The reports of 2026-11-23 and 11-24.
@@ -956,13 +955,31 @@ final class RazerDevicesTests: XCTestCase {
         }
     }
 
+    /// The reports of 2026-12-06 and 12-07.
+    func testMiceFromTheDecemberSeventhReports() {
+        // Cobra Pro cable: two full passes. The slider moves the scroll wheel too, on both links.
+        XCTAssertEqual(RazerDevices.support(pid: 0x00AF), .full)
+        for pid in [0x00AF, 0x00B0] {
+            XCTAssertEqual(RazerDevices.brightnessLeds(pid: pid), [Razer.logoLed, Razer.scrollLed])
+        }
+        // Phantom Green 35K dongle: new, the cable's zones, lighting still to confirm.
+        XCTAssertEqual(RazerDevices.connection(pid: 0x00D7), .wirelessDongle)
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00D7), [.lighting])
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00D7))
+        XCTAssertEqual(RazerDevices.effectLeds(pid: 0x00D7), RazerDevices.effectLeds(pid: 0x00D6))
+        XCTAssertTrue(RazerDevices.isCable(0x00D6, ofDongle: 0x00D7))
+        // Basilisk Ultimate dongle: missed on slot 3, so its test goes to the slot in use. The
+        // app's own lighting doesn't.
+        XCTAssertTrue(RazerDevices.testsInActiveSlot.contains(0x0088))
+        XCTAssertFalse(RazerDevices.lightsInActiveSlot.contains(0x0088))
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x0088), [.lighting])
+    }
+
     func testMiceFromTheDecemberFifthReports() {
-        // Cobra Pro dongle: three passes of battery, DPI and polling, two of lighting. The
-        // cable has no report yet.
+        // Cobra Pro dongle: three passes of battery, DPI and polling, two of lighting.
         XCTAssertEqual(RazerDevices.support(pid: 0x00B0), .full)
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x00B0))
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00B0), 30000, "the 45000 echo doesn't raise it")
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x00AF), [.battery, .dpi, .polling, .lighting])
         // Viper Mini Signature Edition dongle: same as its cable, no lighting.
         XCTAssertEqual(RazerDevices.support(pid: 0x009F), .full)
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x009F), [.lighting])
