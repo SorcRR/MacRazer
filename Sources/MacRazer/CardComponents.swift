@@ -114,6 +114,63 @@ struct RazerProminentButtonStyle: ButtonStyle {
     }
 }
 
+/// A button that runs a test step again: bigger than a plain button, Razer-green tinted with
+/// green text and a circular-arrow icon, so it stands out without competing with the filled
+/// green button for the main action.
+struct RerunButton: View {
+    let title: String
+    /// In a footer it takes the height of the buttons beside it.
+    var inFooter = false
+    let action: () -> Void
+
+    init(_ title: String, inFooter: Bool = false, action: @escaping () -> Void) {
+        self.title = title
+        self.inFooter = inFooter
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: "arrow.clockwise")
+                .font(.system(size: 13, weight: .semibold))
+        }
+        .buttonStyle(RerunButtonStyle(inFooter: inFooter))
+    }
+}
+
+struct RerunButtonStyle: ButtonStyle {
+    var inFooter = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        StyledButton(configuration: configuration, inFooter: inFooter)
+    }
+
+    private struct StyledButton: View {
+        let configuration: Configuration
+        let inFooter: Bool
+        @Environment(\.controlSize) private var controlSize
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.isFocused) private var isFocused
+
+        var body: some View {
+            // In a footer it matches the height of the buttons beside it, large or regular, so
+            // the row lines up. Elsewhere it's taller than a regular button, to stand out.
+            let large = controlSize == .large
+            let shape = RoundedRectangle(cornerRadius: inFooter ? (large ? 7 : 6) : 8, style: .continuous)
+            configuration.label
+                .foregroundStyle(Color.razerGreenText)
+                .padding(.horizontal, inFooter ? (large ? 14 : 10) : 16)
+                .padding(.vertical, inFooter ? (large ? 5 : 2) : 8)
+                .background(Color.razerGreen.opacity(configuration.isPressed ? 0.28 : 0.16), in: shape)
+                .overlay(shape.strokeBorder(Color.razerGreen.opacity(0.55), lineWidth: 1))
+                .hoverHighlight(shape)
+                .opacity(isEnabled ? 1 : 0.45)
+                .overlay(shape.inset(by: -2).stroke(Color.accentColor.opacity(isFocused ? 0.8 : 0), lineWidth: 2.5))
+                .contentShape(shape)
+        }
+    }
+}
+
 /// Small secondary-styled section heading used inside cards.
 func sectionLabel(_ text: String, _ symbol: String) -> some View {
     Label(text, systemImage: symbol)

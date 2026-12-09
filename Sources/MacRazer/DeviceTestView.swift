@@ -251,7 +251,11 @@ struct DeviceTestView: View {
                             .font(.system(size: 12)).foregroundStyle(Color.batteryMid)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Button(model.bluetoothChecksProblem == nil ? "Run the checks" : "Try again") { model.startBluetoothChecks() }
+                    if model.bluetoothChecksProblem == nil {
+                        Button("Run the checks") { model.startBluetoothChecks() }
+                    } else {
+                        RerunButton("Try again") { model.startBluetoothChecks() }
+                    }
                 }
             }
         } else if model.bluetoothChecksRan {
@@ -304,7 +308,7 @@ struct DeviceTestView: View {
                         reportRow("DPI button", Self.dpiButtonSummary(data), color: data.presses.both ? .razerGreenText : .secondary)
                         Text(Self.dpiButtonResult(data))
                             .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        if model.offersDpiButtonCheck { Button("Try again") { model.startDpiButtonCheck() } }
+                        if model.offersDpiButtonCheck { RerunButton("Try again") { model.startDpiButtonCheck() } }
                     }
                 }
             } else {
@@ -449,7 +453,7 @@ struct DeviceTestView: View {
             }
             outcomeRow("Battery", record.outcome)
             reportNote("Plug in the cable now and check again to see charging detected.")
-            Button("Check again") { Task { await model.runBattery() } }
+            RerunButton("Check again") { Task { await model.runBattery() } }
         }
     }
 
@@ -843,7 +847,7 @@ struct DeviceTestView: View {
                     .keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
             case .review where model.sendState == .sent:
                 // The next step the screen asks for comes first.
-                if model.otherLink != nil { Button("Test again") { model.testAgain() } }
+                if model.otherLink != nil { RerunButton("Test again", inFooter: true) { model.testAgain() } }
                 Link(destination: ProjectLinks.tip) {
                     Label {
                         Text("Leave a tip")
