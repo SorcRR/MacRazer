@@ -286,10 +286,11 @@ struct DeviceTestView: View {
                 if let error = report.lighting.error { reportNote(error) }
             }
             if model.offersBluetoothChecksAgain {
-                HStack {
-                    Button("Run the checks again") { model.startBluetoothChecks() }
+                HStack(spacing: 12) {
+                    RerunButton("Run the checks again") { model.startBluetoothChecks() }
                     Text("Missed the lights? They can change once more.")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
