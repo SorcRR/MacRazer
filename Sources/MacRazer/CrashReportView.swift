@@ -58,7 +58,7 @@ struct CrashReportView: View {
             row("macOS", model.report.os)
             if let exception = model.report.exception { row("Problem", exception) }
             if let place = model.whereItCrashed { row("Where", place) }
-            DisclosureGroup("Show exactly what's sent") {
+            ClickableDisclosure("Show exactly what's sent") {
                 ScrollView {
                     Text(CrashReportOutput.json(model.finalReport()))
                         .font(.system(size: 10, design: .monospaced))

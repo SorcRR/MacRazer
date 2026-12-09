@@ -565,7 +565,7 @@ struct SettingsView: View {
                 + "connect a new mouse. It helps me decide which mice to support next.",
             isOn: Binding(get: { usageStats.consent == .granted }, set: { usageStats.setConsent($0) })
         ) {
-            DisclosureGroup("What's sent") {
+            ClickableDisclosure("What's sent") {
                 UsageStatsJSON(ping: usageStats.preview)
                     .padding(.top, 4)
             }

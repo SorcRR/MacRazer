@@ -83,6 +83,18 @@ expect rough edges until 1.0.
 - **White text in Settings on macOS 13 Ventura.** On the Dark and Razer Green themes the
   Settings window could still show black text, while the popover was already right. The
   other windows get the same fix.
+- **Bluetooth test reports list only your mouse.** They also listed every other Bluetooth
+  keyboard, mouse or similar device connected to the Mac, by name, and that name often has
+  yours in it. With a second Bluetooth mouse connected, the report could also carry that
+  mouse's product ID.
+- **The first click after the right-click menu works.** When you opened a window from the
+  right-click menu, the first button you pressed in it did nothing.
+- **A window you click stays in front.** With the popover open, clicking another MacRazer
+  window closed the popover and then put that window behind your other apps.
+- **The Bluetooth test's checks can run again.** If you looked away while the lights changed,
+  press Run the checks again.
+- **"Show full report" opens when you click its text**, not only the arrow. The same goes for
+  "What's sent" in Settings and in crash reports.
 - **A possible crash after Check for Updates.** Choosing it from the right-click menu opened
   the popover in a way that could make MacRazer quit a moment later, if macOS hit an error
   while opening it. Crash reports now also include the last such error, so the cause of a

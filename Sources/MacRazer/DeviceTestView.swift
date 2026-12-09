@@ -298,6 +298,100 @@ struct DeviceTestView: View {
                 outcomeRow("Lighting", report.lighting.outcome)
                 if let error = report.lighting.error { reportNote(error) }
             }
+            if model.offersBluetoothChecksAgain {
+                HStack(spacing: 12) {
+                    RerunButton("Run the checks again") { model.startBluetoothChecks() }
+                    Text("Missed the lights? They can change once more.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private var dpiButton: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            stepTitle("DPI button", changes: true)
+            if model.dpiButtonListening {
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        pressRow("Tap the DPI button once.", done: model.dpiButtonPresses.taps > 0)
+                        pressRow("Hold it for two seconds, then let go.", done: model.dpiButtonPresses.holds > 0)
+                        Text(Self.dpiButtonPrompt(model.dpiButtonPresses))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(model.dpiButtonPresses == .init() ? Color.secondary : Color.razerGreenText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                reportNote("The button won't change the DPI for now. If MacRazer doesn't hear a press, press Done anyway. That's useful to know too.")
+            } else if model.dpiButtonRunning {
+                reportRunning("Switching your mouse's mode. Leave it on…")
+            } else if let data = model.report?.dpiButton {
+                card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        reportRow("DPI button", Self.dpiButtonSummary(data), color: data.presses.both ? .razerGreenText : .secondary)
+                        Text(Self.dpiButtonResult(data))
+                            .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        if model.offersDpiButtonCheck { RerunButton("Try again") { model.startDpiButtonCheck() } }
+                    }
+                }
+            } else {
+                reportNote("This shows whether your mouse's DPI button could be remapped. MacRazer asks the mouse to hand the button to your Mac, listens while you press it, then switches the mouse back.")
+                card {
+                    Text("This may not have been tried on your model, and it could drop the Bluetooth connection. If the DPI button stops working afterwards, switch the mouse off and on.")
+                        .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                }
+                reportNote("No DPI button on your mouse? Press Skip.")
+            }
+            if !model.dpiButtonRunning, let problem = model.dpiButtonProblem { reportWarning(problem) }
+        }
+    }
+
+    private func pressRow(_ text: String, done: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(done ? Color.razerGreenText : .secondary)
+                .accessibilityHidden(true)
+            Text(text).font(.system(size: 13, weight: .semibold))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(done ? "Heard" : "Not heard yet")
+    }
+
+    /// The answer to each press while the DPI button check listens.
+    nonisolated static func dpiButtonPrompt(_ presses: DeviceReport.DpiButtonPresses) -> String {
+        switch (presses.taps, presses.holds) {
+        case (0, 0): return "Listening…"
+        case (1, 0): return "Heard your tap. Now hold the button."
+        case (_, 0): return "That came through as a tap. Keep the button down longer."
+        case (0, _): return "Heard your hold. Now tap the button."
+        default: return "Heard both. If your mouse has another DPI button, press that one too. Then press Done."
+        }
+    }
+
+    nonisolated static func dpiButtonSummary(_ data: DeviceReport.DpiButtonData) -> String {
+        guard data.listened else { return data.driverWrite == .unreadable ? "Mouse didn't answer" : "Mode not supported" }
+        switch (data.presses.taps > 0, data.presses.holds > 0) {
+        case (true, true): return "Tap and hold recorded"
+        case (true, false): return "Tap recorded, no hold"
+        case (false, true): return "Hold recorded, no tap"
+        case (false, false): return "No press heard"
+        }
+    }
+
+    nonisolated static func dpiButtonResult(_ data: DeviceReport.DpiButtonData) -> String {
+        if data.driverWrite == .unreadable { return "Nothing was changed. Wake your mouse and try again, or press Next to go on." }
+        if data.restored == false {
+            return "MacRazer couldn't confirm your mouse is back in its normal mode. Switch the mouse off and on to be sure."
+        }
+        if data.driver?.linkDropped == true { return "Your mouse went off Bluetooth in that mode. That's useful to know, and it's in the report." }
+        guard data.listened else { return "Your mouse didn't switch modes. That's useful to know, and it's in the report." }
+        let back = "Your mouse is back in its normal mode."
+        switch (data.presses.taps > 0, data.presses.holds > 0) {
+        case (true, true): return back
+        case (true, false): return back + " To record both, try again: tap the button once, then keep it down for two full seconds."
+        case (false, true): return back + " To record both, try again: tap the button briefly, then hold it."
+        case (false, false): return back + " You can try again. If it stays silent, that's useful to know too."
         }
     }
 
@@ -713,7 +807,7 @@ struct DeviceTestView: View {
                 }
                 if let warning = report.software.flatMap(Self.softwareWarning) { reportWarning(warning) }
                 reportNote("The report also names any Razer apps or apps that watch mouse buttons running on this Mac. With keys recorded, it names any app that sent one. Nothing else about your apps. A GitHub issue names only Razer's.")
-                DisclosureGroup("Show full report") {
+                ClickableDisclosure("Show full report") {
                     ScrollView {
                         Text(DeviceReportOutput.json(report, forPublic: true))
                             .font(.system(size: 10, design: .monospaced))
