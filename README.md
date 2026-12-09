@@ -128,9 +128,10 @@ says so.
 | Razer Naga Pro (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous report |
 | Razer Naga V3 Pro (Wireless) | Battery, DPI, DPI stages, polling, lighting, brightness | [@chris-agnew](https://github.com/chris-agnew) |
 | Razer Naga V3 Pro (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | [@chris-agnew](https://github.com/chris-agnew) |
-| Razer Naga Trinity | DPI, DPI stages, polling (lighting is hidden until a device test shows it changing) | anonymous reports |
+| Razer Naga Trinity | DPI, DPI stages, polling; lighting and brightness offered but untested on every onboard profile | anonymous reports |
 | Razer Naga Left Handed Edition | DPI, DPI stages, polling, lighting, brightness | anonymous report |
 | Razer Naga Classic Edition | DPI, DPI stages, polling, lighting, brightness | spellbook |
+| Razer Naga Epic (Wired) | Battery, polling; DPI offered but untested, lighting not working yet | anonymous report |
 | Razer Lancehead Tournament Edition | DPI, polling, lighting (side strips too), brightness | fortinmike and an anonymous report |
 | Razer Viper V3 HyperSpeed | Battery, DPI, DPI stages, polling | anonymous report |
 | Razer Basilisk V3 | DPI, DPI stages, polling, lighting, brightness | SuperSpacer54376 |
@@ -163,7 +164,7 @@ says so.
 | Razer Viper Ultimate (Wired) | Battery, DPI, polling, lighting | anonymous report |
 | Razer Taipan | DPI, polling; lighting not working yet | anonymous report |
 | Razer Basilisk V4 HyperSpeed (wired + wireless) | Battery, DPI, DPI stages; polling confirmed on the cable, not yet over the dongle | anonymous reports |
-| Razer Viper V4 Pro (wired + wireless) | Battery, DPI, DPI stages; polling up to 8000 Hz on the cable; over the dongle the rate doesn't change yet, so the picker is hidden there | Robotxm, Kartas and an anonymous report |
+| Razer Viper V4 Pro (wired + wireless) | Battery, DPI, DPI stages, polling up to 8000 Hz (over the dongle, three tests set the rate from 1000 Hz; one owner's mouse kept 8000 Hz) | Robotxm, Kartas and an anonymous report |
 | Razer Viper 8KHz | DPI, DPI stages, polling up to 8000 Hz, lighting, brightness (wired only) | anonymous reports |
 | Razer Basilisk V4 Pro (wired + wireless) | Battery, DPI, DPI stages, polling up to 8000 Hz, lighting, brightness | by_hlz, Maude and anonymous reports |
 | Razer Mouse Dock Pro (with a Naga V3 Pro or Basilisk V4 HyperSpeed) | Battery, DPI, polling up to 8000 Hz; lighting and brightness with a Naga V3 Pro (the dock lights only what the mouse has) | maesta2, Kartas and an anonymous report |
@@ -175,18 +176,20 @@ says so.
 | Razer Naga X | DPI, DPI stages, polling; lighting not working yet | anonymous report |
 | Razer Basilisk Ultimate (wired + wireless) | Battery, DPI, DPI stages, polling; lighting and brightness on the cable (over the dongle it waits on a clear result) | anonymous reports |
 | Razer Basilisk | DPI, DPI stages, polling, lighting, brightness | anonymous reports |
-| Razer DeathAdder V2 Mini | DPI, DPI stages, polling; lighting not confirmed yet | anonymous reports |
+| Razer DeathAdder V2 Mini | DPI, DPI stages, polling, lighting, brightness | anonymous reports |
 | Razer Basilisk V3 Pro 35K (Wireless) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous reports |
-| Razer Basilisk V3 Pro 35K (Wired) | Battery, DPI, DPI stages, polling; lighting not confirmed yet | anonymous reports |
-| Razer Basilisk V3 Pro 35K Phantom Green Edition (Wired) | Battery, DPI, DPI stages, polling; lighting not tried yet | anonymous report |
-| Razer Mamba Elite | DPI, DPI stages, polling; lighting not confirmed yet | mikey-vivedia and anonymous reports |
+| Razer Basilisk V3 Pro 35K (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous reports |
+| Razer Basilisk V3 Pro 35K Phantom Green Edition (wired + wireless) | Battery, DPI, DPI stages, polling; lighting not confirmed yet | anonymous reports |
+| Razer Mamba Elite | DPI, DPI stages, polling, lighting, brightness | mikey-vivedia and anonymous reports |
 | Razer Basilisk Essential | DPI, polling, lighting, brightness; its DPI button keeps its own stages | anonymous reports |
 | Razer Basilisk V3 Pro 35K (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous reports |
 | Razer Basilisk V4 HyperSpeed (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous report |
+| Razer Cobra Pro (Bluetooth) | Battery; DPI and lighting not tried yet | Eduard |
 | Razer Pro Click V2 Vertical Edition (wired + wireless) | Battery, DPI, DPI stages, polling, a static color, effects (it has no brightness) | [@k6n7frbrtc-hub](https://github.com/k6n7frbrtc-hub), tekumara and an anonymous report |
 | Razer DeathAdder Essential (2018) | DPI, polling, brightness (its one light is green only) | anonymous report |
 | Razer DeathAdder Essential (White Edition) | DPI, polling, brightness (its one light is white only) | anonymous report |
-| Razer Cobra, Cobra Pro (wired + wireless) | Nothing; same protocol family, values from OpenRazer | — |
+| Razer Cobra | DPI, DPI stages, polling, lighting and brightness (wired only, no battery) | anonymous reports |
+| Razer Cobra Pro (wired + wireless) | Battery, DPI, DPI stages, polling, lighting, brightness | Eduard and anonymous reports |
 | Any other Razer mouse | Nothing; detected and named, controls attempted | — |
 
 An unverified mouse is not a broken one. Detection and naming work for any Razer mouse, and
@@ -201,7 +204,8 @@ already verified, the test lists what works and offers to check only what's miss
 says which of the mouse's other connections (cable, dongle, Bluetooth) still need a report. On
 a verified mouse the item reads **Test This Mouse…**. The window says no test is needed, but you
 can still run one to confirm it works on your firmware. The full
-test needs the dongle or a cable. A mouse on Bluetooth gets a shorter test that only reads.
+test needs the dongle or a cable. A mouse on Bluetooth gets a shorter test. It reads first,
+then offers to check DPI and lighting. Then it can record what the DPI button sends.
 
 You don't have to find the menu item. When an unverified mouse connects by cable or dongle,
 MacRazer asks once, when no other window is open. A partly verified mouse is asked about just

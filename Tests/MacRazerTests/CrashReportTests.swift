@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Part of MacRazer, a control app for Razer mice on macOS. See LICENSE and NOTICE.md.
 
+import ExceptionNote
 import XCTest
 @testable import MacRazer
 
@@ -119,6 +120,93 @@ final class CrashReportParserTests: XCTestCase {
     }
 }
 
+final class ExceptionNoteTests: XCTestCase {
+    private let thrown = ExceptionNote.date("2026-12-07 18:48:13.9120 -0800")!
+
+    private func text(_ reason: String? = "view has no window") -> String {
+        ExceptionNoteText(NSException(name: .invalidArgumentException, reason: reason), thrown)
+    }
+
+    /// A crash log from a run launched a minute before `thrown`, with macOS's marker thread.
+    private func ips(launch: String = "2026-12-07 18:47:13.0000 -0800", marker: Bool = true,
+                     asi: String? = nil, logged: Bool = false) throws -> Data {
+        let parts = CrashFixture.ips(asi: asi).split(separator: UInt8(ascii: "\n"), maxSplits: 1)
+        var body = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(parts[1])) as? [String: Any])
+        body["pid"] = 812
+        body["procLaunch"] = launch
+        body["captureTime"] = "2026-12-07 18:48:14.0142 -0800"
+        if marker {
+            body["threads"] = (body["threads"] as! [[String: Any]]) + [[
+                "id": 3, "name": "HIE: M_ 79ba824916e37f12 2026-12-07 18:48:13.913",
+                "frames": [["symbol": "SOME_OTHER_THREAD_SWALLOWED_AT_LEAST_ONE_EXCEPTION", "imageIndex": 3]],
+            ]]
+        }
+        if logged { body["lastExceptionBacktrace"] = [["symbol": "logged", "symbolLocation": 1, "imageIndex": 3]] }
+        return Data(parts[0]) + Data("\n".utf8) + (try JSONSerialization.data(withJSONObject: body))
+    }
+
+    private func note(_ extra: String = "\nAppKit  -[NSPopover show] + 52") -> (Int) -> ExceptionNote? {
+        let note = ExceptionNote(text("no window in /Users/jane/x") + extra)
+        return { $0 == 812 ? note : nil }
+    }
+
+    func testReadsBackWhatWasWritten() throws {
+        let note = try XCTUnwrap(ExceptionNote(text("two\nlines") + "\nAppKit  show + 52\nMacRazer  +0x12"))
+        XCTAssertEqual(ExceptionNote.date(note.time), thrown)
+        XCTAssertEqual(note.what, "NSInvalidArgumentException: two lines")
+        XCTAssertEqual(note.frames, ["AppKit  show + 52", "MacRazer  +0x12"])
+        XCTAssertEqual(ExceptionNote(text(nil))?.what, "NSInvalidArgumentException: ")
+        XCTAssertNil(ExceptionNote(""))
+        XCTAssertNil(ExceptionNote("not a time\nsomething"))
+    }
+
+    func testCutsALongReasonBetweenCharacters() throws {
+        let note = try XCTUnwrap(ExceptionNote(text(String(repeating: "x", count: 499) + "👍🏽 and more")))
+        XCTAssertEqual(note.what, "NSInvalidArgumentException: " + String(repeating: "x", count: 499))
+    }
+
+    func testTheReportSaysWhatWasSwallowedAndWhere() throws {
+        let r = try XCTUnwrap(CrashReportParser.parse(ips(asi: "Fatal error: boom"), note: note()))
+        let lines = try XCTUnwrap(r.message).components(separatedBy: " | ")
+        XCTAssertEqual(lines.count, 3)
+        XCTAssertEqual(lines[0], "Fatal error: boom", "the crash's own message comes first")
+        XCTAssertEqual(lines[1], "macOS swallowed an exception before the crash (HIE: M_ 79ba824916e37f12 2026-12-07 18:48:13.913).")
+        XCTAssertTrue(lines[2].hasSuffix("NSInvalidArgumentException: no window in ~/x"), lines[2])
+        XCTAssertEqual(r.exceptionFrames, ["AppKit  -[NSPopover show] + 52"])
+    }
+
+    func testTheMarkerCountsWithoutANote() throws {
+        let r = try XCTUnwrap(CrashReportParser.parse(ips()))
+        XCTAssertTrue(r.message?.hasPrefix("macOS swallowed an exception") ?? false)
+        XCTAssertNil(r.exceptionFrames)
+    }
+
+    func testANoteFromAnotherRunWithTheSameProcessIDIsLeftOut() throws {
+        let later = try ips(launch: "2026-12-07 18:48:14.0000 -0800", marker: false)
+        let r = try XCTUnwrap(CrashReportParser.parse(later, note: note()))
+        XCTAssertNil(r.message)
+        XCTAssertNil(r.exceptionFrames)
+    }
+
+    func testTheLogsOwnExceptionStackWins() throws {
+        let r = try XCTUnwrap(CrashReportParser.parse(ips(logged: true), note: note()))
+        XCTAssertEqual(r.exceptionFrames, ["AppKit  logged + 1"])
+    }
+
+    func testOldNotesAreRemoved() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ExceptionNoteTests-\(UUID())")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let notes = ExceptionNotes(directory: dir)
+        for pid in [1, 2] { try text().write(to: notes.url(pid: pid), atomically: true, encoding: .utf8) }
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-ExceptionNotes.keptFor - 60)], ofItemAtPath: notes.url(pid: 1).path)
+        notes.removeOld()
+        XCTAssertNil(notes.note(pid: 1))
+        XCTAssertNotNil(notes.note(pid: 2))
+    }
+}
+
 final class CrashReportOutputTests: XCTestCase {
     func testANormalReportIsUntouched() {
         let r = CrashReportParser.parse(CrashFixture.ips())!
@@ -189,7 +277,8 @@ final class CrashLogScannerTests: XCTestCase {
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("CrashLogScannerTests-\(UUID())")
         try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defaults = UserDefaults(suiteName: "CrashLogScannerTests-\(UUID())")
-        scanner = CrashLogScanner(directories: [dir, dir.appendingPathComponent("Retired")], defaults: defaults)
+        scanner = CrashLogScanner(directories: [dir, dir.appendingPathComponent("Retired")], defaults: defaults,
+                                  exceptionNotes: ExceptionNotes(directory: dir))
     }
 
     override func tearDown() { try? FileManager.default.removeItem(at: dir) }

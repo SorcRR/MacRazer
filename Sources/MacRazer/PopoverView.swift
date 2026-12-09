@@ -60,6 +60,8 @@ struct PopoverView: View {
     @ObservedObject var supportPrompt: SupportPrompt = .shared
     /// Razer keyboards and mousepads plugged in next to the mouse, a card each.
     @ObservedObject var accessories: Accessories = .shared
+    /// Razer's software, named in a notice while the mouse is failing.
+    @ObservedObject var razerSoftware: RazerSoftwareWatch = .shared
     /// The December decorations (`MacRazerHoliday`). Off season every holiday view here is
     /// empty and the popover is exactly as it always is.
     @ObservedObject private var holiday: Holiday = .shared
@@ -73,6 +75,9 @@ struct PopoverView: View {
     /// mouse or one with limited support.
     /// Not defaulted, for the same reason as `onOpenSettings`.
     var onOpenDeviceTest: () -> Void
+    /// Opens the device test straight into its Bluetooth test, from the notice for a mouse on
+    /// Bluetooth that MacRazer can't control there. Not defaulted, for the same reason.
+    var onTestOverBluetooth: () -> Void
     /// Opens the lighting test for an untested keyboard or mousepad, from its card.
     /// Not defaulted, for the same reason as `onOpenSettings`.
     var onTestAccessory: (AccessoryController) -> Void
@@ -135,10 +140,13 @@ struct PopoverView: View {
         guard showsQuarter, !rates.contains(250) else { return rates }
         return (rates + [250]).sorted()
     }
-    private let defaultStages = [400, 800, 1600, 3200, 6400]
+    /// DPI chips for a mouse whose stages weren't read: none past what it can do.
+    nonisolated static func defaultStages(maxDPI: Int) -> [Int] {
+        [400, 800, 1600, 3200, 6400].filter { $0 <= maxDPI }
+    }
     /// The connected mouse's actual configured DPI stages, or sensible defaults.
     private var displayedStages: [Int] {
-        controller.dpiStages.isEmpty ? defaultStages : controller.dpiStages
+        controller.dpiStages.isEmpty ? Self.defaultStages(maxDPI: controller.deviceMaxDPI) : controller.dpiStages
     }
     /// Popover sizes to the MAIN page content (no empty space); sub-pages match that height
     /// (but never less than `subPageMinHeight`). Buttons page scrolls if taller; colour page
@@ -353,15 +361,16 @@ struct PopoverView: View {
             else if updateChecker.justUpdatedTo != nil { updatedCard }
             // A Razer mouse on Bluetooth can't be controlled (no control protocol over BT) —
             // explain it instead of just showing "offline".
-            switch offlineNotice {
+            switch mouseNotice {
             case .bluetooth?: bluetoothNotice
             case .heldByAnotherApp?: heldByAnotherAppNotice
+            case .razerSoftware(let names)?: razerSoftwareNotice(names)
             case nil: EmptyView()
             }
             // The holiday banner, or the last-day notice: only when the app has nothing of its
             // own to say. Its notices, and setting up permissions, always come first.
             if supportCard == nil, updateChecker.latestVersion == nil, updateChecker.justUpdatedTo == nil,
-               offlineNotice == nil, !needsPermission {
+               mouseNotice == nil, !needsPermission {
                 HolidayNotice(themeName: appearance.theme.title)
             }
             // Nothing to put beside the no-mouse card: it says what to do, across the page.
@@ -398,6 +407,7 @@ struct PopoverView: View {
         .background(refreshShortcut)
         .background(GeometryReader { g in Color.clear.preference(key: HeightKey.self, value: g.size.height) })
         .onAppear {
+            lookForRazerSoftwareIfFailing()
             if controller.dpi != 0 { dpiValue = Double(controller.dpi) }
             brightnessValue = Double(controller.brightness)
             if let timeout = controller.sleepTimeout { sleepTimeoutValue = Double(timeout) }
@@ -411,7 +421,9 @@ struct PopoverView: View {
         .onChangeCompat(of: controller.brightness) { _, new in brightnessValue = Double(new) }
         // A failed device write leaves the controller's values unchanged, so no value-driven
         // onChange fires — snap the optimistic slider state back to reality explicitly.
+        .onChangeCompat(of: controller.connected) { _, _ in lookForRazerSoftwareIfFailing() }
         .onChangeCompat(of: controller.lastWriteFailure) { _, _ in
+            lookForRazerSoftwareIfFailing()
             if controller.dpi != 0 { dpiValue = Double(controller.dpi) }
             brightnessValue = Double(controller.brightness)
             if let timeout = controller.sleepTimeout { sleepTimeoutValue = Double(timeout) }
@@ -723,7 +735,7 @@ struct PopoverView: View {
         case .connecting(let name):
             return "MacRazer couldn't reach \(name) over Bluetooth yet. It will keep trying."
         case .needsModeSwitch(let name):
-            return "\(name) only reports battery, DPI and lighting over the 2.4 GHz dongle or USB-C, not over Bluetooth. Switch its mode to use MacRazer."
+            return "MacRazer can't control \(name) over Bluetooth yet. Switch it to the 2.4 GHz dongle or USB-C to use it now. A Bluetooth test helps add support."
         case nil:
             return ""
         }
@@ -739,6 +751,12 @@ struct PopoverView: View {
                 Text(bluetoothNoticeText)
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if case .needsModeSwitch? = controller.bluetoothMouse {
+                    Button("Test it over Bluetooth", action: onTestOverBluetooth)
+                        .buttonStyle(.link)
+                        .font(.system(size: 11, weight: .medium))
+                        .padding(.top, 2)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -747,9 +765,27 @@ struct PopoverView: View {
         .background(Color.batteryMid.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
     }
 
-    private var offlineNotice: PopoverStatus.Notice? {
+    private var mouseNotice: PopoverStatus.Notice? {
         PopoverStatus.notice(connected: controller.connected, onBluetooth: controller.bluetoothMouse != nil,
-                             held: controller.heldByAnotherApp, noMouse: noMouse)
+                             held: controller.heldByAnotherApp, noMouse: noMouse,
+                             razerSoftware: razerSoftware.names, mouseTrouble: mouseTrouble)
+    }
+
+    private var mouseTrouble: Bool {
+        PopoverStatus.mouseTrouble(connected: controller.connected, deviceKnown: controller.deviceName != nil,
+                                   hasBattery: controller.deviceHasBattery, held: controller.heldByAnotherApp,
+                                   onBluetooth: controller.bluetoothMouse != nil,
+                                   lastWriteFailure: controller.lastWriteFailure,
+                                   connectedSince: controller.connectedSince, now: Date())
+    }
+
+    /// Only while the mouse is failing: the notice needs both, and the look isn't free.
+    private func lookForRazerSoftwareIfFailing() {
+        if mouseTrouble { razerSoftware.refresh() }
+    }
+
+    private func razerSoftwareNotice(_ names: [String]) -> some View {
+        WarningBanner(title: RazerSoftwareWarning.popoverTitle, detail: RazerSoftwareWarning.popoverDetail(names))
     }
 
     private var heldByAnotherAppNotice: some View {
@@ -1414,8 +1450,9 @@ struct PopoverView: View {
         }
         .help(inStageEditMode ? "Stage \(index + 1) · Click to change its DPI"
               : controller.supportsDpiStageEditing ? "Stage \(index + 1) · Right-click or use Edit to change it"
-              : "Stage \(index + 1)")
-        .accessibilityLabel(editing ? "Stage \(index + 1) DPI" : DPIStageAccent.accessibilityLabel(
+              : controller.hasDpiStageTable ? "Stage \(index + 1)" : "Set \(value) DPI")
+        .accessibilityLabel(editing ? "Stage \(index + 1) DPI"
+                            : !controller.hasDpiStageTable ? "\(value) DPI" : DPIStageAccent.accessibilityLabel(
             value: value, stageIndex: index))
         .accessibilityAddTraits(active ? .isSelected : [])
         // In Edit mode another chip stays clickable while a field is open: it moves the editor.

@@ -17,7 +17,7 @@ final class HolidayPresentsWindowController: NSObject, AppWindowPresenter, NSWin
 
     func show() {
         if window == nil {
-            let hosting = NSHostingController(rootView: HolidayPresentsView())
+            let hosting = WindowHostingController(rootView: HolidayPresentsView())
             // The view keeps one height as presents are opened and used, so the window never has
             // to be resized by hand: resizing it from code while AppKit was laying it out (a
             // power-up starting as the popover opened, with this window closed) crashed the app.

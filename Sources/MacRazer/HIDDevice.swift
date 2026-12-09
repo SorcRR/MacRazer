@@ -172,7 +172,19 @@ final class HIDDevice {
     /// needed, and CoreBluetooth (with its permission prompt) stays away from everyone who
     /// has no such mouse. Models without Bluetooth control are recognised by name so the UI
     /// can explain why and prompt switching to 2.4GHz / USB-C.
-    static func bluetoothRazerMouse() -> BluetoothMouse? {
+    static func bluetoothRazerMouse(preferring name: String? = nil) -> BluetoothMouse? {
+        pick(bluetoothRazerMice(), preferring: name)
+    }
+
+    /// The mouse named `name` when there's one, else one MacRazer can control, else the
+    /// first. Pure, so the choice is tested without devices.
+    static func pick(_ found: [BluetoothMouse], preferring name: String?) -> BluetoothMouse? {
+        if let name, let named = found.first(where: { $0.name == name }) { return named }
+        return found.first { $0.controllablePID != nil } ?? found.first
+    }
+
+    /// Every Razer mouse macOS has on Bluetooth (`classifyBluetoothMouse`).
+    static func bluetoothRazerMice() -> [BluetoothMouse] {
         // Generic Desktop (0x01) / Mouse (0x02), any vendor — the BLE mouse isn't VID 0x1532.
         let found = devices(matching: [
             kIOHIDDeviceUsagePageKey as String: 0x01,
@@ -185,7 +197,7 @@ final class HIDDevice {
                                           primaryUsageIsMouse: intProp(dev, kIOHIDPrimaryUsagePageKey) == 0x01
                                               && intProp(dev, kIOHIDPrimaryUsageKey) == 0x02)
         }
-        return found.first { $0.controllablePID != nil } ?? found.first
+        return found
     }
 
     /// Whether a Bluetooth HID mouse is a Razer one, and one we can control. Control needs
@@ -215,6 +227,41 @@ final class HIDDevice {
         return BluetoothMouse(name: name, controllablePID: nil)
     }
 
+    /// A Razer mouse on Bluetooth by the product ID Razer gave it there, for the usage counts.
+    struct BluetoothProduct: Equatable {
+        let pid: Int
+        let name: String
+    }
+
+    /// Every Razer mouse on Bluetooth with a Razer product ID, one entry per ID. Plain IOHID
+    /// listing like `bluetoothRazerMouse`: nothing is opened and CoreBluetooth isn't asked.
+    static func razerBluetoothProducts() -> [BluetoothProduct] {
+        var seen = Set<Int>()
+        return devices(matching: [
+            kIOHIDDeviceUsagePageKey as String: 0x01,
+            kIOHIDDeviceUsageKey as String: 0x02,
+        ]).compactMap { dev -> BluetoothProduct? in
+            guard (strProp(dev, kIOHIDTransportKey) ?? "").localizedCaseInsensitiveContains("Bluetooth"),
+                  let name = strProp(dev, kIOHIDProductKey) else { return nil }
+            return bluetoothProduct(vendorID: intProp(dev, kIOHIDVendorIDKey), productID: intProp(dev, kIOHIDProductIDKey),
+                                    name: name, primaryUsageIsMouse: intProp(dev, kIOHIDPrimaryUsagePageKey) == 0x01
+                                        && intProp(dev, kIOHIDPrimaryUsageKey) == 0x02)
+        }
+        .sorted { $0.pid < $1.pid }
+        .filter { seen.insert($0.pid).inserted }
+    }
+
+    /// A mouse `classifyBluetoothMouse` recognises, but only under Razer's Bluetooth vendor
+    /// ID: a mouse matched by name alone carries another vendor's product ID, which says
+    /// nothing about the model.
+    static func bluetoothProduct(vendorID: Int?, productID: Int?, name: String,
+                                 primaryUsageIsMouse: Bool = true) -> BluetoothProduct? {
+        guard vendorID == BLEProtocol.vendorId, let productID,
+              classifyBluetoothMouse(vendorID: vendorID, productID: productID, name: name,
+                                     primaryUsageIsMouse: primaryUsageIsMouse) != nil else { return nil }
+        return BluetoothProduct(pid: productID, name: name)
+    }
+
     /// What the device test's report says about one interface.
     private static func interfaceSummary(_ dev: IOHIDDevice) -> DeviceProbe.Interface {
         DeviceProbe.Interface(
@@ -237,8 +284,11 @@ final class HIDDevice {
     /// Every Bluetooth HID interface macOS lists under `name`: report sizes included, as a
     /// feature report of 1 byte is what says a mouse can't take Razer's control report there.
     static func bluetoothHID(name: String) -> BluetoothHID {
-        let devices = devices(matching: [kIOHIDProductKey as String: name]).filter {
-            (strProp($0, kIOHIDTransportKey) ?? "").localizedCaseInsensitiveContains("Bluetooth")
+        // Filtered here, not by IOKit: it ignores the product name when matching and returns
+        // every HID device, so reports listed other Bluetooth devices by name, often with their
+        // owner's name in it.
+        let devices = devices(matching: [:]).filter {
+            isBluetoothInterface(product: strProp($0, kIOHIDProductKey), transport: strProp($0, kIOHIDTransportKey), of: name)
         }
         let interfaces = devices.map(interfaceSummary).sorted { ($0.usagePage, $0.usage, $0.maxFeatureReportSize) < ($1.usagePage, $1.usage, $1.maxFeatureReportSize) }
         // The ids from the mouse interface, when there's one.
@@ -247,6 +297,11 @@ final class HIDDevice {
         return BluetoothHID(vendorID: mouse.flatMap { intProp($0, kIOHIDVendorIDKey) },
                             productID: mouse.flatMap { intProp($0, kIOHIDProductIDKey) },
                             interfaces: interfaces)
+    }
+
+    /// Whether an interface belongs to the Bluetooth device macOS lists as `name`.
+    static func isBluetoothInterface(product: String?, transport: String?, of name: String) -> Bool {
+        product == name && (transport ?? "").localizedCaseInsensitiveContains("Bluetooth")
     }
 
     /// Every HID interface the vendor's devices expose, in a stable order, and which one is

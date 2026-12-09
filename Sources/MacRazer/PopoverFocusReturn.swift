@@ -25,6 +25,9 @@ enum PopoverFocusReturn {
         /// focus away would bury it, or dismiss it outright, since panels hide when their app
         /// stops being active.
         var windowOpened: Bool
+        /// The person clicked one of the app's windows that was open before the popover. It
+        /// isn't new, but it's where they went, and handing focus away put it behind.
+        var windowClicked = false
         /// MacRazer is still the active app. If it is not, the user closed the popover by
         /// clicking into another app, which already has focus; taking it back would fight them.
         var appIsActive: Bool
@@ -52,7 +55,7 @@ enum PopoverFocusReturn {
         // Checked first: deciding while the session is still going would spend the previous
         // app before the real end of it.
         if c.appMenuOpen || c.menuClickHeld || c.popoverShown { return .wait }
-        guard c.hasPreviousApp, c.appIsActive, !c.windowOpened else { return .stay }
+        guard c.hasPreviousApp, c.appIsActive, !c.windowOpened, !c.windowClicked else { return .stay }
         return .returnFocus
     }
 }

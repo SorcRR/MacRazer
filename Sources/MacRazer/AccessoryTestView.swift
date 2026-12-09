@@ -102,7 +102,7 @@ struct AccessoryTestView: View {
                         if !verdict.skipped.isEmpty { reportRow("Not sure", verdict.skipped.joined(separator: ", ")) }
                     }
                 }
-                DisclosureGroup("Show full report") {
+                ClickableDisclosure("Show full report") {
                     ScrollView {
                         Text(DeviceReportOutput.json(report, forPublic: true))
                             .font(.system(size: 10, design: .monospaced))

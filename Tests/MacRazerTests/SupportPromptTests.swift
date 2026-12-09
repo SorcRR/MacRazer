@@ -84,16 +84,14 @@ final class SupportPromptWordingTests: XCTestCase {
         XCTAssertTrue(links.detail.contains("its cable"), links.detail)
     }
 
-    /// On Bluetooth the test only reads. The Basilisk V4 HyperSpeed there lacks only what it
-    /// would have to set, so it's asked about its other links, never sent to a test that can't
-    /// help. (The V3 Pro 35K was the example until its cable's lighting was confirmed.)
-    func testBluetoothRowMissingOnlySettingsPointsAtItsOtherLink() {
-        XCTAssertFalse(RazerDevices.needsReport(pid: 0x00CE), "the 35K's cable and dongle are both confirmed")
-        XCTAssertTrue(RazerDevices.needsReport(pid: 0x00EC), "its other links still have something to confirm")
+    /// On Bluetooth the test's checks set DPI and lighting, so a Bluetooth row missing only
+    /// those runs its own test there, like a USB row.
+    func testBluetoothRowMissingSettingsRunsItsOwnTest() {
+        XCTAssertTrue(RazerDevices.needsReport(pid: 0x00CE), "the 35K's DPI and lighting over Bluetooth")
         let card = SupportPromptView.card(pid: 0x00EC)
-        XCTAssertTrue(card.otherLinksOnly, "no test to run on Bluetooth")
-        XCTAssertEqual(card.title, "Test its other connection")
-        XCTAssertTrue(card.detail.contains("dongle"), card.detail)
+        XCTAssertFalse(card.otherLinksOnly, "the Bluetooth test can confirm them")
+        XCTAssertEqual(card.title, "Help finish support for this mouse")
+        XCTAssertTrue(card.detail.hasPrefix("DPI, Lighting still need testing"), card.detail)
         XCTAssertFalse(SupportPromptView.card(pid: 0x00EA).otherLinksOnly, "a USB row still runs its own test")
     }
 
@@ -265,7 +263,7 @@ final class CheckupPolicyTests: XCTestCase {
         guard let bluetooth = RazerDevices.known.first(where: {
             $0.connection == .bluetooth && $0.fullySupported && !RazerDevices.needsReport(pid: $0.pid)
         })?.pid else { throw XCTSkip("no fully supported Bluetooth row") }
-        XCTAssertFalse(ask(bluetooth, daysUsed: third), "the test there only reads")
+        XCTAssertFalse(ask(bluetooth, daysUsed: third), "nothing left to test over Bluetooth")
     }
 
     func testSettingOffDeclinedOrReportedSilenceIt() {

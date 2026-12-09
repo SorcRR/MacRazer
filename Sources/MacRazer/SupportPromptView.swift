@@ -207,7 +207,7 @@ struct SupportPromptView: View {
     /// Partly supported here, but what's missing needs another link's test.
     private var elsewhereBody: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Over \(connectionPhrase) MacRazer can't check \(DeviceTestView.list(ask.elsewhere).lowercased()) yet, because the test there only reads. Other ways it connects show up to MacRazer as a different mouse, so each needs its own test.")
+            Text("Over \(connectionPhrase) MacRazer can't check \(DeviceTestView.list(ask.elsewhere).lowercased()) yet. Other ways it connects show up to MacRazer as a different mouse, so each needs its own test.")
                 .font(.system(size: 13))
                 .fixedSize(horizontal: false, vertical: true)
             linkCards
@@ -394,7 +394,7 @@ final class SupportPromptWindowController: NSObject, AppWindowPresenter, NSWindo
         window?.close()
         // As the view words it: without Input Monitoring it leads with the permission.
         let retest = !checkup && mouse.canControl && prompt.isRetest(pid: mouse.pid)
-        let controller = NSHostingController(rootView: SupportPromptView(
+        let controller = WindowHostingController(rootView: SupportPromptView(
             mouse: mouse,
             checkup: checkup,
             retest: retest,

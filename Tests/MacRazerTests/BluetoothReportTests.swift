@@ -133,4 +133,19 @@ final class BluetoothReportTests: XCTestCase {
         XCTAssertTrue(summary.contains(", over Bluetooth"))
         XCTAssertTrue(summary.contains("Also answers: lighting zones 0x04\n") || summary.hasSuffix("Also answers: lighting zones 0x04"))
     }
+
+    /// IOKit ignores the product name when matching, so reports listed every Bluetooth device
+    /// on the Mac, "Anna's Magic Keyboard" included.
+    func testOnlyTheTestedMousesInterfacesAreListed() {
+        XCTAssertTrue(HIDDevice.isBluetoothInterface(product: "Cobra HS", transport: "Bluetooth Low Energy", of: "Cobra HS"))
+        XCTAssertFalse(HIDDevice.isBluetoothInterface(product: "Anna’s Magic Keyboard", transport: "Bluetooth", of: "Cobra HS"))
+        XCTAssertFalse(HIDDevice.isBluetoothInterface(product: nil, transport: "Bluetooth", of: "Cobra HS"))
+        XCTAssertFalse(HIDDevice.isBluetoothInterface(product: "Cobra HS", transport: "USB", of: "Cobra HS"))
+    }
+
+    /// Against the HID devices of the Mac running the tests: none has this name.
+    func testNoDeviceIsListedForANameNothingHas() {
+        let hid = HIDDevice.bluetoothHID(name: "MacRazer test: no such device")
+        XCTAssertEqual(hid, .init(vendorID: nil, productID: nil, interfaces: []))
+    }
 }

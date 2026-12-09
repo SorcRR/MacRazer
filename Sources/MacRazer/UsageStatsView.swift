@@ -38,7 +38,7 @@ struct UsageStatsConsentView: View {
             titledSection("Never sent") {
                 sectionNote("Your name, email or IP address. Your files. What you click, type or set up in the app.")
             }
-            sectionNote("It's sent once when you install, once after each update, and when you plug in a "
+            sectionNote("It's sent once when you install, once after each update, and when you connect a "
                 + "mouse this Mac hasn't reported yet. You can turn it off or delete what's stored any "
                 + "time in Settings.")
             HStack(spacing: 10) {
@@ -175,7 +175,7 @@ final class UsageStatsWindowController: NSObject, AppWindowPresenter, NSWindowDe
     func show(activating: Bool) {
         stats.beginAsking()
         if window == nil {
-            let controller = NSHostingController(rootView: UsageStatsConsentView(
+            let controller = WindowHostingController(rootView: UsageStatsConsentView(
                 stats: stats, onDone: { [weak self] in self?.window?.close() }))
             controller.sizingOptions = [.preferredContentSize]
             let w = NSWindow(contentViewController: controller)

@@ -14,13 +14,15 @@ struct DeviceTestView: View {
         VStack(alignment: .leading, spacing: 0) {
             if model.visibleSteps.contains(model.stage) { progress.padding(.bottom, 14) }
             content
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .frame(minHeight: 330, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Divider().padding(.vertical, 12)
             footer
         }
         .padding(20)
-        .frame(width: 440)
+        .frame(width: Self.width)
+        // The smallest screen: `NSScreen.main` is the one with the focus, so clicking on another
+        // screen could resize the window.
+        .frame(minHeight: Self.minHeight(screenHeight: NSScreen.screens.map(\.visibleFrame.height).min()))
         .alert("Could you run this test?", isPresented: $confirmingSkip) {
             // First, so macOS makes it the alert's default button.
             Button("Run Test") { runCurrentStep() }
@@ -30,6 +32,17 @@ struct DeviceTestView: View {
         } message: {
             if let feature = DeviceTestFlow.feature(for: model.stage) { Text(Self.skipMessage(for: feature)) }
         }
+    }
+
+    static let width: CGFloat = 560
+
+    /// Tall enough for the longest usual screen, Review or the Bluetooth results, so the window
+    /// keeps one size from step to step. A longer one still makes the window grow. Less on a
+    /// small screen, so the window doesn't start out taller than it.
+    nonisolated static func minHeight(screenHeight: CGFloat?) -> CGFloat {
+        let usual: CGFloat = 600
+        guard let screenHeight else { return usual }
+        return max(420, min(usual, screenHeight - 100))
     }
 
     nonisolated static func skipMessage(for feature: RazerFeature) -> String {
@@ -77,6 +90,7 @@ struct DeviceTestView: View {
         case .intro: intro
         case .permission: permission
         case .bluetooth: bluetooth
+        case .dpiButton: dpiButton
         case .identify: identify
         case .battery: battery
         case .dpi: dpi
@@ -119,7 +133,7 @@ struct DeviceTestView: View {
                 if model.onlyOtherLinksConfirm.isEmpty {
                     reportNote("The test can check just what's missing. Keep the mouse on and nearby.")
                 } else {
-                    reportNote("Over Bluetooth the test only reads, so it can't check these. Connect the cable or the dongle to test them.")
+                    reportNote("The Bluetooth test can't confirm these. Connect the cable or the dongle to test them.")
                 }
                 linkCards
                 privacyNotes
@@ -128,15 +142,22 @@ struct DeviceTestView: View {
                 reportNote("About two minutes. Keep the mouse on, nearby, and connected by cable or dongle.")
                 privacyNotes
             }
+            if model.blocker == nil, case .main(let name, usbPlugged: true) = model.bluetoothOffer {
+                reportNote("Your \(name) is connected over Bluetooth. The Bluetooth test works without unplugging anything.")
+            }
             switch model.blocker {
             case .noMouse?:
                 reportWarning("No Razer mouse is connected by cable or dongle right now. Connect it and press Start again.")
             case .bluetoothOnly(let name)?:
-                reportWarning("\(name) is connected over Bluetooth. The full test needs the dongle or the cable: switch it over and press Start again. Or run the shorter Bluetooth test, which only reads.")
+                reportWarning("\(name) is connected over Bluetooth. The full test needs the dongle or the cable: switch it over and press Start again. Or run the shorter Bluetooth test.")
             case .heldByAnotherApp?:
                 reportWarning(HeldByAnotherApp.deviceTestWarning)
             case nil:
                 EmptyView()
+            }
+            // Not while a blocker is up: that one is what stops the test.
+            if model.blocker == nil, let detail = RazerSoftwareWarning.deviceTestDetail(model.razerSoftware) {
+                WarningBanner(title: RazerSoftwareWarning.deviceTestTitle, detail: detail)
             }
             if model.finishingEarlierTest {
                 reportNote("The test you started earlier is still finishing with your mouse. Start works again in a moment.")
@@ -199,9 +220,13 @@ struct DeviceTestView: View {
 
     private var bluetooth: some View {
         VStack(alignment: .leading, spacing: 10) {
-            stepTitle("Bluetooth", changes: false)
-            reportNote("Read-only. What your mouse shares over Bluetooth, and which of Razer's commands it answers there. macOS may ask you to allow Bluetooth first.")
-            if model.running {
+            stepTitle("Bluetooth", changes: model.bluetoothChecksRan)
+            reportNote(model.bluetoothChecksRan
+                ? "What your mouse shares over Bluetooth, and how it took the DPI and lighting checks."
+                : "What your mouse shares over Bluetooth, and which of Razer's commands it answers there. This part only reads. macOS may ask you to allow Bluetooth first.")
+            if model.running && model.bluetoothChecksRan {
+                reportRunning("Watch your mouse: its DPI changes and comes back, then its lights go dark, then red…")
+            } else if model.running {
                 reportRunning("Reading your mouse over Bluetooth. This can take up to half a minute.")
             } else if let report = model.report, let bt = report.bluetooth {
                 card {
@@ -221,7 +246,238 @@ struct DeviceTestView: View {
                     }
                 }
                 if let error = bt.error { reportWarning(error) }
+                bluetoothChecks(report)
             }
+        }
+    }
+
+    /// The offer to check DPI and lighting after the reads, then what they showed.
+    @ViewBuilder private func bluetoothChecks(_ report: DeviceReport) -> some View {
+        if model.offersBluetoothChecks {
+            card {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Check DPI and lighting too").font(.system(size: 13, weight: .semibold))
+                    Text("Your mouse answered. MacRazer can switch it to its next DPI stage and back. Then it turns the lights dark, then red, for three seconds each. Red is only tried if your lights are one plain colour, which MacRazer can put back. Everything goes back afterwards.")
+                        .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if let problem = model.bluetoothChecksProblem {
+                        Text(problem)
+                            .font(.system(size: 12)).foregroundStyle(Color.batteryMid)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if model.bluetoothChecksProblem == nil {
+                        Button { model.startBluetoothChecks() } label: {
+                            startLabel("Run the checks").font(.system(size: 13, weight: .semibold))
+                        }
+                        .buttonStyle(RazerProminentButtonStyle()).controlSize(.large)
+                    } else {
+                        RerunButton("Try again") { model.startBluetoothChecks() }
+                    }
+                }
+            }
+        } else if model.bluetoothChecksRan {
+            card {
+                VStack(alignment: .leading, spacing: 4) {
+                    outcomeRow("DPI", report.dpi.outcome)
+                    if let error = report.dpi.error {
+                        Text(error).font(.system(size: 11)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            if let data = report.lighting.data, data.anyShown {
+                if data.dimShown { reportQuestion("Did the lights go dark for a moment?", $model.dimmed) }
+                if data.redShown {
+                    reportQuestion(data.dimShown ? "Then did they turn red?" : "Did the lights turn red for a moment?",
+                                   $model.turnedRed)
+                }
+                if data.redSkipped == true {
+                    reportNote("Red was skipped. Your lights run an effect MacRazer can't put back over Bluetooth.")
+                }
+                reportNote(data.restored ? "Everything has been put back." : "Something couldn't be put back. Check your mouse's lighting.")
+            } else {
+                outcomeRow("Lighting", report.lighting.outcome)
+                if let error = report.lighting.error { reportNote(error) }
+            }
+            if model.offersBluetoothChecksAgain {
+                HStack(spacing: 12) {
+                    RerunButton("Run the checks again") { model.startBluetoothChecks() }
+                    Text("Missed the lights? They can change once more.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private var dpiButton: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            stepTitle("DPI button", changes: true)
+            if model.dpiButtonListening {
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        pressRow("Tap the DPI button once.", done: model.dpiButtonPresses.taps > 0)
+                        pressRow("Hold it for two seconds, then let go.", done: model.dpiButtonPresses.holds > 0)
+                        Text(Self.dpiButtonPrompt(model.dpiButtonPresses))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(model.dpiButtonPresses == .init() ? Color.secondary : Color.razerGreenText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                reportNote("The button won't change the DPI for now. If MacRazer doesn't hear a press, press Done anyway. That's useful to know too.")
+            } else if model.dpiButtonRunning {
+                reportRunning("Switching your mouse's mode. Leave it on…")
+            } else if let data = model.report?.dpiButton {
+                card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        reportRow("DPI button", Self.dpiButtonSummary(data), color: data.presses.both ? .razerGreenText : .secondary)
+                        Text(Self.dpiButtonResult(data))
+                            .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        if model.offersDpiButtonCheck { RerunButton("Try again") { model.startDpiButtonCheck() } }
+                    }
+                }
+            } else {
+                reportNote("This shows whether your mouse's DPI button could be remapped. MacRazer asks the mouse to hand the button to your Mac, listens while you press it, then switches the mouse back.")
+                card {
+                    Text("This may not have been tried on your model, and it could drop the Bluetooth connection. If the DPI button stops working afterwards, switch the mouse off and on.")
+                        .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                }
+                reportNote("No DPI button on your mouse? Press Skip.")
+            }
+            if !model.dpiButtonRunning, let problem = model.dpiButtonProblem { reportWarning(problem) }
+        }
+    }
+
+    private func pressRow(_ text: String, done: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(done ? Color.razerGreenText : .secondary)
+                .accessibilityHidden(true)
+            Text(text).font(.system(size: 13, weight: .semibold))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(done ? "Heard" : "Not heard yet")
+    }
+
+    /// The answer to each press while the DPI button check listens.
+    nonisolated static func dpiButtonPrompt(_ presses: DeviceReport.DpiButtonPresses) -> String {
+        switch (presses.taps, presses.holds) {
+        case (0, 0): return "Listening…"
+        case (1, 0): return "Heard your tap. Now hold the button."
+        case (_, 0): return "That came through as a tap. Keep the button down longer."
+        case (0, _): return "Heard your hold. Now tap the button."
+        default: return "Heard both. If your mouse has another DPI button, press that one too. Then press Done."
+        }
+    }
+
+    nonisolated static func dpiButtonSummary(_ data: DeviceReport.DpiButtonData) -> String {
+        guard data.listened else { return data.driverWrite == .unreadable ? "Mouse didn't answer" : "Mode not supported" }
+        switch (data.presses.taps > 0, data.presses.holds > 0) {
+        case (true, true): return "Tap and hold recorded"
+        case (true, false): return "Tap recorded, no hold"
+        case (false, true): return "Hold recorded, no tap"
+        case (false, false): return "No press heard"
+        }
+    }
+
+    nonisolated static func dpiButtonResult(_ data: DeviceReport.DpiButtonData) -> String {
+        if data.driverWrite == .unreadable { return "Nothing was changed. Wake your mouse and try again, or press Next to go on." }
+        if data.restored == false {
+            return "MacRazer couldn't confirm your mouse is back in its normal mode. Switch the mouse off and on to be sure."
+        }
+        if data.driver?.linkDropped == true { return "Your mouse went off Bluetooth in that mode. That's useful to know, and it's in the report." }
+        guard data.listened else { return "Your mouse didn't switch modes. That's useful to know, and it's in the report." }
+        let back = "Your mouse is back in its normal mode."
+        switch (data.presses.taps > 0, data.presses.holds > 0) {
+        case (true, true): return back
+        case (true, false): return back + " To record both, try again: tap the button once, then keep it down for two full seconds."
+        case (false, true): return back + " To record both, try again: tap the button briefly, then hold it."
+        case (false, false): return back + " You can try again. If it stays silent, that's useful to know too."
+        }
+    }
+
+    private var dpiButton: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            stepTitle("DPI button", changes: true)
+            if model.dpiButtonListening {
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        pressRow("Tap the DPI button once.", done: model.dpiButtonPresses.taps > 0)
+                        pressRow("Hold it for two seconds, then let go.", done: model.dpiButtonPresses.holds > 0)
+                        Text(Self.dpiButtonPrompt(model.dpiButtonPresses))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(model.dpiButtonPresses == .init() ? Color.secondary : Color.razerGreenText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                reportNote("The button won't change the DPI for now. If MacRazer doesn't hear a press, press Done anyway. That's useful to know too.")
+            } else if model.dpiButtonRunning {
+                reportRunning("Switching your mouse's mode. Leave it on…")
+            } else if let data = model.report?.dpiButton {
+                card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        reportRow("DPI button", Self.dpiButtonSummary(data), color: data.presses.both ? .razerGreenText : .secondary)
+                        Text(Self.dpiButtonResult(data))
+                            .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        if model.offersDpiButtonCheck { RerunButton("Try again") { model.startDpiButtonCheck() } }
+                    }
+                }
+            } else {
+                reportNote("This shows whether your mouse's DPI button could be remapped. MacRazer asks the mouse to hand the button to your Mac, listens while you press it, then switches the mouse back.")
+                card {
+                    Text("This may not have been tried on your model, and it could drop the Bluetooth connection. If the DPI button stops working afterwards, switch the mouse off and on.")
+                        .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                }
+                reportNote("No DPI button on your mouse? Press Skip.")
+            }
+            if !model.dpiButtonRunning, let problem = model.dpiButtonProblem { reportWarning(problem) }
+        }
+    }
+
+    private func pressRow(_ text: String, done: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(done ? Color.razerGreenText : .secondary)
+                .accessibilityHidden(true)
+            Text(text).font(.system(size: 13, weight: .semibold))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(done ? "Heard" : "Not heard yet")
+    }
+
+    /// The answer to each press while the DPI button check listens.
+    nonisolated static func dpiButtonPrompt(_ presses: DeviceReport.DpiButtonPresses) -> String {
+        switch (presses.taps, presses.holds) {
+        case (0, 0): return "Listening…"
+        case (1, 0): return "Heard your tap. Now hold the button."
+        case (_, 0): return "That came through as a tap. Keep the button down longer."
+        case (0, _): return "Heard your hold. Now tap the button."
+        default: return "Heard both. If your mouse has another DPI button, press that one too. Then press Done."
+        }
+    }
+
+    nonisolated static func dpiButtonSummary(_ data: DeviceReport.DpiButtonData) -> String {
+        guard data.listened else { return data.driverWrite == .unreadable ? "Mouse didn't answer" : "Mode not supported" }
+        switch (data.presses.taps > 0, data.presses.holds > 0) {
+        case (true, true): return "Tap and hold recorded"
+        case (true, false): return "Tap recorded, no hold"
+        case (false, true): return "Hold recorded, no tap"
+        case (false, false): return "No press heard"
+        }
+    }
+
+    nonisolated static func dpiButtonResult(_ data: DeviceReport.DpiButtonData) -> String {
+        if data.driverWrite == .unreadable { return "Nothing was changed. Wake your mouse and try again, or press Next to go on." }
+        if data.restored == false {
+            return "MacRazer couldn't confirm your mouse is back in its normal mode. Switch the mouse off and on to be sure."
+        }
+        if data.driver?.linkDropped == true { return "Your mouse went off Bluetooth in that mode. That's useful to know, and it's in the report." }
+        guard data.listened else { return "Your mouse didn't switch modes. That's useful to know, and it's in the report." }
+        let back = "Your mouse is back in its normal mode."
+        switch (data.presses.taps > 0, data.presses.holds > 0) {
+        case (true, true): return back
+        case (true, false): return back + " To record both, try again: tap the button once, then keep it down for two full seconds."
+        case (false, true): return back + " To record both, try again: tap the button briefly, then hold it."
+        case (false, false): return back + " You can try again. If it stays silent, that's useful to know too."
         }
     }
 
@@ -307,14 +563,14 @@ struct DeviceTestView: View {
             }
             outcomeRow("Battery", record.outcome)
             reportNote("Plug in the cable now and check again to see charging detected.")
-            Button("Check again") { Task { await model.runBattery() } }
+            RerunButton("Check again") { Task { await model.runBattery() } }
         }
     }
 
     private var dpi: some View {
         VStack(alignment: .leading, spacing: 10) {
             stepTitle("DPI", changes: true)
-            reportNote("Sets a value 50 away from yours, reads it back, then puts yours back.")
+            reportNote("Sets a value about 50 away from yours, reads it back, then puts yours back.")
             if model.running {
                 reportRunning("Testing DPI…")
             } else if let record = model.report?.dpi, record.data != nil || record.error != nil {
@@ -444,14 +700,13 @@ struct DeviceTestView: View {
     private var unheardQuestion: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Did every button you pressed show up here?").font(.system(size: 12))
-            Picker("Did every button you pressed show up here?", selection: Binding<Int?>(
+            ChoiceButtons(selection: Binding<Int?>(
                 get: { model.unheard.map { min($0, 1) } },
                 set: { model.unheard = $0 == 0 ? 0 : max(model.unheard ?? 1, 1) }
-            )) {
-                Text("Yes").tag(Int?.some(0))
-                Text("Some didn't").tag(Int?.some(1))
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            ), options: [
+                .init(value: .some(0), title: "Yes", icon: "checkmark.circle"),
+                .init(value: .some(1), title: "Some didn't", icon: "exclamationmark.circle"),
+            ])
             if let count = model.unheard, count > 0 {
                 Stepper(value: Binding(get: { count }, set: { model.unheard = $0 }), in: 1...24) {
                     Text("\(count) didn't show up").font(.system(size: 12))
@@ -541,6 +796,9 @@ struct DeviceTestView: View {
                         if let unheard = report.buttons.data?.unheard, unheard > 0 {
                             reportRow("Buttons not heard", "\(unheard)")
                         }
+                        if let data = report.dpiButton {
+                            reportRow("DPI button", Self.dpiButtonSummary(data))
+                        }
                         if let keys = report.buttons.data?.keys {
                             reportRow(report.buttons.outcome == .passed || keys.isEmpty ? "Keys recorded" : "Keys only, no buttons",
                                       keys.isEmpty ? "None" : keys.map(\.displayName).joined(separator: ", "))
@@ -549,7 +807,7 @@ struct DeviceTestView: View {
                 }
                 if let warning = report.software.flatMap(Self.softwareWarning) { reportWarning(warning) }
                 reportNote("The report also names any Razer apps or apps that watch mouse buttons running on this Mac. With keys recorded, it names any app that sent one. Nothing else about your apps. A GitHub issue names only Razer's.")
-                DisclosureGroup("Show full report") {
+                ClickableDisclosure("Show full report") {
                     ScrollView {
                         Text(DeviceReportOutput.json(report, forPublic: true))
                             .font(.system(size: 10, design: .monospaced))
@@ -637,8 +895,8 @@ struct DeviceTestView: View {
 
     // MARK: Footer
 
-    /// Large buttons, unless a screen's row doesn't fit at that size: the start screen of a
-    /// partly supported mouse that also offers the Bluetooth test has 12 pt to spare.
+    /// Large buttons, unless a screen's row doesn't fit at that size. The longest row is the
+    /// start screen of a partly supported mouse that also offers the Bluetooth test.
     private var footer: some View {
         ViewThatFits(in: .horizontal) {
             footerRow.controlSize(.large)
@@ -652,17 +910,23 @@ struct DeviceTestView: View {
             case .intro where model.support == .full && model.checkup:
                 Button("Cancel", action: onClose)
                 Spacer()
-                Button("Start") { model.start() }.keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+                Button { model.start() } label: { startLabel("Start") }.keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
                     .disabled(model.running)
             case .intro where model.support == .full:
                 Button("Test anyway") { model.start() }.disabled(model.running)
                 Spacer()
                 // A verified mouse on Bluetooth: "Test anyway" can only say to switch links, so
-                // the read-only test is offered here too.
+                // the Bluetooth test is offered here too.
                 if model.offersBluetoothTest {
                     Button("Bluetooth test") { model.startBluetooth() }.disabled(model.running)
                 }
                 Button("Close", action: onClose).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+            case .intro where model.bluetoothTestFirst:
+                // The mouse is on Bluetooth: the USB test would only stop and say so.
+                Button("Cancel", action: onClose)
+                Spacer()
+                Button("Bluetooth test") { model.startBluetooth() }.keyboardShortcut(.defaultAction)
+                    .buttonStyle(RazerProminentButtonStyle()).disabled(model.running)
             case .intro:
                 Button("Cancel", action: onClose)
                 Spacer()
@@ -675,7 +939,7 @@ struct DeviceTestView: View {
                         .keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
                         .disabled(model.running)
                 } else {
-                    Button("Start") { model.start() }.keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+                    Button { model.start() } label: { startLabel("Start") }.keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
                         .disabled(model.running)
                 }
             case .permission:
@@ -688,11 +952,11 @@ struct DeviceTestView: View {
                 }
             case .bluetooth:
                 Spacer()
-                Button("Next") { model.next() }.disabled(model.running)
+                Button { model.next() } label: { nextLabel("Next") }.disabled(model.running || !model.lightingAnswered)
                     .keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
             case .review where model.sendState == .sent:
                 // The next step the screen asks for comes first.
-                if model.otherLink != nil { Button("Test again") { model.testAgain() } }
+                if model.otherLink != nil { RerunButton("Test again", compact: true) { model.testAgain() } }
                 Link(destination: ProjectLinks.tip) {
                     Label {
                         Text("Leave a tip")
@@ -737,26 +1001,52 @@ struct DeviceTestView: View {
         switch model.stage {
         case .dpi where model.report?.dpi.data == nil && model.report?.dpi.error == nil:
             Button("Skip") { skip() }.disabled(model.running)
-            Button("Run") { runCurrentStep() }.disabled(model.running).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+            Button { runCurrentStep() } label: { startLabel("Run") }.disabled(model.running).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
         case .polling where model.report?.polling.data == nil && model.report?.polling.error == nil:
             Button("Skip") { skip() }.disabled(model.running)
-            Button("Run") { runCurrentStep() }.disabled(model.running).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+            Button { runCurrentStep() } label: { startLabel("Run") }.disabled(model.running).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
         case .lighting where model.report?.lighting.data == nil && model.notOnMouse(.lighting) == nil:
             Button("Skip") { skip() }.disabled(model.running)
-            Button("Run") { runCurrentStep() }.disabled(model.running).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+            Button { runCurrentStep() } label: { startLabel("Run") }.disabled(model.running).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+        case .dpiButton where model.dpiButtonRunning:
+            // No Return shortcut: what the DPI button sends could be one. Green once there's
+            // nothing left to press.
+            if model.dpiButtonPresses.both {
+                Button("Done") { model.finishDpiButtonListening() }.buttonStyle(RazerProminentButtonStyle())
+                    .disabled(!model.dpiButtonListening)
+            } else {
+                Button("Done") { model.finishDpiButtonListening() }.disabled(!model.dpiButtonListening)
+            }
+        case .dpiButton where model.report?.dpiButton == nil:
+            Button("Skip") { model.next() }.disabled(model.running)
+            Button { model.startDpiButtonCheck() } label: { startLabel("Start") }.disabled(!model.offersDpiButtonCheck)
+                .keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
         case .buttons:
             // No Return shortcut while keys are recorded: the Return that pressed Next would
             // land in the report as a key, and a side button set to Return would skip ahead.
-            Button(model.buttonsSeen.isEmpty && model.keysSeen.isEmpty ? "Skip" : "Next") { model.next() }
+            Button { model.next() } label: { nextLabel(model.buttonsSeen.isEmpty && model.keysSeen.isEmpty ? "Skip" : "Next") }
                 .keyboardShortcut(model.recordKeys ? nil : .defaultAction).buttonStyle(RazerProminentButtonStyle())
         default:
-            Button("Next") { model.next() }
+            Button { model.next() } label: { nextLabel("Next") }
                 .disabled(model.running || model.report == nil || (model.stage == .lighting && !model.lightingAnswered))
                 .keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
         }
     }
 
     // MARK: Pieces
+
+    /// A green footer button that starts something: a play icon before the title.
+    private func startLabel(_ title: String) -> some View {
+        Label(title, systemImage: "play.fill")
+    }
+
+    /// A green footer button that moves on: the title, then a chevron.
+    private func nextLabel(_ title: String) -> some View {
+        HStack(spacing: 5) {
+            Text(title)
+            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
+        }
+    }
 
     /// A step for something the mouse doesn't have: it says so, and Next moves on.
     private func notOnMouse(_ what: String) -> some View {

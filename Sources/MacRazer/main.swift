@@ -18,6 +18,9 @@ let args = Array(CommandLine.arguments.dropFirst())
 
 // No arguments → launch the menu bar app. Subcommands → run the CLI diagnostics below.
 if args.isEmpty {
+    // First, so an exception during launch is noted too. Only for a crash report, so not in a
+    // build that can't send one, or once the person has said not to ask.
+    if CrashReporting.isAvailable, CrashLogScanner().isOffering { ExceptionNotes().start() }
     let app = NSApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate
@@ -349,6 +352,11 @@ case "render-ui":
     if args.contains("held-at-launch") { controller.setPreviewHeldAtLaunch() }
     if args.contains("bluetooth") { controller.setPreviewBluetooth() }
     if args.contains("bluetooth-connected") { controller.setPreviewBluetoothConnected() }
+    // `razer-software`: Synapse's helpers are running and a change just failed.
+    if args.contains("razer-software") {
+        controller.setPreviewWriteFailed()
+        RazerSoftwareWatch.shared.loadPreview(RazerSoftwareWatch.previewNames)
+    }
     let updateChecker = UpdateChecker()
     if args.contains("update") { updateChecker.loadPreviewState(notes: PreviewNotes.releaseBody) }
     if args.contains("updated") { updateChecker.loadPreviewUpdated(notes: PreviewNotes.releaseBody) }
@@ -419,7 +427,7 @@ case "render-ui":
         : AnyView(PopoverView(controller: controller, remapper: popoverRemapper, updateChecker: updateChecker,
                               launchAtLogin: launchAtLogin, appearance: renderAppearance,
                               onOpenSettings: {},
-                              onOpenDeviceTest: {}, onTestAccessory: { _ in }, // no windows in a render
+                              onOpenDeviceTest: {}, onTestOverBluetooth: {}, onTestAccessory: { _ in }, // no windows in a render
                               previewEditingStages: args.contains("stages")))
     // `hosted` draws native controls (segmented pickers, switches) instead of placeholders.
     if args.contains("hosted") { writeHostedPNG(rootView, look: renderLook(args), to: path) } else { writeViewPNG(rootView, look: renderLook(args), to: path) }
@@ -553,6 +561,7 @@ case "render-device-test":
     let stages: [String: DeviceTestModel.Stage] = [
         "intro": .intro, "permission": .permission, "identify": .identify, "battery": .battery,
         "dpi": .dpi, "polling": .polling, "lighting": .lighting, "buttons": .buttons, "review": .review,
+        "dpibutton": .dpiButton,
     ]
     let stage = args.dropFirst().compactMap { stages[$0] }.first ?? .intro
     let controller = MouseController()
@@ -573,8 +582,21 @@ case "render-device-test":
             .init(key: .init(pid: 0x0088, locationID: 0x1200000), name: "Razer Basilisk Ultimate Dongle", index: 1),
         ])
     }
+    // `dpibutton` is the Bluetooth test's DPI button screen before it starts. `listening` shows it
+    // during the check and `done` after it, with `tap` for a tap alone and `both` for a hold too.
+    if stage == .dpiButton {
+        let tap = args.contains("tap") || args.contains("both"), both = args.contains("both")
+        var events: [DeviceReport.TraceEvent] = []
+        if tap { events += [.init(ms: 1000, report: 4, length: 9, bytes: "040452"), .init(ms: 1055, report: 4, length: 9, bytes: "040400")] }
+        if both { events += [.init(ms: 3000, report: 4, length: 9, bytes: "0404d2"), .init(ms: 4000, report: 4, length: 9, bytes: "040400")] }
+        let phase = DeviceReport.DpiButtonPhase(events: events, askedAt: 0)
+        model.loadPreviewDpiButton(args.contains("done") ? .init(driver: phase, driverWrite: .written, restored: true) : nil,
+                                   heard: args.contains("listening") ? phase.presses : nil)
+    }
     // `checkup` shows the intro as the check-up ask opens it.
     if args.contains("checkup") { model.checkup = true }
+    // `razer-software` shows the intro's warning with Synapse's helpers running.
+    if args.contains("razer-software") { model.loadPreviewRazerSoftware(RazerSoftwareWatch.previewNames) }
     if args.contains("sent") { model.previewSendState(.sent) }
     if args.contains("failed") { model.previewSendState(.failed(.tooMany)) }
     writeHostedPNG(DeviceTestView(model: model, onClose: {}), look: renderLook(args), to: path)
@@ -798,14 +820,15 @@ case "dpi":
     defer { dev.close() }
     do {
         // Read current DPI first.
-        let before = try DeviceProbe.readDPI(dev).value
+        let oneByte = RazerDevices.usesOneByteDPI(pid: dev.productID)
+        let before = try DeviceProbe.readDPI(dev, oneByte: oneByte).value
         print("Current DPI: x=\(before.x) y=\(before.y)")
 
         // If a value was given, set it and read back to confirm it persisted.
         if let arg = args.dropFirst().first, let x = UInt16(arg) {
             let y = args.dropFirst(2).first.flatMap { UInt16($0) } ?? x
             print("Setting DPI to x=\(x) y=\(y) …")
-            let check = try DeviceProbe.writeDPI(dev, DeviceProbe.DPI(x: x, y: y))
+            let check = try DeviceProbe.writeDPI(dev, DeviceProbe.DPI(x: x, y: y), oneByte: oneByte)
             print("  set status = 0x\(String(check.setResponse.status, radix: 16))")
             let after = check.readBack.value
             print("Read-back DPI: x=\(after.x) y=\(after.y)")
@@ -827,6 +850,10 @@ case "stages":
     // Read (and optionally write) the onboard DPI stage table the mouse's DPI button cycles.
     guard let dev = openDevice() else { exit(1) }
     defer { dev.close() }
+    guard !RazerDevices.usesOneByteDPI(pid: dev.productID) else {
+        print("This model has no DPI stage table MacRazer can read; nothing sent.")
+        exit(2)
+    }
     do {
         let before = try DeviceProbe.readStages(dev).value
         print("Current stages: \(before.stages) (active byte = \(before.activeByte))")
@@ -982,7 +1009,8 @@ case "devicetest":
         registry: info.map(DeviceReport.Registry.init),
         identify: identify,
         battery: step { DeviceTestSteps.battery($0, expectsBattery: info?.hasBattery) },
-        dpi: step(slotted: true) { DeviceTestSteps.dpi($0, maxProbe: false, singleAxis: RazerDevices.singleAxisDPI(pid: dev.productID)) },
+        dpi: step(slotted: true) { DeviceTestSteps.dpi($0, maxProbe: false, singleAxis: RazerDevices.singleAxisDPI(pid: dev.productID),
+                                                          oneByte: RazerDevices.usesOneByteDPI(pid: dev.productID)) },
         polling: step { DeviceTestSteps.polling($0, usesPollingRate2: RazerDevices.usesPollingRate2(pid: dev.productID)) },
         lighting: step(slotted: true) {
             DeviceTestSteps.lighting($0, sweep: lightSweep, restoreEffect: nil,

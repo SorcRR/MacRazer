@@ -82,6 +82,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// controller opened. Listed at launch and again on each plug, like `razerMiceOnUSB`, but
     /// whatever the support prompt's setting.
     private let pluggedRazerMice = CurrentValueSubject<[HIDDevice.USBMouse], Never>([])
+    /// Razer mice on Bluetooth by their Bluetooth product ID, for the counts, listed with
+    /// `pluggedRazerMice`. Only the ones MacRazer can't control there get counted from it.
+    private let bluetoothRazerMice = CurrentValueSubject<[HIDDevice.BluetoothProduct], Never>([])
     private var relistRazerMiceWork: DispatchWorkItem?
     private var rescanAccessoriesWork: DispatchWorkItem?
     /// Closing it re-asks the auto-install gate, for the same reason as `updatedWindow`.
@@ -112,12 +115,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// Catches a window that was already open behind another app being brought back, which
     /// `windowsBeforePopover` alone cannot see.
     private var windowRequested = false
+    /// The last of the app's own windows clicked while the popover was open
+    /// (`watchForWindowClicks`).
+    private weak var clickedWindow: NSWindow?
+    private var windowClickMonitor: Any?
     /// Every window, including system panels, already on screen when the popover opened, so
     /// its close can tell whether it led somewhere new. The colour picker's panel is the case
     /// that needs it: it is not one of the app's windows and does not go through `present`.
     private var windowsBeforePopover: Set<ObjectIdentifier> = []
     /// True while the right-click menu is being tracked.
     private var appMenuOpen = false
+    /// The menu bar icon is being let go of after its menu. See `endStatusItemPress`.
+    private var endingStatusItemPress = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Razer HID devices enumerate as a keyboard/mouse, so macOS gates opening them behind
@@ -199,6 +208,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                 guard let self else { return }
                 self.popover.performClose(nil)
                 self.present(self.deviceTestWindow)
+            },
+            onTestOverBluetooth: { [weak self] in
+                guard let self else { return }
+                self.popover.performClose(nil)
+                self.present(self.deviceTestWindow)
+                // Straight into the Bluetooth test, even with another mouse's dongle plugged
+                // in (the intro offers it only without one). Not over a run already under way.
+                let model = self.deviceTestWindow.model
+                if DeviceTestModel.startsBluetoothDirectly(stage: model.stage, running: model.running) {
+                    // The mouse the notice names, not another one on Bluetooth that MacRazer
+                    // can control.
+                    model.startBluetooth(preferring: self.controller.bluetoothMouse?.name)
+                }
             },
             onTestAccessory: { [weak self] accessory in
                 guard let self else { return }
@@ -287,6 +309,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         }
 
         controller.start()
+        // Only after a crash in the device test's DPI button check.
+        if DpiButtonLeftover.name() != nil { deviceTestWindow.model.recoverLeftoverMode() }
 
         // Instant plug/unplug detection via IOKit; polling remains the fallback for the
         // wireless-sleep case where the dongle stays present.
@@ -324,13 +348,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // only an observed removal invalidates it before the next probe.
         bluetoothMonitor = HIDMonitor(
             vendorId: BLEProtocol.vendorId,
-            onAppear: { pids in
+            onAppear: { [weak self] pids in
+                // Any Razer mouse on Bluetooth, known or not, may change the counts.
+                MainActor.assumeIsolated { self?.relistRazerMice() }
                 guard pids.isEmpty || pids.contains(where: RazerDevices.bluetoothPIDs.contains) else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                     ctrl.beginBluetoothWakeRecovery()
                 }
             },
-            onRemove: { pids in
+            onRemove: { [weak self] pids in
+                MainActor.assumeIsolated { self?.relistRazerMice() }
                 guard pids.contains(where: RazerDevices.bluetoothPIDs.contains) else { return }
                 DispatchQueue.main.async { ctrl.beginBluetoothWakeRecovery(discardBluetoothSession: true) }
             }
@@ -524,6 +551,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     // MARK: - Click handling
 
     @objc private func statusItemClicked() {
+        // The release posted by `endStatusItemPress`, not a click.
+        guard !endingStatusItemPress else { return }
         let event = NSApp.currentEvent
         if StatusItemClick.opensMenu(eventType: event?.type,
                                      pressedButtons: NSEvent.pressedMouseButtons,
@@ -548,6 +577,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                 appBeforePopover = front
             }
             windowRequested = false
+            watchForWindowClicks()
             windowsBeforePopover = Set(NSApp.windows.filter(\.isVisible).map(ObjectIdentifier.init))
             // Show first (instant), then kick off the refresh so the open never waits on IO.
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -651,10 +681,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             menu.popUp(positioning: nil, at: origin, in: button)
         }
         appMenuOpen = false
+        endStatusItemPress()
         // Tracking is over, so the choice is made: reopening the popover, opening a window, or
         // nothing. Deferred a turn for the same reason as `popoverDidClose`: the answer is read
         // after the chosen item has acted, rather than raced against it.
         DispatchQueue.main.async { [weak self] in self?.returnFocusAfterPopover() }
+    }
+
+    /// Lets go of the menu bar icon after its right-click menu. The menu opens on the press and
+    /// takes the release itself, so the icon went on waiting for one and swallowed the next
+    /// click anywhere in the app: the first button pressed in a window opened from the menu did
+    /// nothing. The icon answers the posted release with one more action, which
+    /// `statusItemClicked` leaves alone.
+    private func endStatusItemPress() {
+        guard let window = statusItem.button?.window,
+              let release = NSEvent.mouseEvent(with: .rightMouseUp, location: .zero, modifierFlags: [],
+                                               timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil,
+                                               eventNumber: 0, clickCount: 1, pressure: 0) else { return }
+        endingStatusItemPress = true
+        NSApp.postEvent(release, atStart: true)
+        // The default mode only: the icon waits in the event tracking mode, so this runs once
+        // it has stopped waiting.
+        RunLoop.main.perform(inModes: [.default]) { [weak self] in
+            MainActor.assumeIsolated { self?.endingStatusItemPress = false }
+        }
     }
 
     private func appMenuStatusTitle() -> String {
@@ -671,7 +722,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             await updateChecker.checkForUpdatesNow(userRequested: true)
             // Open the popover either way: with an update it shows the card, without one it
             // shows the version in the footer — both answer "am I up to date?".
-            if !popover.isShown { togglePopover() }
+            // From the run loop, not this task: showing a popover can raise an exception, and one
+            // that unwinds through a task makes a later main-actor check crash. See
+            // `ExceptionNoteInstall`.
+            AppRelaunch.onMainRunLoop {
+                if !self.popover.isShown { self.togglePopover() }
+            }
         }
     }
     @objc private func openRemap() { present(remapWindow) }
@@ -724,14 +780,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         listRazerMice()
         Publishers.CombineLatest4(controller.$connected, controller.$deviceID,
                                   controller.$deviceName, controller.$deviceIsBluetooth)
-            .combineLatest(controller.$deviceSupported, pluggedRazerMice.removeDuplicates())
+            .combineLatest(controller.$deviceSupported, pluggedRazerMice.removeDuplicates(),
+                           bluetoothRazerMice.removeDuplicates())
             .debounce(for: .seconds(2), scheduler: RunLoop.main)
-            .sink { [weak self] device, supported, plugged in
+            .sink { [weak self] device, supported, plugged, onBluetooth in
                 let (connected, pid, name, bluetooth) = device
                 let opened = connected ? pid.map {
                     UsageStatsPolicy.mouse(pid: $0, productName: name, isBluetooth: bluetooth, supported: supported)
                 } : nil
-                let mice = UsageStatsPolicy.connectedMice(opened: opened, plugged: plugged)
+                let mice = UsageStatsPolicy.connectedMice(opened: opened, plugged: plugged, bluetooth: onBluetooth)
                 self?.usageStats.setConnectedMice(mice)
                 // A mouse just found goes out now, not at the next update check. No mouse waits
                 // for the count below, so a launch doesn't send once without the mouse and
@@ -871,10 +928,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         }
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let all = HIDDevice.razerMice()
+            let bluetooth = counts ? HIDDevice.razerBluetoothProducts() : []
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.razerMiceOnUSB = prompt ? all : []
                 self.pluggedRazerMice.send(counts ? all : [])
+                self.bluetoothRazerMice.send(bluetooth)
             }
         }
     }
@@ -920,7 +979,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     }
 
     /// The connected mouse if a report would still help, else one plugged in that the app can't
-    /// open. On Bluetooth `needsReport` only counts what the read-only test can confirm, so a
+    /// open. On Bluetooth `needsReport` only counts what the Bluetooth test can confirm, so a
     /// mouse there is asked about only for that or for its other links.
     private var unsupportedMouse: UnsupportedMouse? {
         if controller.connected, let pid = controller.deviceID {
@@ -978,6 +1037,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     func popoverDidClose(_ notification: Notification) {
         controller.setPopoverVisible(false)
         HolidayPopover.didClose()
+        // The click that closed it, if it landed on one of the app's windows: the monitor may
+        // not have seen it yet, depending on which runs first. Only a fresh one: a close from
+        // code can come long after the last click.
+        if let event = NSApp.currentEvent, ProcessInfo.processInfo.systemUptime - event.timestamp < 0.5 {
+            noteWindowClick(event)
+        }
         // An update found while the popover was open was deliberately left alone; now that
         // it's closed, the restart is no longer disruptive — unless the close was on the way
         // to opening Settings, in which case relaunching would take that window with it.
@@ -992,10 +1057,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             // Same reasoning decides focus: by now the window the close was for has come up,
             // or it has not.
             self?.returnFocusAfterPopover()
+            self?.stopWatchingForWindowClicks()
         }
     }
 
     // MARK: - Popover focus
+
+    /// Notes a click on one of the app's windows while the popover is open. Which window is key
+    /// afterwards can't tell: AppKit also makes an open one key after Esc. The popover and the
+    /// menu bar icon have no title bar, so a click on those doesn't count.
+    private func watchForWindowClicks() {
+        clickedWindow = nil
+        guard windowClickMonitor == nil else { return }
+        windowClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            MainActor.assumeIsolated { self?.noteWindowClick(event) }
+            return event
+        }
+    }
+
+    private func noteWindowClick(_ event: NSEvent?) {
+        guard let event, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
+              let window = event.window, window.styleMask.contains(.titled) else { return }
+        clickedWindow = window
+    }
+
+    /// Stops `watchForWindowClicks` once the popover's close has been decided. Not in
+    /// `popoverDidClose` itself: a click on a window closes the popover on that same mouse-down,
+    /// possibly before the monitor has seen it. Removed there, the monitor could miss the very
+    /// click that said to stay, and the window went behind the app from before. Left on if the
+    /// popover is open again.
+    private func stopWatchingForWindowClicks() {
+        guard !popover.isShown, let windowClickMonitor else { return }
+        NSEvent.removeMonitor(windowClickMonitor)
+        self.windowClickMonitor = nil
+    }
 
     /// Hands keyboard focus back to the app the user was in, when the popover session is over
     /// and nothing says to stay. Called a turn after each way that session can end: the popover
@@ -1012,6 +1107,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                                                             control: NSEvent.modifierFlags.contains(.control)),
             popoverShown: popover.isShown,
             windowOpened: windowRequested || somethingNewOnScreen,
+            // Still there: an alert answered along the way is gone, and leaves nowhere to stay.
+            windowClicked: clickedWindow?.isVisible == true,
             appIsActive: NSApp.isActive,
             hasPreviousApp: previous != nil))
         switch verdict {
@@ -1105,6 +1202,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // holding the quit for the full time limit.
         let sendFirst = leaderboard.hasSomethingToSend && wasOnline != false
         guard mouse.running || accessory.running || sendFirst else { return .terminateNow }
+        // The DPI button check waits for presses: stop waiting, so it puts the mode back now.
+        mouse.finishDpiButtonListening()
         mouse.whenIdle {
             accessory.whenIdle {
                 if sendFirst {
