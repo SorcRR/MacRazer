@@ -380,6 +380,10 @@ enum RazerDevices {
         // neither the dim nor the red, with slot 3 active and every write sent to slot 1. So
         // its test now goes to the slot in use (`testsInActiveSlot`). That can't explain the
         // v1.7 report, where the dim showed and the red didn't.
+        // Two more 0.12.1 reports (2026-12-08 and 12-09, firmware v1.8 and v1.7) had slot 1
+        // active, so the slot can't explain them. One ran with no Razer software. Both saw the
+        // dim and not the red, and on v1.7 the dongle timed out after the red writes. So
+        // neither the slot nor Razer's software explains the missing red. Lighting stays hidden.
         .init(pid: 0x0088, name: "Razer Basilisk Ultimate (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its cable (two in-app reports on 0.9.0, firmware v1.3 and v1.8, no credit given):
         // battery (charging), DPI and stages, and polling passed with 0x1f, and every id
@@ -588,6 +592,9 @@ enum RazerDevices {
         // polling_rate2 too, so the test marked polling as not on this mouse. The cable takes
         // polling_rate2, so the dongle may simply fix the rate. One report: polling stays
         // unverified until another dongle says the same.
+        // Two more 0.12.1 reports (2026-12-08, firmware v1.0, two Macs, one with no Razer
+        // software) got the same 0x05. Three dongles now say it, so the picker could be hidden.
+        // That waits on the V4 HyperSpeed rework, which gives this row its own polling command.
         .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true),
         // Basilisk V4 Pro over the dongle (in-app report, no credit given): battery, DPI and
         // stages, static color and brightness passed with 0x1f. LOGO and SCROLL answer
@@ -913,11 +920,17 @@ enum RazerDevices {
         // Not proven, though: its DPI read naming slot 1 returned 3000, the DPI the button
         // step saw live on slot 2, so for DPI that byte reached the profile in use. If the
         // lighting misses again on slot 2, the slot isn't the cause. 16000 is the vendor spec.
-        .init(pid: 0x0073, name: "Razer Mamba Wireless (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
-        // Its receiver, from OpenRazer's ids alone (0x0072): nothing tried on it yet, so the
-        // device test asks for every step. 0x3f is OpenRazer's id for both its links; the
-        // test tries the others too. Lighting hidden, as on its cable.
-        .init(pid: 0x0072, name: "Razer Mamba Wireless (Wireless)", unverified: [.battery, .dpi, .polling, .lighting], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x3f, matrixTransactionId: 0x3f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // 2026-12-09, 0.12.1 (firmware v1.4, slot 1 active, no credit given): lighting passed,
+        // the dim and the red on LOGO and SCROLL. Its receiver passed the same day. So lighting
+        // is offered again and goes to the slot in use (`lightsInActiveSlot`), but stays
+        // unverified until a test on slot 2 passes, as on the Naga Trinity.
+        .init(pid: 0x0073, name: "Razer Mamba Wireless (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Its receiver (0x0072), first from OpenRazer's ids alone. 0x3f is OpenRazer's id for
+        // both its links. 2026-12-09, 0.12.1 (firmware v1.4, slot 1 active, no Razer software,
+        // no credit given): battery, DPI and polling passed with 0x3f, and LOGO and SCROLL
+        // dimmed and turned red. Lighting is offered as on its cable, and stays unverified
+        // until a test on another onboard slot passes.
+        .init(pid: 0x0072, name: "Razer Mamba Wireless (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 16000, transactionId: 0x3f, matrixTransactionId: 0x3f, extraBrightnessLeds: [Razer.scrollLed], connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Mamba HyperFlux (one 0.10.0 report on firmware v1.0, 2026-11-28, no credit given):
         // the mouse has no battery, it runs on power from its Firefly HyperFlux mat, and the
         // mat is the USB device, so it shows up like a wired mouse. Battery reads answer 0%
@@ -1414,16 +1427,16 @@ enum RazerDevices {
     /// Models whose device test sends lighting and DPI to the active onboard slot
     /// (`ActiveSlotChannel`), not slot 1. Naga Trinity: its third report had slot 2 of 3
     /// active and saw neither the dim nor the red, though every write was acked and read back.
-    /// Mamba Wireless (cable): the same miss, on slot 2. Basilisk Ultimate (dongle): the same
-    /// miss, on slot 3. The app's own traffic still uses slot 1, except lighting on the models
-    /// in `lightsInActiveSlot`.
-    static let testsInActiveSlot: Set<Int> = [0x0067, 0x0073, 0x0088]
+    /// Mamba Wireless (cable): the same miss, on slot 2, so its receiver is here too.
+    /// Basilisk Ultimate (dongle): the same miss, on slot 3. The app's own traffic still uses
+    /// slot 1, except lighting on the models in `lightsInActiveSlot`.
+    static let testsInActiveSlot: Set<Int> = [0x0067, 0x0072, 0x0073, 0x0088]
 
     /// Models whose lighting the app itself reads and writes on the active onboard slot. Naga
-    /// Trinity: both reports with slot 2 active saw no change from writes to slot 1. The
-    /// Mamba Wireless and Basilisk Ultimate (dongle) aren't here, since their lighting is still
-    /// hidden. If a test on another slot passes, add the model here when its lighting is shown.
-    static let lightsInActiveSlot: Set<Int> = [0x0067]
+    /// Trinity: both reports with slot 2 active saw no change from writes to slot 1. Mamba
+    /// Wireless, both links: its cable missed the same way on slot 2. The Basilisk Ultimate
+    /// (dongle) isn't here, since its lighting is still hidden. Add it when its lighting is shown.
+    static let lightsInActiveSlot: Set<Int> = [0x0067, 0x0072, 0x0073]
 
     /// Every LED group an effect write goes to. ZERO_LED alone unless `effectZones` lists
     /// the model, which is how every mouse here was driven before.

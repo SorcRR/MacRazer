@@ -7,6 +7,11 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Mamba Wireless lighting, on its cable and its receiver.** A device test passed on each
+  link. Battery, DPI and polling rate now work over the receiver too. The colour, effect and
+  brightness controls are back for the logo and scroll wheel. They change the onboard profile
+  the mouse is using, as on the Naga Trinity. An earlier test on the second profile saw no
+  change, so lighting stays untested there. Run the device test to help confirm it.
 - **Naga Epic on its cable, with DPI still to confirm.** Battery and polling rate passed a
   device test. This older mouse takes its DPI with a different command, which MacRazer now
   has, but nobody has tried it on the mouse yet. If you own one, run the device test to help
