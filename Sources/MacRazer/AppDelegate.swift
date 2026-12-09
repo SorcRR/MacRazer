@@ -296,6 +296,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         }
 
         controller.start()
+        // Only after a crash in the device test's DPI button check.
+        if DpiButtonLeftover.name() != nil { deviceTestWindow.model.recoverLeftoverMode() }
 
         // Instant plug/unplug detection via IOKit; polling remains the fallback for the
         // wireless-sleep case where the dongle stays present.
@@ -1125,6 +1127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // holding the quit for the full time limit.
         let sendFirst = leaderboard.hasSomethingToSend && wasOnline != false
         guard mouse.running || accessory.running || sendFirst else { return .terminateNow }
+        // The DPI button check waits for presses: stop waiting, so it puts the mode back now.
+        mouse.finishDpiButtonListening()
         mouse.whenIdle {
             accessory.whenIdle {
                 if sendFirst {
