@@ -104,19 +104,28 @@ enum GestureDebugReportFilter {
     /// F13 to F20, what a remapped mouse button types (F20 is the DPI button's bridge).
     static let loggableKeys: ClosedRange<UInt8> = 0x68...0x6F
 
-    /// The `HIDREPORT` line for a report, or nil for a pointer report. A keyboard report is
-    /// logged only when every non-zero byte after its report id is F13 to F20, modifiers
-    /// included, so a release (all zeros) is logged and anything else typed is not.
+    enum Verdict: Equatable { case pointer, hidden, shown }
+
+    /// What may be kept of a report: nothing of a pointer one. A keyboard report is shown only
+    /// when every non-zero byte after its report id is F13 to F20, modifiers included, so a
+    /// release (all zeros) is shown and anything else typed is hidden. The device test's DPI
+    /// button check goes by it too (`DpiButtonRecorder`).
+    static func verdict(reportID: Int, bytes: [UInt8], pointer: Set<Int> = pointerReportIDs,
+                        keyboard: Set<Int> = keyboardReportIDs) -> Verdict {
+        guard !pointer.contains(reportID) else { return .pointer }
+        guard keyboard.contains(reportID) else { return .shown }
+        let keys = reportID != 0 && bytes.first == UInt8(truncatingIfNeeded: reportID) ? bytes.dropFirst() : bytes[...]
+        return keys.allSatisfy { $0 == 0 || loggableKeys.contains($0) } ? .shown : .hidden
+    }
+
+    /// The `HIDREPORT` line for a report, or nil for a pointer report (`verdict`).
     static func line(reportID: Int, bytes: [UInt8], pointer: Set<Int> = pointerReportIDs,
                      keyboard: Set<Int> = keyboardReportIDs) -> String? {
-        guard !pointer.contains(reportID) else { return nil }
-        if keyboard.contains(reportID) {
-            let keys = reportID != 0 && bytes.first == UInt8(truncatingIfNeeded: reportID) ? bytes.dropFirst() : bytes[...]
-            guard keys.allSatisfy({ $0 == 0 || loggableKeys.contains($0) }) else {
-                return "HIDREPORT id=\(reportID) (not recorded)"
-            }
+        switch verdict(reportID: reportID, bytes: bytes, pointer: pointer, keyboard: keyboard) {
+        case .pointer: return nil
+        case .hidden: return "HIDREPORT id=\(reportID) (not recorded)"
+        case .shown: return "HIDREPORT id=\(reportID) len=\(bytes.count) \(GestureDebugLog.hex(bytes))"
         }
-        return "HIDREPORT id=\(reportID) len=\(bytes.count) \(GestureDebugLog.hex(bytes))"
     }
 
     /// Caps the reports of one id logged per second, so one that streams can't fill the disk.
@@ -274,7 +283,7 @@ enum GestureDebugHIDWatch {
 
     /// The report ids the descriptor puts pointer axes and keyboard keys in, on top of the
     /// filter's defaults.
-    private static func reportIDs(of device: IOHIDDevice) -> (pointer: Set<Int>, keyboard: Set<Int>) {
+    static func reportIDs(of device: IOHIDDevice) -> (pointer: Set<Int>, keyboard: Set<Int>) {
         var pointer = GestureDebugReportFilter.pointerReportIDs
         var keyboard = GestureDebugReportFilter.keyboardReportIDs
         let elements = IOHIDDeviceCopyMatchingElements(device, nil, IOOptionBits(kIOHIDOptionsTypeNone)) as? [IOHIDElement] ?? []

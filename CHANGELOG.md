@@ -38,6 +38,12 @@ expect rough edges until 1.0.
   sends to the Cobra HyperSpeed and Basilisk V3 X HyperSpeed over Bluetooth. A report with
   these checks can confirm DPI and lighting over Bluetooth, so mice with a Bluetooth row
   that still needs them are asked for a test again.
+- **The Bluetooth test can record what your DPI button sends.** It has its own screen. If you
+  start it, MacRazer switches the mouse to a mode where it hands that button to the Mac, asks
+  you to tap it and then hold it, and switches the mouse back. The screen shows when it hears
+  each one. The report shows whether the DPI button on your model could be remapped. It needs
+  Input Monitoring, and it doesn't record typing. The Basilisk V3 X HyperSpeed is left out,
+  since that mode may drop its Bluetooth connection.
 - **"Test it over Bluetooth" in the popover.** When a Razer mouse is on Bluetooth and
   MacRazer can't control it there, the notice now has a button that opens the Bluetooth test
   straight away. The test window also leads with the Bluetooth test when the mouse is on

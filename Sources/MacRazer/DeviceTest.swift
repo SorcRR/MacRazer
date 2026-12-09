@@ -11,9 +11,10 @@ import Foundation
 /// Never in here: the serial number (the app keys a mouse by it, and it names one physical
 /// unit), USB locations, or anything about the Mac beyond its OS version and the few apps
 /// that can take over the mouse's buttons (`software`). Keys the person pressed are only here
-/// when they turned on recording them, and then only as key codes (`ButtonsData.keys`).
+/// when they turned on recording them, and then only as key codes (`ButtonsData.keys`). The
+/// DPI button check keeps the mouse's own raw messages, but of a keyboard report only F13 to F20.
 struct DeviceReport: Codable, Equatable {
-    static let currentSchema = 7
+    static let currentSchema = 8
 
     var schemaVersion = DeviceReport.currentSchema
     var appVersion: String
@@ -34,6 +35,8 @@ struct DeviceReport: Codable, Equatable {
     /// (`DeviceTestSteps.bluetoothReport`). Schema 4. Its reads are in `capabilities`, with
     /// the Bluetooth key's class and command in place of the USB ones.
     var bluetooth: BluetoothData?
+    /// What the DPI buttons send over Bluetooth, when the person ran that check. Schema 8.
+    var dpiButton: DpiButtonData?
     /// Set for a keyboard or mousepad's lighting test (`AccessoryTestModel`), which runs only
     /// Identify and Lighting. Schema 5. Nil for a mouse.
     var accessory: AccessoryData?

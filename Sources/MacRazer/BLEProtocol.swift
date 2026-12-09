@@ -61,9 +61,13 @@ enum BLEProtocol {
         /// The onboard profile slot the mouse is using, as one byte (Basilisk V4 Pro, #55).
         static let activeSlotGet = Key(0x03, 0x82, 0x00, 0x00)
         /// The mouse's device mode, a little-endian u16: `00 00` normal, `03 00` driver
-        /// (`DeviceMode`). Written only on a mouse with `RazerDevices.dpiButtonPrivateKeys`.
+        /// (`DeviceMode`). Written only on a mouse with `RazerDevices.dpiButtonPrivateKeys`, and
+        /// by the device test's DPI button check when the person asks for it
+        /// (`DeviceTestSteps.dpiButtonDriver`).
         static let deviceModeGet = Key(0x01, 0x82, 0x00, 0x00)
         static let deviceModeSet = Key(0x01, 0x02, 0x00, 0x00)
+        /// The DPI the mouse is using now.
+        static let liveDPIGet = Key(0x0B, 0x81, 0x00, 0x00)
 
         /// A read, by the usual Razer convention of the command byte's high bit.
         var isRead: Bool { bytes[1] & 0x80 != 0 }
@@ -134,7 +138,7 @@ enum BLEProtocol {
         Key(0x08, 0x84, 0x00, 0x80),
         Key(0x08, 0x84, 0x01, 0x80),
         .activeSlotGet,
-        Key(0x0B, 0x81, 0x00, 0x00),
+        .liveDPIGet,
     ]
 
     /// A reply as the trace records it, kept whole where `Assembler` keeps what the app needs:
