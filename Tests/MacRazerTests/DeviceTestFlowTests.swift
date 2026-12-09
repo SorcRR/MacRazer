@@ -160,4 +160,12 @@ final class DeviceTestFlowTests: XCTestCase {
         d.set(true, forKey: DeviceTestModel.resumeKey)
         XCTAssertFalse(DeviceTestModel.takeResumeRequest(d, now: now), "the old flag from a dev build")
     }
+
+    /// One size for the usual steps, smaller where the screen is.
+    func testWindowHeightFitsTheScreen() {
+        XCTAssertEqual(DeviceTestView.minHeight(screenHeight: nil), 600)
+        XCTAssertEqual(DeviceTestView.minHeight(screenHeight: 1290), 600)
+        XCTAssertEqual(DeviceTestView.minHeight(screenHeight: 650), 550)
+        XCTAssertEqual(DeviceTestView.minHeight(screenHeight: 400), 420)
+    }
 }

@@ -4,6 +4,7 @@
 import AppKit
 import Combine
 import MacRazerHoliday
+import SwiftUI
 
 /// The theme picked in Settings › Appearance.
 enum PopoverTheme: String, CaseIterable, Identifiable {
@@ -245,6 +246,8 @@ final class WindowBackdropContainer: NSViewController {
     /// today, none of which has a toolbar or goes full screen. A window that does would need
     /// this to follow `window.contentLayoutRect` instead.
     private let titleBarHeight: CGFloat
+    /// A resize is on its way (`contentDidLayout`).
+    private var resizePending = false
 
     init(content: NSViewController, titleBarHeight: CGFloat) {
         self.content = content
@@ -278,7 +281,7 @@ final class WindowBackdropContainer: NSViewController {
             inner.topAnchor.constraint(equalTo: view.topAnchor, constant: titleBarHeight),
         ])
         self.view = view
-        forwardSize(of: content)
+        forwardSize()
     }
 
     /// Puts the holiday background between the tint and the content, once.
@@ -290,31 +293,79 @@ final class WindowBackdropContainer: NSViewController {
         view.addSubview(decor, positioned: .below, relativeTo: content.view)
     }
 
-    /// A hosting controller's `preferredContentSize` changes during its view's layout, with
-    /// no key-value notice, and `preferredContentSizeDidChange(for:)` isn't called on a parent
-    /// either. The layout pass is the one moment to notice it.
     override func viewDidLayout() {
         super.viewDidLayout()
-        forwardSize(of: content)
+        contentDidLayout()
+    }
+
+    /// The content was laid out, by this view's layout pass or its own, and may want another
+    /// size now. The window is resized just after the pass, not during it: resizing there makes
+    /// AppKit start over, and it throws an exception once it has done so too often, which ends
+    /// the app. A closed window too: it's kept, and its content can still change.
+    func contentDidLayout() {
+        guard view.window != nil else { return forwardSize() }
+        guard !resizePending, let wanted = wantedSize, !fits(wanted) else { return }
+        resizePending = true
+        // Common modes, so it also runs while a menu is open or a control is being dragged.
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.resizePending = false
+                self.forwardSize()
+            }
+        }
     }
 
     /// A hosting controller asks for the size of its content, and only resizes the window
     /// itself while it is the window's content view controller, which is now this one. So the
     /// request is passed on, with the title bar strip added when the content sits below it,
     /// and the window is resized here, keeping its top edge where it was, as AppKit does.
-    private func forwardSize(of content: NSViewController) {
-        let size = content.preferredContentSize
-        guard size.width > 0, size.height > 0 else { return }
-        let wanted = NSSize(width: size.width, height: size.height + titleBarHeight)
+    private func forwardSize() {
+        guard let wanted = wantedSize else { return }
         preferredContentSize = wanted
-        // Within half a point is the size already: AppKit rounds a frame to the display's
-        // pixels, and an exact compare would resize again on every layout pass.
-        guard let window = view.window, window.contentView === view,
-              abs(view.frame.width - wanted.width) > 0.5 || abs(view.frame.height - wanted.height) > 0.5 else { return }
+        guard let window = view.window, window.contentView === view, !fits(wanted) else { return }
         let old = window.frame
         var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: wanted))
         frame.origin = NSPoint(x: old.minX, y: old.maxY - frame.height)
+        // A closed window too: it reopens where it is.
+        if frame.height > old.height, let screen = window.screen?.visibleFrame {
+            frame.origin.y = Self.raised(frame, onto: screen)
+        }
         window.setFrame(frame, display: window.isVisible)
+    }
+
+    /// The size the content asks for, with the title bar strip. Nil when it asks for none.
+    private var wantedSize: NSSize? {
+        let size = content.preferredContentSize
+        guard size.width > 0, size.height > 0 else { return nil }
+        return NSSize(width: size.width, height: size.height + titleBarHeight)
+    }
+
+    /// Within half a point is the size already: AppKit rounds a frame to the display's pixels,
+    /// and an exact compare would resize again on every layout pass.
+    private func fits(_ wanted: NSSize) -> Bool {
+        abs(view.frame.width - wanted.width) <= 0.5 && abs(view.frame.height - wanted.height) <= 0.5
+    }
+
+    /// Where a window that grew has its bottom edge: moved up if its buttons would end up below
+    /// the screen, but never so far that its title bar goes off the top.
+    nonisolated static func raised(_ frame: NSRect, onto screen: NSRect) -> CGFloat {
+        guard frame.minY < screen.minY else { return frame.minY }
+        return max(frame.minY, min(screen.minY, screen.maxY - frame.height))
+    }
+}
+
+/// The hosting controller for a window that follows its content's size
+/// (`sizingOptions = [.preferredContentSize]`) and is tracked by `AppearanceSettings`.
+///
+/// A plain one's `preferredContentSize` changes during its own view's layout, with no key-value
+/// notice, no `preferredContentSizeDidChange(for:)` on the parent, and no layout pass for the
+/// `WindowBackdropContainer` around it. The window then kept its old size and cut the content
+/// off. So this one tells the container.
+final class WindowHostingController<Content: View>: NSHostingController<Content> {
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        (parent as? WindowBackdropContainer)?.contentDidLayout()
     }
 }
 
