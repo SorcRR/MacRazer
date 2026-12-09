@@ -200,7 +200,11 @@ final class DpiButtonCheckTests: XCTestCase {
         XCTAssertEqual(presses([(1000, "0404d2"), (2000, "040400")]), .init(taps: 0, holds: 1))
         XCTAssertEqual(presses([(1000, "040452"), (2000, "040452"), (3000, "040400")]), .init(taps: 0, holds: 1), "repeated while held")
         XCTAssertEqual(presses([(1000, "040452"), (1055, "040400"), (3000, "0404d2"), (3100, "040400")]), .init(taps: 1, holds: 1))
-        XCTAssertEqual(presses([(1000, "0404d2")]), .init(), "still down")
+        XCTAssertEqual(presses([(1000, "0404d2")]), .init(), "still down, nothing to tell it from")
+        XCTAssertEqual(presses([(1000, "040452"), (1055, "040400"), (3000, "0404d2")]), .init(taps: 1, holds: 1),
+                       "still down when Done was clicked, a signal the tap didn't send")
+        XCTAssertEqual(presses([(1000, "040452"), (1055, "040400"), (3000, "040452")]), .init(taps: 1, holds: 0),
+                       "still down, the tap's own signal")
     }
 
     /// The DPI notice and messages over Razer's service have no release, so time says nothing.

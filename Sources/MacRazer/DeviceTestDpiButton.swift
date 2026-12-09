@@ -78,7 +78,7 @@ extension DeviceReport {
         /// down, or one on the same report that an earlier tap didn't send: a mouse may have a
         /// short signal for it. The middle and side buttons are recorded but aren't counted.
         /// A notice (report 5) or a message over Razer's service has no release, so each counts
-        /// as a tap.
+        /// as a tap. A press still down at the end counts as a hold if it's a new signal.
         var presses: DpiButtonPresses {
             var presses = DpiButtonPresses()
             guard let askedAt else { return presses }
@@ -107,6 +107,11 @@ extension DeviceReport {
                     down[source] = nil
                 }
                 if isDown { down[source] = (event.ms, signal) }
+            }
+            // Still down when the events end, as when Done is clicked mid-hold: a signal an
+            // earlier tap didn't send is the hold's own. How long it lasted is unknown.
+            for (source, press) in down where tapSignals[source].map({ !$0.contains(press.signal) }) == true {
+                presses.holds += 1
             }
             return presses
         }
