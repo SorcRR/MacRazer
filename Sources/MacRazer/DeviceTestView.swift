@@ -252,7 +252,10 @@ struct DeviceTestView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if model.bluetoothChecksProblem == nil {
-                        Button("Run the checks") { model.startBluetoothChecks() }
+                        Button { model.startBluetoothChecks() } label: {
+                            startLabel("Run the checks").font(.system(size: 13, weight: .semibold))
+                        }
+                        .buttonStyle(RazerProminentButtonStyle()).controlSize(.large)
                     } else {
                         RerunButton("Try again") { model.startBluetoothChecks() }
                     }
@@ -590,14 +593,13 @@ struct DeviceTestView: View {
     private var unheardQuestion: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Did every button you pressed show up here?").font(.system(size: 12))
-            Picker("Did every button you pressed show up here?", selection: Binding<Int?>(
+            ChoiceButtons(selection: Binding<Int?>(
                 get: { model.unheard.map { min($0, 1) } },
                 set: { model.unheard = $0 == 0 ? 0 : max(model.unheard ?? 1, 1) }
-            )) {
-                Text("Yes").tag(Int?.some(0))
-                Text("Some didn't").tag(Int?.some(1))
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            ), options: [
+                .init(value: .some(0), title: "Yes", icon: "checkmark.circle"),
+                .init(value: .some(1), title: "Some didn't", icon: "exclamationmark.circle"),
+            ])
             if let count = model.unheard, count > 0 {
                 Stepper(value: Binding(get: { count }, set: { model.unheard = $0 }), in: 1...24) {
                     Text("\(count) didn't show up").font(.system(size: 12))
