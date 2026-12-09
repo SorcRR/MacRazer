@@ -1028,8 +1028,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     func popoverDidClose(_ notification: Notification) {
         controller.setPopoverVisible(false)
         HolidayPopover.didClose()
-        if let windowClickMonitor { NSEvent.removeMonitor(windowClickMonitor) }
-        windowClickMonitor = nil
+        // The click that closed it, if it landed on one of the app's windows: the monitor may
+        // not have seen it yet, depending on which runs first. Only a fresh one: a close from
+        // code can come long after the last click.
+        if let event = NSApp.currentEvent, ProcessInfo.processInfo.systemUptime - event.timestamp < 0.5 {
+            noteWindowClick(event)
+        }
         // An update found while the popover was open was deliberately left alone; now that
         // it's closed, the restart is no longer disruptive — unless the close was on the way
         // to opening Settings, in which case relaunching would take that window with it.
@@ -1044,6 +1048,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             // Same reasoning decides focus: by now the window the close was for has come up,
             // or it has not.
             self?.returnFocusAfterPopover()
+            self?.stopWatchingForWindowClicks()
         }
     }
 
@@ -1056,11 +1061,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         clickedWindow = nil
         guard windowClickMonitor == nil else { return }
         windowClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-            MainActor.assumeIsolated {
-                if let window = event.window, window.styleMask.contains(.titled) { self?.clickedWindow = window }
-            }
+            MainActor.assumeIsolated { self?.noteWindowClick(event) }
             return event
         }
+    }
+
+    private func noteWindowClick(_ event: NSEvent?) {
+        guard let event, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
+              let window = event.window, window.styleMask.contains(.titled) else { return }
+        clickedWindow = window
+    }
+
+    /// Stops `watchForWindowClicks` once the popover's close has been decided. Not in
+    /// `popoverDidClose` itself: a click on a window closes the popover on that same mouse-down,
+    /// possibly before the monitor has seen it. Removed there, the monitor could miss the very
+    /// click that said to stay, and the window went behind the app from before. Left on if the
+    /// popover is open again.
+    private func stopWatchingForWindowClicks() {
+        guard !popover.isShown, let windowClickMonitor else { return }
+        NSEvent.removeMonitor(windowClickMonitor)
+        self.windowClickMonitor = nil
     }
 
     /// Hands keyboard focus back to the app the user was in, when the popover session is over
