@@ -106,11 +106,28 @@ final class HolidayPowerUpsTests: XCTestCase {
     func testTheGameRunsTheClock() {
         let parts = make()
         parts.holiday.keep()
+        let card = UUID()
+        parts.game.register(card, surface: .popover)
         XCTAssertFalse(parts.powerUps.isPlaying)
         parts.game.setVisible(.popover, true)
         XCTAssertTrue(parts.powerUps.isPlaying)
         parts.game.setVisible(.popover, false)
         XCTAssertFalse(parts.powerUps.isPlaying)
+    }
+
+    /// On a sub-page (the leaderboard) the main page's cards are gone: nothing can peek, and
+    /// the clock waits.
+    func testTheClockWaitsWithNoCardToPeekFrom() {
+        let parts = make()
+        parts.holiday.keep()
+        let card = UUID()
+        parts.game.register(card, surface: .popover)
+        parts.game.setVisible(.popover, true)
+        XCTAssertTrue(parts.powerUps.isPlaying)
+        parts.game.unregister(card)
+        XCTAssertFalse(parts.powerUps.isPlaying, "Leaderboard page: no cards")
+        parts.game.register(card, surface: .popover)
+        XCTAssertTrue(parts.powerUps.isPlaying, "Back on the main page")
     }
 
     /// Nothing peeks over the first-open banner: the game, and the power-ups' clock, wait for
@@ -119,6 +136,7 @@ final class HolidayPowerUpsTests: XCTestCase {
         let parts = make()
         XCTAssertTrue(parts.holiday.bannerPending)
         XCTAssertFalse(parts.game.canPlay)
+        parts.game.register(UUID(), surface: .popover)
         parts.game.setVisible(.popover, true)
         XCTAssertFalse(parts.powerUps.isPlaying)
         parts.holiday.keep()
@@ -163,13 +181,10 @@ final class HolidayPowerUpsTests: XCTestCase {
         XCTAssertEqual(parts.powerUps.unused.map(\.box), [0, 2])
     }
 
-    /// The unopened presents' gift: a short shake every three seconds, still in between.
+    /// The unopened presents' gift: a short shake that comes to rest, inside its three seconds.
     func testTheGiftShakesBrieflyThenRests() {
-        func at(_ t: Double) -> Date { Date(timeIntervalSinceReferenceDate: 3000 + t) }
-        XCTAssertEqual(WigglingGift.angle(at: at(0)), 0, accuracy: 0.001)
-        XCTAssertGreaterThan(abs(WigglingGift.angle(at: at(0.04))), 1)
-        XCTAssertEqual(WigglingGift.angle(at: at(1.5)), 0)
-        XCTAssertEqual(WigglingGift.scale(at: at(2.5)), 1)
-        XCTAssertGreaterThan(WigglingGift.scale(at: at(0.3)), 1.1)
+        XCTAssertEqual(WigglingGift.steps.last, 0, "Ends at rest")
+        XCTAssertTrue(WigglingGift.steps.dropLast().allSatisfy { $0 != 0 })
+        XCTAssertLessThan(Double(WigglingGift.steps.count) * WigglingGift.step, WigglingGift.every / 2)
     }
 }

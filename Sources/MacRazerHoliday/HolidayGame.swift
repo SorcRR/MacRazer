@@ -108,6 +108,7 @@ public final class HolidayGame: ObservableObject {
     // MARK: What the views tell the game
 
     func register(_ id: UUID, surface: HolidaySurface) {
+        defer { updatePlaying() }
         spots[id] = Spot(surface: surface)
         #if DEBUG
         // `MACRAZER_HOLIDAY_PEEK=reindeer` (any character) shows one at once on the first
@@ -120,6 +121,7 @@ public final class HolidayGame: ObservableObject {
     }
 
     func unregister(_ id: UUID) {
+        defer { updatePlaying() }
         spots[id] = nil
         if peek?.spot == id { peek = nil }
     }
@@ -236,9 +238,17 @@ public final class HolidayGame: ObservableObject {
 
     /// Watches clicks and drags in the app's own windows, only while a game is running on an
     /// open surface: never off season. It only notes the time; the event goes on untouched.
+    /// The power-ups' clock runs while a character could come out: the game on, and a card to
+    /// peek from on screen. A popover on its leaderboard or another sub-page has none, and the
+    /// clock waits there.
+    private func updatePlaying() {
+        let peekable = spots.values.contains { visibleSurfaces.contains($0.surface) }
+        powerUps?.setPlaying(canPlay && peekable)
+    }
+
     private func updateClickMonitor() {
         // The power-ups' clock runs exactly while the game can: the same test.
-        powerUps?.setPlaying(canPlay && !visibleSurfaces.isEmpty)
+        updatePlaying()
         if visibleSurfaces.isEmpty || !canPlay {
             if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
             clickMonitor = nil

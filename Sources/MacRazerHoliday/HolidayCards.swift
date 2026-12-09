@@ -147,8 +147,12 @@ public struct HolidayScoreLine: View {
                 .padding(.horizontal, 4)
             } else if game.canPlay {
                 // Not while the first-open banner waits for an answer, and not in still mode
-                // (Reduce Motion, Low Power): no characters to catch then.
-                hint
+                // (Reduce Motion, Low Power): no characters to catch then. A present used
+                // before the first catch still shows its countdown.
+                VStack(alignment: .leading, spacing: 6) {
+                    hint
+                    HolidayPowerUpTimers()
+                }
             }
         }
     }

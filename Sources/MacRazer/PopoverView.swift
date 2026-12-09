@@ -313,17 +313,16 @@ struct PopoverView: View {
     /// its own, under a header that stays put. A short popover (one column, no mouse) scrolls
     /// the whole page instead, so the cards and the footnote are always in reach.
     private var leaderboardPage: some View {
+        // One page whichever way it lays out, so a change of height (a mouse unplugged, two
+        // columns to one) never rebuilds it and loses a name being typed. With no axes the
+        // ScrollView doesn't scroll and hands the page its own height.
         GeometryReader { geo in
-            if geo.size.height >= Self.leaderboardPinnedMinHeight {
-                HolidayLeaderboardPage(onBack: { page = .main }, listScrolls: true)
+            let pinned = geo.size.height >= Self.leaderboardPinnedMinHeight
+            ScrollView(pinned ? [] : .vertical) {
+                HolidayLeaderboardPage(onBack: { page = .main }, listScrolls: pinned)
                     .frame(width: subPageWidth)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            } else {
-                ScrollView {
-                    HolidayLeaderboardPage(onBack: { page = .main }, listScrolls: false)
-                        .frame(width: subPageWidth)
-                        .frame(maxWidth: .infinity)
-                }
+                    .frame(maxWidth: .infinity, minHeight: pinned ? geo.size.height : nil,
+                           maxHeight: pinned ? geo.size.height : nil, alignment: .top)
             }
         }
     }

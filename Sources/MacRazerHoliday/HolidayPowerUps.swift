@@ -147,7 +147,7 @@ public final class HolidayPowerUps: ObservableObject {
                 try? await Task.sleep(for: Self.saveEvery)
                 guard let self, !Task.isCancelled else { return }
                 self.flush()
-                if self.left.isEmpty { self.saver = nil; return }
+                if self.running(at: self.holiday.now()).isEmpty { self.saver = nil; return }
             }
         }
     }
@@ -157,12 +157,10 @@ public final class HolidayPowerUps: ObservableObject {
         saver = nil
     }
 
-    /// Settles and saves what's left now. The app calls it as it quits, so time played with
-    /// the popover open isn't given back on the next launch.
-    public func flush() {
-        settle(at: holiday.now())
-        save()
-    }
+    /// Saves what's left as of now. The app calls it as it quits, so time played with the
+    /// popover open isn't given back on the next launch. Only storage changes: nothing that
+    /// views watch, so the saves every few seconds while playing redraw nothing.
+    public func flush() { save() }
 
     /// Seconds of play left for a power-up.
     public func timeLeft(_ kind: HolidayPowerUp, at now: Date) -> TimeInterval {
@@ -215,9 +213,15 @@ public final class HolidayPowerUps: ObservableObject {
         #endif
     }
 
-    /// What's left as of now. Quitting while playing keeps the time as of the last save.
+    /// What's left as of now, worked out rather than taken from `left`, which counts from
+    /// when the clock last started.
     private func save() {
+        let now = holiday.now()
+        let settled = HolidayPowerUp.allCases.compactMap { kind -> (String, Double)? in
+            let l = timeLeft(kind, at: now)
+            return l > 0 ? (kind.rawValue, l) : nil
+        }
         holiday.setStored(Array(used).sorted(), "powerups.used")
-        holiday.setStored(Dictionary(uniqueKeysWithValues: left.map { ($0.key.rawValue, $0.value) }), "powerups.left")
+        holiday.setStored(Dictionary(uniqueKeysWithValues: settled), "powerups.left")
     }
 }

@@ -176,34 +176,32 @@ private struct WrappingPaper: View {
 }
 
 /// The presents line's gift: a quick shake every few seconds while `wiggles`, still otherwise.
+/// Animated step by step, so it only draws while it moves: 0.6 seconds in every 3.
 struct WigglingGift: View {
     let wiggles: Bool
-    /// One shake this long, every `every` seconds.
-    private static let shake = 0.6, every = 3.0
+    @State private var angle: Double = 0
+
+    /// The shake's angles, a tenth of a second each, dying away to rest.
+    static let steps: [Double] = [14, -12, 9, -6, 3, 0]
+    static let step = 0.1, every = 3.0
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !wiggles)) { timeline in
-            Image(systemName: "gift.fill").font(.system(size: 16)).foregroundStyle(HolidayColor.paleGold)
-                .shadow(color: HolidayColor.wine.opacity(0.6), radius: 1, y: 1)
-                .rotationEffect(.degrees(wiggles ? Self.angle(at: timeline.date) : 0), anchor: .bottom)
-                .scaleEffect(wiggles ? Self.scale(at: timeline.date) : 1, anchor: .bottom)
-        }
-        .frame(width: 24)
-        .accessibilityHidden(true)
-    }
-
-    /// Back and forth a few times, dying away, then still until the next shake.
-    static func angle(at date: Date) -> Double {
-        let t = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: every)
-        guard t < shake else { return 0 }
-        let fade = 1 - t / shake
-        return 14 * fade * sin(t / shake * 4 * 2 * .pi)
-    }
-
-    static func scale(at date: Date) -> Double {
-        let t = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: every)
-        guard t < shake else { return 1 }
-        return 1 + 0.12 * sin(t / shake * .pi)
+        Image(systemName: "gift.fill").font(.system(size: 16)).foregroundStyle(HolidayColor.paleGold)
+            .shadow(color: HolidayColor.wine.opacity(0.6), radius: 1, y: 1)
+            .rotationEffect(.degrees(angle), anchor: .bottom)
+            .frame(width: 24)
+            .accessibilityHidden(true)
+            .task(id: wiggles) {
+                angle = 0
+                guard wiggles else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(Self.every - Double(Self.steps.count) * Self.step))
+                    for a in Self.steps where !Task.isCancelled {
+                        withAnimation(.easeInOut(duration: Self.step)) { angle = a }
+                        try? await Task.sleep(for: .seconds(Self.step))
+                    }
+                }
+            }
     }
 }
 

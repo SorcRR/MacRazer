@@ -270,7 +270,6 @@ public struct HolidayLeaderboardPage: View {
         .padding(.horizontal, 4)
     }
 
-    /// Lazy: a long board builds only the rows scrolled into view.
     /// The players, in a rounded box. A short board shows whole; a long one scrolls inside the
     /// box, so the page's header and your own card stay put and the list's corners stay round.
     private var rows: some View {
