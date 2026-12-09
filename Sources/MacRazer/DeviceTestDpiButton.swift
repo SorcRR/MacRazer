@@ -70,6 +70,9 @@ extension DeviceReport {
         var dpiAfter: String?
         /// Messages heard but left out, to keep the report small.
         var eventsDropped: Int?
+        /// When listening ended, on the events' clock. Nil while it goes on: a press still down
+        /// then is counted only once it has ended.
+        var listenedUntil: Int?
 
         /// A signal that stays down this long is a hold. The Cobra HyperSpeed's tap lasts 55 ms.
         static let holdMs = 400
@@ -78,14 +81,16 @@ extension DeviceReport {
         /// down, or one on the same report that an earlier tap didn't send: a mouse may have a
         /// short signal for it. The middle and side buttons are recorded but aren't counted.
         /// A notice (report 5) or a message over Razer's service has no release, so each counts
-        /// as a tap. A press still down at the end counts as a hold if it's a new signal.
+        /// as a tap. A press still down when listening ended is timed to that end.
         var presses: DpiButtonPresses {
             var presses = DpiButtonPresses()
             guard let askedAt else { return presses }
             var down: [String: (ms: Int, signal: String)] = [:]
             var tapSignals: [String: Set<String>] = [:]
             func ended(_ press: (ms: Int, signal: String), from source: String, at ms: Int?) {
-                if let ms, ms - press.ms >= Self.holdMs || tapSignals[source]?.contains(press.signal) == false {
+                // A signal an earlier tap didn't send is a hold, however long it lasted.
+                let newSignal = tapSignals[source]?.contains(press.signal) == false
+                if newSignal || ms.map({ $0 - press.ms >= Self.holdMs }) == true {
                     presses.holds += 1
                 } else {
                     presses.taps += 1
@@ -108,10 +113,12 @@ extension DeviceReport {
                 }
                 if isDown { down[source] = (event.ms, signal) }
             }
-            // Still down when the events end, as when Done is clicked mid-hold: a signal an
-            // earlier tap didn't send is the hold's own. How long it lasted is unknown.
-            for (source, press) in down where tapSignals[source].map({ !$0.contains(press.signal) }) == true {
-                presses.holds += 1
+            // Still down when listening ended, as when Done is clicked mid-hold: timed to the end.
+            // Not while listening goes on, so the screen doesn't count a hold that hasn't happened.
+            if let listenedUntil {
+                for (source, press) in down.sorted(by: { $0.value.ms < $1.value.ms }) {
+                    ended(press, from: source, at: listenedUntil)
+                }
             }
             return presses
         }
@@ -229,6 +236,7 @@ final class DpiButtonRecorder: @unchecked Sendable {
         defer { lock.unlock() }
         phase.events = events
         phase.eventsDropped = dropped == 0 ? nil : dropped
+        phase.listenedUntil = elapsedMs
     }
 }
 
