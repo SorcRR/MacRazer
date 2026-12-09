@@ -801,7 +801,7 @@ struct DeviceTestView: View {
             case .intro where model.support == .full && model.checkup:
                 Button("Cancel", action: onClose)
                 Spacer()
-                Button("Start") { model.start() }.keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+                Button { model.start() } label: { startLabel("Start") }.keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
                     .disabled(model.running)
             case .intro where model.support == .full:
                 Button("Test anyway") { model.start() }.disabled(model.running)
@@ -830,7 +830,7 @@ struct DeviceTestView: View {
                         .keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
                         .disabled(model.running)
                 } else {
-                    Button("Start") { model.start() }.keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+                    Button { model.start() } label: { startLabel("Start") }.keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
                         .disabled(model.running)
                 }
             case .permission:
@@ -843,11 +843,11 @@ struct DeviceTestView: View {
                 }
             case .bluetooth:
                 Spacer()
-                Button("Next") { model.next() }.disabled(model.running || !model.lightingAnswered)
+                Button { model.next() } label: { nextLabel("Next") }.disabled(model.running || !model.lightingAnswered)
                     .keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
             case .review where model.sendState == .sent:
                 // The next step the screen asks for comes first.
-                if model.otherLink != nil { RerunButton("Test again", inFooter: true) { model.testAgain() } }
+                if model.otherLink != nil { RerunButton("Test again", compact: true) { model.testAgain() } }
                 Link(destination: ProjectLinks.tip) {
                     Label {
                         Text("Leave a tip")
@@ -892,13 +892,13 @@ struct DeviceTestView: View {
         switch model.stage {
         case .dpi where model.report?.dpi.data == nil && model.report?.dpi.error == nil:
             Button("Skip") { skip() }.disabled(model.running)
-            Button("Run") { runCurrentStep() }.disabled(model.running).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+            Button { runCurrentStep() } label: { startLabel("Run") }.disabled(model.running).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
         case .polling where model.report?.polling.data == nil && model.report?.polling.error == nil:
             Button("Skip") { skip() }.disabled(model.running)
-            Button("Run") { runCurrentStep() }.disabled(model.running).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+            Button { runCurrentStep() } label: { startLabel("Run") }.disabled(model.running).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
         case .lighting where model.report?.lighting.data == nil && model.notOnMouse(.lighting) == nil:
             Button("Skip") { skip() }.disabled(model.running)
-            Button("Run") { runCurrentStep() }.disabled(model.running).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+            Button { runCurrentStep() } label: { startLabel("Run") }.disabled(model.running).keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
         case .dpiButton where model.dpiButtonRunning:
             // No Return shortcut: what the DPI button sends could be one. Green once there's
             // nothing left to press.
@@ -910,21 +910,34 @@ struct DeviceTestView: View {
             }
         case .dpiButton where model.report?.dpiButton == nil:
             Button("Skip") { model.next() }.disabled(model.running)
-            Button("Start") { model.startDpiButtonCheck() }.disabled(!model.offersDpiButtonCheck)
+            Button { model.startDpiButtonCheck() } label: { startLabel("Start") }.disabled(!model.offersDpiButtonCheck)
                 .keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
         case .buttons:
             // No Return shortcut while keys are recorded: the Return that pressed Next would
             // land in the report as a key, and a side button set to Return would skip ahead.
-            Button(model.buttonsSeen.isEmpty && model.keysSeen.isEmpty ? "Skip" : "Next") { model.next() }
+            Button { model.next() } label: { nextLabel(model.buttonsSeen.isEmpty && model.keysSeen.isEmpty ? "Skip" : "Next") }
                 .keyboardShortcut(model.recordKeys ? nil : .defaultAction).buttonStyle(RazerProminentButtonStyle())
         default:
-            Button("Next") { model.next() }
+            Button { model.next() } label: { nextLabel("Next") }
                 .disabled(model.running || model.report == nil || (model.stage == .lighting && !model.lightingAnswered))
                 .keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
         }
     }
 
     // MARK: Pieces
+
+    /// A green footer button that starts something: a play icon before the title.
+    private func startLabel(_ title: String) -> some View {
+        Label(title, systemImage: "play.fill")
+    }
+
+    /// A green footer button that moves on: the title, then a chevron.
+    private func nextLabel(_ title: String) -> some View {
+        HStack(spacing: 5) {
+            Text(title)
+            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
+        }
+    }
 
     /// A step for something the mouse doesn't have: it says so, and Next moves on.
     private func notOnMouse(_ what: String) -> some View {

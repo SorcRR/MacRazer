@@ -180,8 +180,7 @@ struct PermissionsView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Button("Re-check") { model.recheck() }
-                .buttonStyle(.bordered).font(.system(size: 12))
+            RerunButton("Re-check", compact: true) { model.recheck() }
             if !model.inputMonitoring {
                 Button("Quit & Relaunch") { model.relaunch() }
                     .buttonStyle(.bordered).font(.system(size: 12))

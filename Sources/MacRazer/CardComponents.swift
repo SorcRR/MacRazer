@@ -119,48 +119,51 @@ struct RazerProminentButtonStyle: ButtonStyle {
 /// green button for the main action.
 struct RerunButton: View {
     let title: String
-    /// In a footer it takes the height of the buttons beside it.
-    var inFooter = false
+    /// In a footer or a row of buttons, it takes the height of the buttons beside it.
+    var compact = false
     let action: () -> Void
+    /// A font the surrounding row sets wins, so it fits a row of small buttons.
+    @Environment(\.font) private var font
 
-    init(_ title: String, inFooter: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, compact: Bool = false, action: @escaping () -> Void) {
         self.title = title
-        self.inFooter = inFooter
+        self.compact = compact
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: "arrow.clockwise")
-                .font(.system(size: 13, weight: .semibold))
+                .font(font?.weight(.semibold) ?? .system(size: 13, weight: .semibold))
         }
-        .buttonStyle(RerunButtonStyle(inFooter: inFooter))
+        .buttonStyle(RerunButtonStyle(compact: compact))
     }
 }
 
 struct RerunButtonStyle: ButtonStyle {
-    var inFooter = false
+    var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledButton(configuration: configuration, inFooter: inFooter)
+        StyledButton(configuration: configuration, compact: compact)
     }
 
     private struct StyledButton: View {
         let configuration: Configuration
-        let inFooter: Bool
+        let compact: Bool
         @Environment(\.controlSize) private var controlSize
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.isFocused) private var isFocused
 
         var body: some View {
-            // In a footer it matches the height of the buttons beside it, large or regular, so
-            // the row lines up. Elsewhere it's taller than a regular button, to stand out.
+            // Compact, in a footer or a row of buttons, it matches the height of the buttons
+            // beside it, large or regular, so the row lines up. Alone it's taller than a
+            // regular button, to stand out.
             let large = controlSize == .large
-            let shape = RoundedRectangle(cornerRadius: inFooter ? (large ? 7 : 6) : 8, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: compact ? (large ? 7 : 6) : 8, style: .continuous)
             configuration.label
                 .foregroundStyle(Color.razerGreenText)
-                .padding(.horizontal, inFooter ? (large ? 14 : 10) : 16)
-                .padding(.vertical, inFooter ? (large ? 5 : 2) : 8)
+                .padding(.horizontal, compact ? (large ? 14 : 10) : 16)
+                .padding(.vertical, compact ? (large ? 5 : 2) : 8)
                 .background(Color.razerGreen.opacity(configuration.isPressed ? 0.28 : 0.16), in: shape)
                 .overlay(shape.strokeBorder(Color.razerGreen.opacity(0.55), lineWidth: 1))
                 .hoverHighlight(shape)
