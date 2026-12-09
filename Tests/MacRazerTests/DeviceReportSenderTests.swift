@@ -82,7 +82,7 @@ final class DeviceReportSenderTests: XCTestCase {
                                        .init(ms: 3600, report: 1, length: 0, button: 6, down: true),
                                        .init(ms: 3700, report: 1, length: 0, button: 6, down: false)],
                               linkDropped: true, askedAt: 400, mode: 3, modeAfter: 3, dpiBefore: "0190", dpiAfter: "0190",
-                              eventsDropped: 4),
+                              eventsDropped: 4, listenedUntil: 3900),
                 driverWrite: .written, restored: false),
             software: .init(razer: ["Razer Synapse", "RzEngineMonService"], mouseTaps: ["BetterTouchTool"]),
             verdict: nil, comment: "Works on my Mac.\nSide buttons too.", credit: "@someone",

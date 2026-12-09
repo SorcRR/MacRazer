@@ -66,7 +66,8 @@ enum DeviceReportOutput {
     /// The report cut to fit `maxReportBytes`, so Send never fails on size. A normal run is a
     /// few KB and comes back untouched. A long one sheds per-command evidence first, a step at
     /// a time, Identify's last since it shows which ids answered; then the end of the DPI
-    /// button check's messages; then, only if that isn't enough, the end of the comment, which can be 2000 emoji of many bytes each.
+    /// button check's messages; then, only if that isn't enough, the end of the comment, which
+    /// can be 2000 emoji of many bytes each.
     static func fitted(_ report: DeviceReport, maxBytes: Int = maxReportBytes) -> DeviceReport {
         var r = report
         let evidence: [(String, WritableKeyPath<DeviceReport, [RecordingChannel.Exchange]>)] = [

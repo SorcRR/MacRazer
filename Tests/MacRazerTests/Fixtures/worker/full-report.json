@@ -533,6 +533,7 @@
       ],
       "eventsDropped" : 4,
       "linkDropped" : true,
+      "listenedUntil" : 3900,
       "mode" : 3,
       "modeAfter" : 3
     },

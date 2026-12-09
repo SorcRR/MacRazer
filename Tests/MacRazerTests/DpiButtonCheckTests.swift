@@ -184,8 +184,9 @@ final class DpiButtonCheckTests: XCTestCase {
 
     // MARK: Taps and holds
 
-    private func presses(_ events: [(ms: Int, bytes: String)], report: Int = 4) -> DeviceReport.DpiButtonPresses {
-        DeviceReport.DpiButtonPhase(events: events.map { .init(ms: $0.ms, report: report, length: 9, bytes: $0.bytes) }, askedAt: 243).presses
+    private func presses(_ events: [(ms: Int, bytes: String)], report: Int = 4, until: Int? = nil) -> DeviceReport.DpiButtonPresses {
+        DeviceReport.DpiButtonPhase(events: events.map { .init(ms: $0.ms, report: report, length: 9, bytes: $0.bytes) }, askedAt: 243,
+                                    listenedUntil: until).presses
     }
 
     /// A Cobra HyperSpeed's run over Bluetooth, as reported: the switch's own empty report, then
@@ -200,7 +201,24 @@ final class DpiButtonCheckTests: XCTestCase {
         XCTAssertEqual(presses([(1000, "0404d2"), (2000, "040400")]), .init(taps: 0, holds: 1))
         XCTAssertEqual(presses([(1000, "040452"), (2000, "040452"), (3000, "040400")]), .init(taps: 0, holds: 1), "repeated while held")
         XCTAssertEqual(presses([(1000, "040452"), (1055, "040400"), (3000, "0404d2"), (3100, "040400")]), .init(taps: 1, holds: 1))
-        XCTAssertEqual(presses([(1000, "0404d2")]), .init(), "still down")
+        XCTAssertEqual(presses([(1000, "0404d2")]), .init(), "still down while listening goes on")
+    }
+
+    /// Done clicked, or the time up, mid-hold: the press is timed to the end of listening.
+    func testAPressStillDownWhenListeningEndsIsTimedToTheEnd() {
+        let tap = [(1000, "040452"), (1055, "040400")]
+        XCTAssertEqual(presses(tap + [(3000, "040452")], until: 5500), .init(taps: 1, holds: 1), "one signal for both, told apart by time")
+        XCTAssertEqual(presses(tap + [(3000, "0404d2")], until: 3100), .init(taps: 1, holds: 1), "a signal the tap didn't send")
+        XCTAssertEqual(presses(tap + [(3000, "040452")], until: 3100), .init(taps: 2, holds: 0), "let go of just as it ended")
+        XCTAssertEqual(presses(tap + [(3000, "040452")]), .init(taps: 1, holds: 0), "not counted while listening goes on")
+        XCTAssertEqual(presses(tap + [(3000, "0404d2")]), .init(taps: 1, holds: 0), "the screen waits for the release")
+    }
+
+    /// A new signal replacing another with no release is still a hold, as at the end, so the
+    /// count while listening never goes from a hold back to a tap.
+    func testASignalReplacedWithNoReleaseKeepsTheNewSignalRule() {
+        let tap = [(1000, "040452"), (1055, "040400")]
+        XCTAssertEqual(presses(tap + [(3000, "0404d2"), (3500, "040452"), (3555, "040400")]), .init(taps: 2, holds: 1))
     }
 
     /// The DPI notice and messages over Razer's service have no release, so time says nothing.

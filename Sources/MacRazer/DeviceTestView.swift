@@ -352,7 +352,7 @@ struct DeviceTestView: View {
         case (1, 0): return "Heard your tap. Now hold the button."
         case (_, 0): return "That came through as a tap. Keep the button down longer."
         case (0, _): return "Heard your hold. Now tap the button."
-        default: return "Heard both. If your mouse has another DPI button, tap and hold that one too. Then press Done."
+        default: return "Heard both. If your mouse has another DPI button, press that one too. Then press Done."
         }
     }
 
