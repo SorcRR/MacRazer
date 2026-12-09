@@ -67,8 +67,8 @@ public enum HolidaySurface: String, CaseIterable, Sendable {
 public enum HolidayGameRules {
     /// The score each level starts at.
     public static let levelThresholds = [0, 10, 25, 50, 100, 150, 200]
-    /// Slow-mo (`HolidayPowerUps`): everything stays out this much longer.
-    public static let slowMoFactor = 1.5
+    /// Slow-mo (`HolidayPowerUps`): every character stays out this many seconds longer.
+    public static let slowMoExtraSeconds = 1.5
     /// Rush: the wait between peeks.
     static let rushGap: ClosedRange<Double> = 0.3...0.6
     /// Seconds a regular character stays out at each level, slide in and out included.

@@ -204,8 +204,8 @@ public final class HolidayGame: ObservableObject {
             let character = random() < 1 / Double(bonusOneIn) ? surface.bonus : surface.regular
             let warm = warmUpLeft > 0 ? warmUpFrom : nil
             if warmUpLeft > 0 { warmUpLeft -= 1 }
-            let slowMo = powerUps?.isActive(.slowMo) == true ? HolidayGameRules.slowMoFactor : 1
-            let seconds = HolidayGameRules.visible(character, level: level, warmingUpFrom: warm) * slowMo
+            let slowMo = powerUps?.isActive(.slowMo) == true ? HolidayGameRules.slowMoExtraSeconds : 0
+            let seconds = HolidayGameRules.visible(character, level: level, warmingUpFrom: warm) + slowMo
             let peek = HolidayPeek(id: UUID(), spot: spot, character: character,
                                    edge: PeekEdge.allCases[Int(random() * 3) % 3],
                                    position: 0.15 + random() * 0.65, seconds: seconds)

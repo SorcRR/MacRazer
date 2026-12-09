@@ -25,7 +25,7 @@ public enum HolidayPowerUp: String, CaseIterable, Sendable {
     /// What it does, in a few words.
     public var effect: String {
         switch self {
-        case .slowMo: "They stay out longer"
+        case .slowMo: "They stay out 1.5 s longer"
         case .rush: "No waiting between peeks"
         case .lucky: "Rudolph and Krampus more often"
         }

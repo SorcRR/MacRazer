@@ -9,9 +9,10 @@ expect rough edges until 1.0.
 ### Added
 - **Presents are power-ups.** From Christmas Day until the season ends, each opened present
   can be used once for two minutes of play: the clock runs only while the popover or Settings
-  is open. Every gift is one of three: Slow-mo (characters stay out half as long again), Rush
+  is open. Every gift is one of three: Slow-mo (characters stay out 1.5 seconds longer), Rush
   (no wait between peeks) or Lucky (half the peeks, on average, are Rudolph or Little
-  Krampus). The golden mouse and golden chocolate are all three at once. A running one
+  Krampus). The golden mouse and golden chocolate are all three at once. Every player's
+  three presents include at least one Slow-mo. A running one
   shows under the score with its time left; the same kind again adds two minutes.
 - **Naga Epic on its cable, with DPI still to confirm.** Battery and polling rate passed a
   device test. This older mouse takes its DPI with a different command, which MacRazer now
