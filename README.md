@@ -181,7 +181,7 @@ says so.
 | Razer Basilisk V3 Pro 35K (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous reports |
 | Razer Basilisk V3 Pro 35K Phantom Green Edition (wired + wireless) | Battery, DPI, DPI stages, polling; lighting not confirmed yet | anonymous reports |
 | Razer Mamba Elite | DPI, DPI stages, polling, lighting, brightness | mikey-vivedia and anonymous reports |
-| Razer Mamba Wireless (wired + wireless) | Battery, DPI, DPI stages, polling; lighting and brightness offered but untested on every onboard profile | anonymous reports |
+| Razer Mamba Wireless (wired + wireless) | Battery, DPI, DPI stages, polling; lighting and brightness passed on the first onboard profile, untested on the others | anonymous reports |
 | Razer Basilisk Essential | DPI, polling, lighting, brightness; its DPI button keeps its own stages | anonymous reports |
 | Razer Basilisk V3 Pro 35K (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous reports |
 | Razer Basilisk V4 HyperSpeed (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous report |

@@ -685,7 +685,7 @@ final class RazerDevicesTests: XCTestCase {
     }
 
     /// The Mamba Wireless on its cable: lighting missed on slot 2 (2026-11-28), then passed on
-    /// slot 1 (2026-12-09). So it's offered on the slot in use, still unverified.
+    /// slot 1 (2026-12-09). So it's offered, still unverified, and the app keeps VARSTORE.
     func testMambaWirelessCable() {
         XCTAssertEqual(RazerDevices.connection(pid: 0x0073), .wired)
         XCTAssertTrue(RazerDevices.hasBattery(pid: 0x0073))
@@ -694,14 +694,14 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.effectLeds(pid: 0x0073), [0x00, 0x04, 0x01])
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x0073), [Razer.logoLed, Razer.scrollLed])
         XCTAssertTrue(RazerDevices.testsInActiveSlot.contains(0x0073))
-        XCTAssertTrue(RazerDevices.lightsInActiveSlot.contains(0x0073))
+        XCTAssertFalse(RazerDevices.lightsInActiveSlot.contains(0x0073), "the app keeps VARSTORE")
         // Its receiver passed battery, DPI, polling and lighting on slot 1 (2026-12-09).
         XCTAssertEqual(RazerDevices.connection(pid: 0x0072), .wirelessDongle)
         XCTAssertEqual(RazerDevices.unverified(pid: 0x0072), [.lighting])
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x0072))
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x0072), [Razer.logoLed, Razer.scrollLed])
         XCTAssertTrue(RazerDevices.testsInActiveSlot.contains(0x0072))
-        XCTAssertTrue(RazerDevices.lightsInActiveSlot.contains(0x0072))
+        XCTAssertFalse(RazerDevices.lightsInActiveSlot.contains(0x0072), "the app keeps VARSTORE")
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0073).map(\.connection), [.wirelessDongle])
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0073).first?.missing, [.lighting])
     }

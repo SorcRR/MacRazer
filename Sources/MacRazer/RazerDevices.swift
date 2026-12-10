@@ -922,8 +922,10 @@ enum RazerDevices {
         // lighting misses again on slot 2, the slot isn't the cause. 16000 is the vendor spec.
         // 2026-12-09, 0.12.1 (firmware v1.4, slot 1 active, no credit given): lighting passed,
         // the dim and the red on LOGO and SCROLL. Its receiver passed the same day. So lighting
-        // is offered again and goes to the slot in use (`lightsInActiveSlot`), but stays
-        // unverified until a test on slot 2 passes, as on the Naga Trinity.
+        // is offered again, still unverified until a test on slot 2 passes. The app keeps
+        // writing VARSTORE, as it did in the passing tests, and is not in `lightsInActiveSlot`:
+        // the DPI read above suggests VARSTORE already reaches the profile in use here, and a
+        // write naming slot 2 is untested. The device test still names the slot in use.
         .init(pid: 0x0073, name: "Razer Mamba Wireless (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its receiver (0x0072), first from OpenRazer's ids alone. 0x3f is OpenRazer's id for
         // both its links. 2026-12-09, 0.12.1 (firmware v1.4, slot 1 active, no Razer software,
@@ -1433,10 +1435,12 @@ enum RazerDevices {
     static let testsInActiveSlot: Set<Int> = [0x0067, 0x0072, 0x0073, 0x0088]
 
     /// Models whose lighting the app itself reads and writes on the active onboard slot. Naga
-    /// Trinity: both reports with slot 2 active saw no change from writes to slot 1. Mamba
-    /// Wireless, both links: its cable missed the same way on slot 2. The Basilisk Ultimate
-    /// (dongle) isn't here, since its lighting is still hidden. Add it when its lighting is shown.
-    static let lightsInActiveSlot: Set<Int> = [0x0067, 0x0072, 0x0073]
+    /// Trinity: both reports with slot 2 active saw no change from writes to slot 1. The Mamba
+    /// Wireless isn't here: its lighting passed with VARSTORE on slot 1, and its DPI read
+    /// suggests VARSTORE already reaches the profile in use, so a write naming slot 2 would be
+    /// the untested one. Add it only if a device test on slot 2 passes and VARSTORE didn't.
+    /// The Basilisk Ultimate (dongle) isn't here either, since its lighting is still hidden.
+    static let lightsInActiveSlot: Set<Int> = [0x0067]
 
     /// Every LED group an effect write goes to. ZERO_LED alone unless `effectZones` lists
     /// the model, which is how every mouse here was driven before.
