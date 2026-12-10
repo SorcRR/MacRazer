@@ -33,9 +33,20 @@ final class HolidayPresentsWindowController: NSObject, AppWindowPresenter, NSWin
         }
         // The season ended or the decorations went off: nothing in it works any more. Set on
         // every show, so a quick reopen after a close still has it.
+        // Closed too when the boxes go at midnight after Dec 26: the scene would drop out
+        // and the window shrink from code, the kind of resize that once crashed the app.
         if seasonWatch == nil {
-            seasonWatch = Holiday.shared.$isFestive.removeDuplicates()
-                .sink { [weak self] festive in if !festive { self?.window?.close() } }
+            let holiday = Holiday.shared
+            var hadBoxes = holiday.presentsStage != nil
+            seasonWatch = holiday.$isFestive.combineLatest(holiday.$today)
+                .sink { [weak self] festive, _ in
+                    // `@Published` sends before the change: read the stage a turn later.
+                    DispatchQueue.main.async {
+                        let hasBoxes = holiday.presentsStage != nil
+                        defer { hadBoxes = hasBoxes }
+                        if !festive || (hadBoxes && !hasBoxes) { self?.window?.close() }
+                    }
+                }
         }
         // Once joined, the Worker picks what's inside: asked each time, before a box opens.
         HolidayLeaderboard.shared.presentsChanged()
