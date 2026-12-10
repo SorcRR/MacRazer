@@ -354,6 +354,7 @@ final class DeviceTestTests: XCTestCase {
         let appSetting = [RazerCommands.setStatic(rgb: RGB(r: 0x44, g: 0xD6, b: 0x2C))]
         XCTAssertNil(DeviceTestModel.redCheckRestore(pid: 0x0098, restore: appSetting))
         XCTAssertNil(DeviceTestModel.redCheckRestore(pid: 0x006E, restore: appSetting))
+        XCTAssertNil(DeviceTestModel.redCheckRestore(pid: 0x0071, restore: appSetting))
         XCTAssertEqual(DeviceTestModel.redCheckRestore(pid: 0x005C, restore: appSetting)?.count, 1,
                        "a mouse with colours keeps the red check")
         XCTAssertEqual(DeviceTestModel.redCheckRestore(pid: nil, restore: appSetting)?.count, 1)
