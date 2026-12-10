@@ -76,9 +76,9 @@ expect rough edges until 1.0.
   cuts its name off mid-animation.
 - **The Santa leaderboard's list scrolls in its own rounded box,** under a header and your own
   card that stay put. A short board shows whole.
-- **Nothing peeks until the holiday banner is answered.** Santa and the others, the "Catch
-  Santa" hint and the "Nice catch!" join card wait for Keep it, or for the banner to settle on
-  its own. Until then the popover has a question to ask, and nothing should jump out over it.
+- **Nothing peeks in the popover while the holiday banner is showing.** Santa and the others,
+  the "Catch Santa" hint and the "Nice catch!" join card wait until you answer it or it goes.
+  The popover has a question to ask, and nothing should jump out over it.
 - **Cobra Pro is fully supported on its dongle and cable.** Battery, DPI, polling rate and
   lighting passed device tests on both. Thanks to Eduard and the other owners who sent one.
 - **The Basilisk Ultimate's lighting test uses the profile the mouse is on.** Over the dongle,

@@ -212,12 +212,14 @@ public final class HolidayGame: ObservableObject {
             let gap = powerUps?.isActive(.rush) == true ? HolidayGameRules.rushGap
                 : HolidayGameRules.gap(score: score, justCaught: justCaught[surface] ?? false)
             justCaught[surface] = false
-            // In short steps, so a Rush used mid-wait cuts the wait short at once.
+            // In short steps while a Rush could be used, so one used mid-wait cuts the wait
+            // short at once. With none to use, in one go.
             let wait = pick(in: gap)
             var waited = 0.0
             while waited < wait, !Task.isCancelled {
                 if waited >= HolidayGameRules.rushGap.upperBound, powerUps?.isActive(.rush) == true { break }
-                let step = min(0.25, wait - waited)
+                let rushToUse = powerUps?.unused.contains { $0.gift.powerUps.contains(.rush) } == true
+                let step = rushToUse ? min(0.25, wait - waited) : wait - waited
                 try? await Task.sleep(for: .seconds(step))
                 waited += step
             }
