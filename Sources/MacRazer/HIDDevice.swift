@@ -381,19 +381,19 @@ final class HIDDevice {
 
     /// For a mouse whose protocol is a guess (`RazerDevices.guessesProtocol`): when the
     /// interface `opened` doesn't hear its id, tries the other transaction ids on it, then
-    /// every id on the mouse's other interfaces that can carry the control report. A
-    /// verified mouse on a cable tries only its own id on the other interfaces
-    /// (`RazerDevices.searchesInterfaces`). The first
-    /// that is heard is used from then on: the id through `RazerDevices.learnTransactionId`
-    /// for this plug-in, the interface for as long as the mouse stays plugged in. Returns the
+    /// every id on the mouse's other interfaces that can carry the control report. A verified
+    /// mouse on a cable tries only its own id on its other interfaces
+    /// (`RazerDevices.searchesInterfaces`). The first that is heard is used from then on: the
+    /// id through `RazerDevices.learnTransactionId` for this plug-in, the interface for as
+    /// long as the mouse stays plugged in. Returns the
     /// device to use, which is `opened` unless another interface answered (then `opened` is
     /// closed), and whether a read on it was heard: nil when none was sent.
     ///
     /// Without this an unknown wired mouse on another id (#139, a Lancehead Tournament
     /// Edition) showed up on plug-in, timed out on every read and dropped to Offline after
     /// the first two polls. A verified wireless mouse skips all of it: its id is known to
-    /// work, so silence there means asleep. Costs one read when the mouse answers, as it does on
-    /// every reopen once the right id is learned. A search that found nothing isn't run
+    /// work, so silence there means asleep. Costs one read when the mouse answers, as it
+    /// does on every reopen once the right id is learned. A search that found nothing isn't run
     /// again until `LinkSearch.retryDelay` has passed: a mouse nothing answers on reopens on
     /// every poll, and the full search there would hold up the queue for seconds each time.
     static func findAnsweringLink(_ opened: HIDDevice) -> (device: HIDDevice, heard: Bool?) {
@@ -431,8 +431,7 @@ final class HIDDevice {
 
         let others = otherControlInterfaces(of: opened).compactMap { try? open($0, as: "fallback interface") }
         let links = [opened] + others
-        // A verified row's id is known to work: only the interface is in doubt.
-        let ids = RazerDevices.guessesProtocol(pid: pid) ? DeviceProbe.transactionCandidates(preferred: current) : [current]
+        let ids = LinkSearch.ids(guessing: RazerDevices.guessesProtocol(pid: pid), current: current)
         let found = LinkSearch.firstHeard(links: links.indices.map { $0 },
                                           ids: ids, current: current,
                                           acceptsRefusal: RazerDevices.connection(pid: pid) != .wirelessDongle,

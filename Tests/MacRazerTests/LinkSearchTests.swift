@@ -19,6 +19,15 @@ final class LinkSearchTests: XCTestCase {
 
     /// An older mouse on 0xFF: the pick's other ids come before any other interface, and the
     /// search stops at the first one heard.
+    /// A verified mouse's search tries only its own id; a guess tries them all, its own first.
+    func testIds() {
+        XCTAssertEqual(LinkSearch.ids(guessing: false, current: 0x1f), [0x1f])
+        let guessed = LinkSearch.ids(guessing: true, current: 0x3f)
+        XCTAssertEqual(guessed.first, 0x3f)
+        XCTAssertGreaterThan(guessed.count, 1)
+        XCTAssertEqual(guessed, DeviceProbe.transactionCandidates(preferred: 0x3f))
+    }
+
     func testOtherIdOnThePickFirst() {
         var tried: [(Int, UInt8)] = []
         let found = LinkSearch.firstHeard(links: [0, 1], ids: ids, current: 0x1F, skipping: (0, 0x1F)) { link, id in
