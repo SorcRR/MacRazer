@@ -1118,6 +1118,7 @@ final class DeviceTestModel: ObservableObject {
         stateWatch = Task { [weak self] in
             var last: (dpi: Int?, slot: Int?)?
             var silentRounds = 0
+            // idle: only in the device test's button step; ends after a few silent rounds or when cancelled.
             while !Task.isCancelled, silentRounds < Self.silentRoundsBeforeStopping {
                 guard let controller = self?.controller, let ms = self?.buttonStepMs else { return }
                 let state = try? await controller.runDeviceTestStep { device in

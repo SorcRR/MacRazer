@@ -479,6 +479,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // three hours fires a moment before the throttle opens, because the check it follows
         // finished a little after it started, and so waited a whole extra period each time.
         // A timer also stops counting while the Mac sleeps.
+        // idle: every 15 min, and each tick only asks whether a check is due.
         let timer = Timer(timeInterval: 15 * 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.checkOnlineIfDue()
@@ -834,6 +835,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// device test, a crash report or the popover. A new install opens onto the setup window,
     /// and stats are the last thing anyone wants to be asked before the app even works.
     private func askAboutUsageStats() {
+        // idle: only until the question is asked; a few property reads every 3 s.
         let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.askAboutUsageStatsIfClear() }
         }
@@ -874,6 +876,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // A timer for the moment, not the mouse: "clear" (no window, popover or menu) changes
         // without any event this could hang off. Each tick is a few property reads; the
         // device list it needs is kept current by the plug monitor instead.
+        // idle: a few property reads every 5 s, with slack; no device, network or disk work.
         let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.askForDeviceTestIfClear() }
         }

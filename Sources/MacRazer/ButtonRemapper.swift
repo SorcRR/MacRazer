@@ -1725,6 +1725,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
             Self.askForInputMonitoring()
         }
         if waits, permissionRecheckTimer == nil {
+            // idle: only while the DPI button waits for a permission; invalidated once it doesn't.
             let timer = Timer(timeInterval: Self.permissionRecheckInterval, repeats: true) { [weak self] _ in
                 self?.refreshAccessibility(prompt: false)
             }

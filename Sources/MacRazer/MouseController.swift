@@ -614,6 +614,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         guard !deviceTestActive else { pollTimer = nil; return }
         pollPause.didPause()
         let interval = BatteryPollStateMachine.Cadence.awayCheck
+        // idle: this is the idle state: the window server's input counters, read every `awayCheck`; nothing goes to the mouse.
         let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             self?.resumeIfSomeoneIsBack()
         }
@@ -701,6 +702,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         // Offline, the check above has already read and rescheduled.
         if connected { resumeIfSomeoneIsBack() }
         refreshSettings()
+        // idle: only while the popover is open, and skipped while the user is away.
         let t = Timer(timeInterval: 2.0, repeats: true) { [weak self] _ in
             // A popover left open on an empty desk would keep the display awake too (#142).
             guard let self, !self.userIsAway() else { return }
