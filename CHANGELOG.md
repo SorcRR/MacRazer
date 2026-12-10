@@ -7,6 +7,9 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Mouse Dock Chroma lighting.** The Viper Ultimate's charging dock gets its own card in
+  the popover, like the Thunderbolt docks: static, breathing, spectrum, off and brightness for
+  its light ring. All of them were checked on a real dock. It has no wave, as in OpenRazer.
 - **Naga V3 Pro over Bluetooth.** MacRazer now knows its Bluetooth ID, so it shows the
   battery there. DPI and lighting answered a Bluetooth test but haven't been set over
   Bluetooth yet. Run the device test over Bluetooth to help confirm them.

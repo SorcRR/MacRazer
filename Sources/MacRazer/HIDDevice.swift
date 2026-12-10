@@ -138,7 +138,8 @@ final class HIDDevice {
     /// mouse's own pointer interface has it as the primary usage, as on the Cobra HyperSpeed
     /// (the capture in `HIDDeviceSelectionTests`) and as `HIDDeviceSelection` already assumes
     /// when it ranks devices. Product lines that are never mice are dropped by name on top,
-    /// for a keyboard or keypad that still gets through.
+    /// for a keyboard or keypad that still gets through, and so is any accessory MacRazer
+    /// lights (`HIDDeviceSelection.listsAsMouse`).
     static func razerMice() -> [USBMouse] {
         var seen = Set<Int>()
         return devices(matching: [
@@ -148,7 +149,7 @@ final class HIDDevice {
         ])
         .map { USBMouse(pid: productID(of: $0), name: productName(of: $0)) }
         .sorted { $0.pid < $1.pid }
-        .filter { HIDDeviceSelection.couldBeMouse(productName: $0.name) && seen.insert($0.pid).inserted }
+        .filter { HIDDeviceSelection.listsAsMouse(pid: $0.pid, productName: $0.name) && seen.insert($0.pid).inserted }
     }
 
     /// Razer mouse model keywords — used to recognise a Bluetooth-connected Razer mouse, which
