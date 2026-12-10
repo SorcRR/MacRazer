@@ -529,7 +529,8 @@ case "render-leaderboard":
     // `MACRAZER_HOLIDAY_DATE`; `joined` plays as a festive name first.
     if args.contains("joined") { HolidayLeaderboard.shared.previewJoin("Frosty Gingerbread") } else { HolidayLeaderboard.shared.previewBoard() }
     // At a popover's height: a long list scrolls in its own box, so it needs one to fill.
-    writeHostedPNG(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth, height: 760),
+    // `short` is the shortest a sub-page gets, 560.
+    writeHostedPNG(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth, height: args.contains("short") ? 560 : 760),
                    look: renderLook(args), to: outputPath(args.dropFirst(), default: "leaderboard-preview.png"))
 
 case "render-presents":

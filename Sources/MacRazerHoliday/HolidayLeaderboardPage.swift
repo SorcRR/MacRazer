@@ -11,17 +11,13 @@ public struct HolidayLeaderboardPage: View {
     @ObservedObject private var board = HolidayLeaderboard.shared
     @ObservedObject private var game = HolidayGame.shared
     private let onBack: () -> Void
-    /// The list scrolls in its own box, under a header that stays put. False when the whole
-    /// page scrolls instead (a short popover): then the list is laid out whole.
-    private let listScrolls: Bool
     @State private var expanded: String?
     @State private var renaming = false
     @State private var draft = ""
     @State private var confirmingLeave = false
 
-    public init(onBack: @escaping () -> Void, listScrolls: Bool = true) {
+    public init(onBack: @escaping () -> Void) {
         self.onBack = onBack
-        self.listScrolls = listScrolls
     }
 
     public var body: some View {
@@ -43,7 +39,7 @@ public struct HolidayLeaderboardPage: View {
             }
         }
         .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: listScrolls ? .infinity : nil, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { board.setPageVisible(true) }
         .onDisappear { board.setPageVisible(false) }
     }
@@ -274,9 +270,7 @@ public struct HolidayLeaderboardPage: View {
     /// box, so the page's header and your own card stay put and the list's corners stay round.
     private var rows: some View {
         Group {
-            if !listScrolls {
-                rowList(lazy: true)
-            } else if board.visibleRows.count <= Self.wholeUpTo {
+            if board.visibleRows.count <= Self.wholeUpTo {
                 ViewThatFits(in: .vertical) {
                     rowList(lazy: false)
                     scrolling

@@ -309,26 +309,15 @@ struct PopoverView: View {
     }
 
     /// The Santa leaderboard, Dec 1 to Jan 6, from the score line's link.
-    /// Not in a ScrollView like the other pages when there's room: its list scrolls in a box of
-    /// its own, under a header that stays put. A short popover (one column, no mouse) scrolls
-    /// the whole page instead, so the cards and the footnote are always in reach.
+    /// Not in a ScrollView like the other pages: its list scrolls in a box of its own, under a
+    /// header that stays put. A sub-page is never under 560 tall, and the most that sits above
+    /// the list (a join card with its note, an offline note) still leaves it well over its
+    /// 140 minimum (`render-leaderboard short`).
     private var leaderboardPage: some View {
-        // One page whichever way it lays out, so a change of height (a mouse unplugged, two
-        // columns to one) never rebuilds it and loses a name being typed. With no axes the
-        // ScrollView doesn't scroll and hands the page its own height.
-        GeometryReader { geo in
-            let pinned = geo.size.height >= Self.leaderboardPinnedMinHeight
-            ScrollView(pinned ? [] : .vertical) {
-                HolidayLeaderboardPage(onBack: { page = .main }, listScrolls: pinned)
-                    .frame(width: subPageWidth)
-                    .frame(maxWidth: .infinity, minHeight: pinned ? geo.size.height : nil,
-                           maxHeight: pinned ? geo.size.height : nil, alignment: .top)
-            }
-        }
+        HolidayLeaderboardPage(onBack: { page = .main })
+            .frame(width: subPageWidth)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
-
-    /// Room for the header, a join or rename card with its note, a few rows and the footnote.
-    private static let leaderboardPinnedMinHeight: CGFloat = 560
 
     private var profilesPage: some View {
         ScrollView {

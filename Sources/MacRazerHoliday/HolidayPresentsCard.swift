@@ -420,13 +420,21 @@ struct HolidayPowerUpTimers: View {
     var topPadding: CGFloat = 0
 
     var body: some View {
-        if !holiday.stillMode, !powerUps.running(at: holiday.now()).isEmpty {
-            // Ticks every second; the time is the holiday clock's, which tests and renders set.
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                let running = powerUps.running(at: holiday.now())
-                if !running.isEmpty {
-                    timers(running).padding(.top, topPadding)
+        let running = powerUps.running(at: holiday.now())
+        if !holiday.stillMode, !running.isEmpty {
+            if powerUps.isPlaying {
+                // Ticks every second while the time runs; the time is the holiday clock's,
+                // which tests and renders set. Goes when the last one runs out: the power-ups
+                // publish then.
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    let running = powerUps.running(at: holiday.now())
+                    if !running.isEmpty {
+                        timers(running).padding(.top, topPadding)
+                    }
                 }
+            } else {
+                // Paused: the time doesn't change, so nothing ticks.
+                timers(running).padding(.top, topPadding)
             }
         }
     }

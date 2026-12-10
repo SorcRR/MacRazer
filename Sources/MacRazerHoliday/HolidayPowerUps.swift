@@ -147,7 +147,13 @@ public final class HolidayPowerUps: ObservableObject {
                 try? await Task.sleep(for: Self.saveEvery)
                 guard let self, !Task.isCancelled else { return }
                 self.flush()
-                if self.running(at: self.holiday.now()).isEmpty { self.saver = nil; return }
+                // All run out: settled, so the change is published and the countdown's
+                // once-a-second clock goes away with it, rather than ticking on over nothing.
+                if self.running(at: self.holiday.now()).isEmpty {
+                    self.settle(at: self.holiday.now())
+                    self.saver = nil
+                    return
+                }
             }
         }
     }

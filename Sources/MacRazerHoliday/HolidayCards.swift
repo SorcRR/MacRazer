@@ -141,7 +141,7 @@ public struct HolidayScoreLine: View {
                     score
                     if showsLink {
                         // One question at a time: the join card waits for the holiday banner.
-                        if leaderboard.showsJoinNudge, !holiday.bannerPending { joinNudge } else { link }
+                        if leaderboard.showsJoinNudge, !holiday.bannerInLayout { joinNudge } else { link }
                     }
                 }
                 .padding(.horizontal, 4)
@@ -332,6 +332,8 @@ public struct HolidaySettingsRow: View {
                         .font(.system(size: 11)).foregroundStyle(HolidayColor.red)
                         .padding(.leading, 24)
                 }
+                // The clock runs here too while characters can peek in Settings.
+                HolidayPowerUpTimers(topPadding: 2).padding(.leading, 24)
             }
         }
     }

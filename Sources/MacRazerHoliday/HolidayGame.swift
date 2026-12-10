@@ -70,6 +70,10 @@ public final class HolidayGame: ObservableObject {
     private var lastInteraction: Date?
     private var clickMonitor: Any?
     private var cancellables: Set<AnyCancellable> = []
+    /// The screens are on and unlocked. A popover or Settings left open over a closed lid
+    /// mustn't count down a power-up through the night.
+    private var screensLit = true
+    private var screenObservers: [NSObjectProtocol] = []
     /// After a level-up, a couple of peeks halfway between the old speed and the new.
     private var warmUpFrom: Int?
     private var warmUpLeft = 0
@@ -88,7 +92,10 @@ public final class HolidayGame: ObservableObject {
         load()
         // A turn later: @Published sends before the property changes, so reading `isFestive`
         // straight away would see the old value.
-        holiday.$isFestive.combineLatest(holiday.$stillMode, holiday.$bannerPending)
+        // The banner counts only while it's on screen, so only its showing and hiding matter,
+        // not every opening of the popover.
+        let bannerOnScreen = holiday.$bannerInLayout.combineLatest(holiday.$popoverOpen).map { $0 && $1 }.removeDuplicates()
+        holiday.$isFestive.combineLatest(holiday.$stillMode, bannerOnScreen)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.restartAll() } }
             .store(in: &cancellables)
@@ -96,14 +103,20 @@ public final class HolidayGame: ObservableObject {
         holiday.$storageSeason.removeDuplicates().dropFirst()
             .sink { [weak self] _ in self?.load() }
             .store(in: &cancellables)
+        screenObservers = ReduceMotion.observeScreens { [weak self] lit in
+            MainActor.assumeIsolated { self?.setScreensLit(lit) }
+        }
     }
 
     public var level: Int { HolidayGameRules.level(for: score) }
 
     /// Whether characters may come out at all: decorations on and moving, and the first-open
-    /// banner answered (or settled on its own). Until then the popover has a question to ask,
-    /// and nothing peeks over it.
-    public var canPlay: Bool { holiday.isFestive && !holiday.stillMode && !holiday.bannerPending }
+    /// banner not on screen. While it is, the popover has a question to ask and nothing peeks,
+    /// anywhere. Not "until it's answered": the app leaves the banner out while it has a
+    /// notice of its own, sometimes all season, and the game would never start.
+    public var canPlay: Bool {
+        holiday.isFestive && !holiday.stillMode && !(holiday.bannerInLayout && holiday.popoverOpen)
+    }
 
     // MARK: What the views tell the game
 
@@ -243,7 +256,14 @@ public final class HolidayGame: ObservableObject {
     /// clock waits there.
     private func updatePlaying() {
         let peekable = spots.values.contains { visibleSurfaces.contains($0.surface) }
-        powerUps?.setPlaying(canPlay && peekable)
+        powerUps?.setPlaying(canPlay && peekable && screensLit)
+    }
+
+    /// The screens went dark (sleep, lock) or came back.
+    func setScreensLit(_ lit: Bool) {
+        guard lit != screensLit else { return }
+        screensLit = lit
+        updatePlaying()
     }
 
     private func updateClickMonitor() {

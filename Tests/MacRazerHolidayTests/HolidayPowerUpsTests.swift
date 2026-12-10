@@ -130,17 +130,51 @@ final class HolidayPowerUpsTests: XCTestCase {
         XCTAssertTrue(parts.powerUps.isPlaying, "Back on the main page")
     }
 
-    /// Nothing peeks over the first-open banner: the game, and the power-ups' clock, wait for
-    /// "Keep it".
-    func testNothingPlaysUntilTheBannerIsAnswered() {
+    /// Nothing peeks over the first-open banner: the game, and the power-ups' clock, wait
+    /// while it's on screen, until "Keep it".
+    func testNothingPlaysWhileTheBannerIsOnScreen() {
         let parts = make()
         XCTAssertTrue(parts.holiday.bannerPending)
+        parts.holiday.setBannerInView(true)
+        parts.holiday.setPopoverOpen(true)
         XCTAssertFalse(parts.game.canPlay)
         parts.game.register(UUID(), surface: .popover)
         parts.game.setVisible(.popover, true)
         XCTAssertFalse(parts.powerUps.isPlaying)
         parts.holiday.keep()
         XCTAssertTrue(parts.game.canPlay)
+    }
+
+    /// The app has a notice of its own (Synapse, a mouse on Bluetooth) and leaves the banner
+    /// out, maybe all season: the game doesn't wait for an answer it can't get.
+    func testABannerThatCantShowDoesntStopTheGame() {
+        let parts = make()
+        XCTAssertTrue(parts.holiday.bannerPending)
+        parts.holiday.setBannerInView(false)
+        parts.holiday.setPopoverOpen(true)
+        XCTAssertTrue(parts.game.canPlay)
+        parts.game.register(UUID(), surface: .popover)
+        parts.game.setVisible(.popover, true)
+        XCTAssertTrue(parts.powerUps.isPlaying)
+    }
+
+    /// The lid closed with the popover or Settings open: the clock stops with the screens and
+    /// starts again when they're back.
+    func testTheClockStopsWhileTheScreensAreDark() throws {
+        let parts = make()
+        parts.holiday.keep()
+        let kind = try XCTUnwrap(XCTUnwrap(parts.presents.open(0)).powerUps.first)
+        parts.powerUps.use(0)
+        parts.game.register(UUID(), surface: .popover)
+        parts.game.setVisible(.popover, true)
+        XCTAssertTrue(parts.powerUps.isPlaying)
+        clock.addTimeInterval(20)
+        parts.game.setScreensLit(false)
+        XCTAssertFalse(parts.powerUps.isPlaying)
+        clock.addTimeInterval(8 * 3600)
+        XCTAssertEqual(parts.powerUps.timeLeft(kind, at: clock), HolidayPowerUps.duration - 20, accuracy: 0.01)
+        parts.game.setScreensLit(true)
+        XCTAssertTrue(parts.powerUps.isPlaying)
     }
 
     /// Quitting with the popover open: the time played is kept as played, not given back.
