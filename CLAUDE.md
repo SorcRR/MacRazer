@@ -5,9 +5,9 @@
 MacRazer runs for weeks in the menu bar, and most of that time nobody is looking at it. CPU,
 memory and disk use with the popover closed must stay flat.
 
-- Anything that repeats gets an `// idle:` note, on the line where it starts or in the comment lines directly
-  above, saying how it stops or what it costs when nobody is looking. `Scripts/idle-check.sh`
-  enforces it in CI for a repeating `Timer`, a `TimelineView`, a `repeatForever` animation, a
+- Anything that repeats gets an `// idle:` note, on the line where it starts or in the comment
+  lines directly above, saying how it stops or what it costs when nobody is looking.
+  `Scripts/idle-check.sh` enforces it in CI for a repeating `Timer`, a `TimelineView`, a `repeatForever` animation, a
   display link, a loop (`while`, `repeat`, `for`) that sleeps, and a function that schedules
   itself again. Work rescheduled through another function (a poll whose tick schedules the next
   one) can't be seen by the check: note it by hand, as `scheduleNextPoll` does.
