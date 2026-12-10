@@ -207,13 +207,16 @@ final class HolidayPowerUpsTests: XCTestCase {
     }
 
     /// The popover's banner coming or going leaves a peek in Settings alone.
-    func testTheBannerDoesntInterruptSettings() throws {
+    func testTheBannerDoesntInterruptSettings() async throws {
         let parts = make()
-        parts.game.register(UUID(), surface: .settings)
+        let spot = UUID()
+        parts.game.register(spot, surface: .settings)
         parts.game.setVisible(.settings, true)
-        XCTAssertTrue(parts.powerUps.isPlaying)
+        let starts = parts.game.loopStarts
         parts.holiday.setBannerInView(true)
-        XCTAssertTrue(parts.game.canPlay(on: .settings))
+        // The game hears of it a turn later, on the main queue.
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(parts.game.loopStarts, starts, "Settings' loop, and its peek, carry on")
         XCTAssertTrue(parts.powerUps.isPlaying)
     }
 

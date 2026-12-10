@@ -64,6 +64,8 @@ public final class HolidayGame: ObservableObject {
     private var spots: [UUID: Spot] = [:]
     private var visibleSurfaces: Set<HolidaySurface> = []
     private var loops: [HolidaySurface: Task<Void, Never>] = [:]
+    /// Peek loops started, for the tests: a restart pulls back a character that's out.
+    private(set) var loopStarts = 0
     private var lastSpot: [HolidaySurface: UUID] = [:]
     private var justCaught: [HolidaySurface: Bool] = [:]
     /// The last real click or drag in one of the app's windows: nothing peeks right after one.
@@ -188,7 +190,8 @@ public final class HolidayGame: ObservableObject {
     /// Settings mid-peek.
     private func restartAll() {
         updateClickMonitor()
-        for surface in HolidaySurface.allCases where (loops[surface] != nil) != canPlay(on: surface) {
+        for surface in HolidaySurface.allCases
+        where (loops[surface] != nil) != (canPlay(on: surface) && visibleSurfaces.contains(surface)) {
             restart(surface)
         }
     }
@@ -200,6 +203,7 @@ public final class HolidayGame: ObservableObject {
             if let peek, !peekIsPinned, spots[peek.spot]?.surface == surface { self.peek = nil }
             return
         }
+        loopStarts += 1
         loops[surface] = Task { [weak self] in await self?.run(surface) }
     }
 
@@ -237,8 +241,8 @@ public final class HolidayGame: ObservableObject {
             self.peek = peek
             try? await Task.sleep(for: .seconds(seconds))
             // Its own character goes back in, whatever ended the wait. Caught meanwhile, it's
-            // gone already and `caught` started a fresh loop; restarted for another reason (a
-            // wake, midnight), this one ends too, but never leaves a character out.
+            // gone already and `caught` started a fresh loop; stopped for another reason (the
+            // screens going dark, the season ending), this one ends too, but never leaves a character out.
             if self.peek?.id == peek.id { self.peek = nil }
             if Task.isCancelled { return }
         }
