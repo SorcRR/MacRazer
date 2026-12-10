@@ -348,6 +348,18 @@ final class DeviceTestTests: XCTestCase {
         XCTAssertEqual(record.outcome, .passed, "the colour question doesn't apply")
     }
 
+    func testAGreenOnlyLightGetsNoRedCheck() {
+        // Two 0.12.1 reports on the DeathAdder Essential (2026-12-10, two Macs) saw the dim
+        // and not the red, which its one green light can't show.
+        let appSetting = [RazerCommands.setStatic(rgb: RGB(r: 0x44, g: 0xD6, b: 0x2C))]
+        XCTAssertNil(DeviceTestModel.redCheckRestore(pid: 0x0098, restore: appSetting))
+        XCTAssertNil(DeviceTestModel.redCheckRestore(pid: 0x006E, restore: appSetting))
+        XCTAssertNil(DeviceTestModel.redCheckRestore(pid: 0x0071, restore: appSetting))
+        XCTAssertEqual(DeviceTestModel.redCheckRestore(pid: 0x005C, restore: appSetting)?.count, 1,
+                       "a mouse with colours keeps the red check")
+        XCTAssertEqual(DeviceTestModel.redCheckRestore(pid: nil, restore: appSetting)?.count, 1)
+    }
+
     func testDimAndColourBothRunAndBothGoBack() throws {
         let mouse = logoOnlyMouse()
         let appSetting = RazerCommands.setStatic(rgb: RGB(r: 0x44, g: 0xD6, b: 0x2C))
