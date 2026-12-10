@@ -140,13 +140,20 @@ public struct HolidayScoreLine: View {
                 VStack(alignment: .leading, spacing: 4) {
                     score
                     if showsLink {
-                        if leaderboard.showsJoinNudge { joinNudge } else { link }
+                        // One question at a time: the join card waits for the holiday banner.
+                        if leaderboard.showsJoinNudge, !holiday.bannerInLayout { joinNudge } else { link }
                     }
                 }
                 .padding(.horizontal, 4)
-            } else if !holiday.stillMode {
-                // Still mode (Reduce Motion, Low Power) has no characters to catch.
-                hint
+            } else if holiday.isFestive, !holiday.stillMode, !holiday.bannerInLayout {
+                // Not while the first-open banner waits for an answer, and not in still mode
+                // (Reduce Motion, Low Power): no characters to catch then. A present used
+                // before the first catch still shows its countdown. Not `game.canPlay`: the
+                // screens going dark would take the hint away and change the popover's height.
+                VStack(alignment: .leading, spacing: 6) {
+                    hint
+                    HolidayPowerUpTimers()
+                }
             }
         }
     }
@@ -218,6 +225,7 @@ public struct HolidayScoreLine: View {
         .padding(.top, 4)
     }
 
+    @ViewBuilder
     private var score: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
@@ -236,6 +244,9 @@ public struct HolidayScoreLine: View {
             Text(next).font(.system(size: 10.5)).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
+        // A present used as a power-up, while it runs: its own element, so the score's summary
+        // doesn't change every second as it counts down.
+        HolidayPowerUpTimers(topPadding: 2)
     }
 
     private var link: some View {
@@ -278,6 +289,7 @@ public struct HolidaySettingsRow: View {
     @ObservedObject private var holiday = Holiday.shared
     @ObservedObject private var game = HolidayGame.shared
     @ObservedObject private var presents = HolidayPresents.shared
+    @ObservedObject private var powerUps = HolidayPowerUps.shared
     public init() {}
 
     public var body: some View {
@@ -297,15 +309,15 @@ public struct HolidaySettingsRow: View {
                 }
                 .toggleStyle(.switch)
                 .tint(HolidayColor.deepRed)
-                // Dec 24 to 26: brings back presents hidden from the popover.
-                if holiday.presentsStage != nil {
+                // Whenever the popover's presents line can show: brings it back after hiding.
+                if holiday.presentsStage != nil || (holiday.isFestive && !powerUps.unused.isEmpty && !holiday.stillMode) {
                     Toggle(isOn: Binding(get: { !presents.hidden }, set: { presents.setHidden(!$0) })) {
                         HStack(spacing: 8) {
                             Image(systemName: "gift").font(.system(size: 12)).foregroundStyle(HolidayColor.red)
                                 .frame(width: 16, height: 16)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text("Presents under the tree").font(.system(size: 13))
-                                Text("In the popover on Dec 25 and 26.")
+                                Text("In the popover from Dec 24, until the presents are used.")
                                     .font(.system(size: 11)).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 8)
@@ -321,6 +333,8 @@ public struct HolidaySettingsRow: View {
                         .font(.system(size: 11)).foregroundStyle(HolidayColor.red)
                         .padding(.leading, 24)
                 }
+                // The clock runs here too while characters can peek in Settings.
+                HolidayPowerUpTimers(topPadding: 2).padding(.leading, 24)
             }
         }
     }

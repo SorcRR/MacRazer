@@ -175,7 +175,7 @@ final class UsageStatsWindowController: NSObject, AppWindowPresenter, NSWindowDe
     func show(activating: Bool) {
         stats.beginAsking()
         if window == nil {
-            let controller = NSHostingController(rootView: UsageStatsConsentView(
+            let controller = WindowHostingController(rootView: UsageStatsConsentView(
                 stats: stats, onDone: { [weak self] in self?.window?.close() }))
             controller.sizingOptions = [.preferredContentSize]
             let w = NSWindow(contentViewController: controller)

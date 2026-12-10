@@ -25,7 +25,7 @@ final class AboutWindowController: AppWindowPresenter {
         if let hosting {
             hosting.rootView = root
         } else {
-            let controller = NSHostingController(rootView: root)
+            let controller = WindowHostingController(rootView: root)
             controller.sizingOptions = [.preferredContentSize]
             let w = NSWindow(contentViewController: controller)
             w.title = "About MacRazer"

@@ -23,6 +23,7 @@ struct BranchStrip: View {
     var body: some View {
         ZStack {
             Canvas { ctx, size in drawNeedles(ctx, size) }
+            // idle: paused unless `animating`: the popover open and not still.
             TimelineView(.animation(minimumInterval: frameInterval, paused: !animating)) { timeline in
                 Canvas { ctx, size in
                     drawLights(ctx, size, t: animating ? timeline.date.timeIntervalSinceReferenceDate : 0)
@@ -90,6 +91,7 @@ struct SnowLayer: View {
     let animating: Bool
 
     var body: some View {
+        // idle: paused unless `animating`: the popover open and not still.
         TimelineView(.animation(minimumInterval: frameInterval, paused: !animating)) { timeline in
             Canvas { ctx, size in
                 let t = timeline.date.timeIntervalSinceReferenceDate
@@ -116,6 +118,7 @@ struct HangingStar: View {
     let animating: Bool
 
     var body: some View {
+        // idle: paused unless `animating`: the popover open and not still.
         TimelineView(.animation(minimumInterval: frameInterval, paused: !animating)) { timeline in
             let t = animating ? timeline.date.timeIntervalSinceReferenceDate : 0
             Canvas { ctx, size in
@@ -143,6 +146,7 @@ struct Fireworks: View {
     let animating: Bool
 
     var body: some View {
+        // idle: paused unless `animating`: the popover open and not still.
         TimelineView(.animation(minimumInterval: frameInterval, paused: !animating)) { timeline in
             Canvas { ctx, size in
                 Self.draw(ctx, size: size, t: timeline.date.timeIntervalSinceReferenceDate)

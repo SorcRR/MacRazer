@@ -140,10 +140,13 @@ struct PopoverView: View {
         guard showsQuarter, !rates.contains(250) else { return rates }
         return (rates + [250]).sorted()
     }
-    private let defaultStages = [400, 800, 1600, 3200, 6400]
+    /// DPI chips for a mouse whose stages weren't read: none past what it can do.
+    nonisolated static func defaultStages(maxDPI: Int) -> [Int] {
+        [400, 800, 1600, 3200, 6400].filter { $0 <= maxDPI }
+    }
     /// The connected mouse's actual configured DPI stages, or sensible defaults.
     private var displayedStages: [Int] {
-        controller.dpiStages.isEmpty ? defaultStages : controller.dpiStages
+        controller.dpiStages.isEmpty ? Self.defaultStages(maxDPI: controller.deviceMaxDPI) : controller.dpiStages
     }
     /// Popover sizes to the MAIN page content (no empty space); sub-pages match that height
     /// (but never less than `subPageMinHeight`). Buttons page scrolls if taller; colour page
@@ -306,13 +309,28 @@ struct PopoverView: View {
     }
 
     /// The Santa leaderboard, Dec 1 to Jan 6, from the score line's link.
+    /// Not in a ScrollView like the other pages when there's room: its list scrolls in a box of
+    /// its own, under a header that stays put. A short popover (one column, no mouse) scrolls
+    /// the whole page instead, so the cards and the footnote are always in reach.
     private var leaderboardPage: some View {
-        ScrollView {
-            HolidayLeaderboardPage(onBack: { page = .main })
-                .frame(width: subPageWidth)
-                .frame(maxWidth: .infinity)
+        // One page whichever way it lays out, so a change of height (a mouse unplugged, two
+        // columns to one) never rebuilds it and loses a name being typed. With no axes the
+        // ScrollView doesn't scroll and hands the page its own height.
+        GeometryReader { geo in
+            let pinned = geo.size.height >= Self.leaderboardPinnedMinHeight
+            ScrollView(pinned ? [] : .vertical) {
+                HolidayLeaderboardPage(onBack: { page = .main }, listScrolls: pinned)
+                    .frame(width: subPageWidth)
+                    .frame(maxWidth: .infinity, minHeight: pinned ? geo.size.height : nil,
+                           maxHeight: pinned ? geo.size.height : nil, alignment: .top)
+            }
         }
     }
+
+    /// Room for the header, a join or rename card with its note, a few rows and the footnote
+    /// (`render-leaderboard short`). A sub-page is at least this tall once the main page is
+    /// measured; before that, or on a screen too short for it, the whole page scrolls.
+    private static let leaderboardPinnedMinHeight: CGFloat = 560
 
     private var profilesPage: some View {
         ScrollView {
@@ -363,8 +381,8 @@ struct PopoverView: View {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 10) {
                         statusCards
-                        // Dec 24 to 26 only: the presents, under the battery.
-                        HolidayPresentsCard()
+                        // From Dec 24: one line for the presents, which open in their own window.
+                        HolidayPresentsRow()
                         if !noMouse { accessoriesSection }
                     }
                     .frame(width: columnWidth, alignment: .top)
@@ -377,7 +395,7 @@ struct PopoverView: View {
                 statusCards
                 mouseSettings
                 accessoriesSection
-                HolidayPresentsCard()
+                HolidayPresentsRow()
             }
             HolidayScoreLine(onLeaderboard: { page = .leaderboard })
             // January, after the wrap-up first showed: back to its form for three days.
@@ -1145,6 +1163,7 @@ struct PopoverView: View {
             // nothing else republishes while the mouse is away. Otherwise no timer at all, so a
             // closed popover never wakes the app.
             if isShown && !controller.connected {
+                // idle: only while the popover is shown with the mouse offline, every 30 s.
                 TimelineView(.periodic(from: .now, by: 30)) { _ in batterySubtitleText }
             } else {
                 batterySubtitleText
@@ -1433,8 +1452,9 @@ struct PopoverView: View {
         }
         .help(inStageEditMode ? "Stage \(index + 1) · Click to change its DPI"
               : controller.supportsDpiStageEditing ? "Stage \(index + 1) · Right-click or use Edit to change it"
-              : "Stage \(index + 1)")
-        .accessibilityLabel(editing ? "Stage \(index + 1) DPI" : DPIStageAccent.accessibilityLabel(
+              : controller.hasDpiStageTable ? "Stage \(index + 1)" : "Set \(value) DPI")
+        .accessibilityLabel(editing ? "Stage \(index + 1) DPI"
+                            : !controller.hasDpiStageTable ? "\(value) DPI" : DPIStageAccent.accessibilityLabel(
             value: value, stageIndex: index))
         .accessibilityAddTraits(active ? .isSelected : [])
         // In Edit mode another chip stays clickable while a field is open: it moves the editor.

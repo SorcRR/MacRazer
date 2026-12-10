@@ -154,6 +154,7 @@ struct UsageGraphView: View {
             VStack(alignment: .leading, spacing: 8) {
                 statRow("Discharge rate", dischargeRateText)
                 // Periodic so an offline reading's age keeps up, like the popover's subtitle.
+                // idle: only while the usage page is drawn; hourly with the mouse connected.
                 TimelineView(.periodic(from: .now, by: controller.connected ? 3600 : 30)) { _ in
                     statRow("Estimated time remaining", remainingText)
                 }

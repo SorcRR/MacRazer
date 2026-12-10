@@ -10,6 +10,26 @@ expect rough edges until 1.0.
 - **Mouse Dock Chroma lighting.** The Viper Ultimate's charging dock gets its own card in
   the popover, like the Thunderbolt docks: static, breathing, spectrum, off and brightness for
   its light ring. All of them were checked on a real dock. It has no wave, as in OpenRazer.
+- **Naga V3 Pro over Bluetooth.** MacRazer now knows its Bluetooth ID, so it shows the
+  battery there. DPI and lighting answered a Bluetooth test but haven't been set over
+  Bluetooth yet. Run the device test over Bluetooth to help confirm them.
+- **Mamba Wireless lighting, on its cable and its receiver.** A device test passed on each
+  link, with the mouse on its first onboard profile. Battery, DPI and polling rate now work
+  over the receiver too. The colour, effect and brightness controls are shown for the logo
+  and scroll wheel, back on the cable and new on the receiver. An earlier test on the second
+  profile saw no change, so lighting stays untested there. Run the device test to help
+  confirm it.
+- **Presents are power-ups.** From Christmas Day until the season ends, each opened present
+  can be used once for two minutes of play: the clock runs only while the popover or Settings
+  is open. Every gift is one of three: Slow-mo (characters stay out 1.5 seconds longer), Rush
+  (no wait between peeks) or Lucky (half the peeks, on average, are Rudolph or Little
+  Krampus). The golden mouse and golden chocolate are all three at once. Every player's
+  three presents include at least one Slow-mo. A running one shows under the score with its
+  time left; the same kind again adds two minutes.
+- **Naga Epic on its cable, with DPI still to confirm.** Battery and polling rate passed a
+  device test. This older mouse takes its DPI with a different command, which MacRazer now
+  has, but nobody has tried it on the mouse yet. If you own one, run the device test to help
+  confirm it. It has no DPI stages to edit, and its scroll wheel light can't be changed yet.
 - **Naga Trinity lighting, still untested on some profiles.** Its colour, effect and
   brightness controls are back, for the logo, scroll wheel and side keypad. They now change
   the onboard profile the mouse is using. Before, they always changed the first one, and
@@ -25,6 +45,8 @@ expect rough edges until 1.0.
 - **Cobra Pro over Bluetooth.** MacRazer now knows the Cobra Pro's Bluetooth ID, so it shows
   the battery there. DPI and lighting answered a Bluetooth test but haven't been set over
   Bluetooth yet, so they wait for a test with the new checks. Thanks to Eduard for the report.
+- **Basilisk V3 Pro 35K Phantom Green Edition on its dongle.** Battery, DPI and polling rate
+  passed a device test. Lighting stays hidden, as on its cable, until a test confirms it.
 - **Viper Mini Signature Edition on its dongle.** Battery, DPI and polling rate passed a
   device test over the dongle, as they did on the cable. It has no lighting.
 - **The Bluetooth test can check DPI and lighting.** After its reads, it offers to run two
@@ -35,6 +57,12 @@ expect rough edges until 1.0.
   sends to the Cobra HyperSpeed and Basilisk V3 X HyperSpeed over Bluetooth. A report with
   these checks can confirm DPI and lighting over Bluetooth, so mice with a Bluetooth row
   that still needs them are asked for a test again.
+- **The Bluetooth test can record what your DPI button sends.** It has its own screen. If you
+  start it, MacRazer switches the mouse to a mode where it hands that button to the Mac, asks
+  you to tap it and then hold it, and switches the mouse back. The screen shows when it hears
+  each one. The report shows whether the DPI button on your model could be remapped. It needs
+  Input Monitoring, and it doesn't record typing. The Basilisk V3 X HyperSpeed is left out,
+  since that mode may drop its Bluetooth connection.
 - **"Test it over Bluetooth" in the popover.** When a Razer mouse is on Bluetooth and
   MacRazer can't control it there, the notice now has a button that opens the Bluetooth test
   straight away. The test window also leads with the Bluetooth test when the mouse is on
@@ -44,9 +72,25 @@ expect rough edges until 1.0.
   "What's sent" first. Only shared if you turned usage stats on.
 
 ### Changed
-- **Cobra Pro on its dongle is fully supported.** Three device tests passed battery, DPI and
-  polling rate. Two passed lighting too: the brightness dimmed and a red landed. The cable
-  still waits for a report.
+- **The presents open in their own window.** The popover has one line for them, with Open,
+  so it keeps its usual height. The window has the boxes to open and a Use button for each
+  opened gift, and keeps one height as presents are opened and used. The line stays until Jan 6
+  while there are presents to use. From Christmas Day its gift wiggles every few seconds until
+  the first one is opened.
+- **The presents line looks like a present:** red wrapping with a gold ribbon and an Open tag,
+  apart from the app's own cards. Opening a present no longer nudges the others sideways or
+  cuts its name off mid-animation.
+- **The Santa leaderboard's list scrolls in its own rounded box,** under a header and your own
+  card that stay put. A short board shows whole.
+- **Nothing peeks in the popover while the holiday banner is showing.** Santa and the others,
+  the "Catch Santa" hint and the "Nice catch!" join card wait until you answer it or it goes.
+  The popover has a question to ask, and nothing should jump out over it.
+- **Cobra Pro is fully supported on its dongle and cable.** Battery, DPI, polling rate and
+  lighting passed device tests on both. Thanks to Eduard and the other owners who sent one.
+- **The Basilisk Ultimate's lighting test uses the profile the mouse is on.** Over the dongle,
+  the test always changed the first onboard profile. One owner was on the third and saw no
+  change, which may be why. Its lighting controls stay hidden over the dongle until a test
+  confirms them.
 - **Thunderbolt 5 Dock Chroma and Huntsman Mini lighting are confirmed.** Each passed a
   lighting test: the brightness dimmed and came back, and a static red landed. Their cards no
   longer ask for a test. The Huntsman Mini's JP layout still does.
@@ -61,9 +105,44 @@ expect rough edges until 1.0.
   place.", or "to hold 1st place" when you're first on the leaderboard.
 
 ### Fixed
+- **A wired mouse that answers on another connection now works.** One Basilisk V3 stayed
+  silent on the connection MacRazer tried first and answered on another. MacRazer now
+  tries the mouse's other connections on a cable too, as it already did for mice it
+  hadn't confirmed yet. Thanks to Mat for the report.
+- **The device test no longer fails green-only lights.** The DeathAdder Essential's light
+  has one colour of its own, so it can't turn red. The test still tried, and owners rightly
+  said no, which reported a working mouse as broken. On mice like it, the test now only
+  dims the light and asks about that.
+- **Windows grow with what's in them again.** Since 0.12.0 a window could keep its old size
+  when its content got longer, which cut off the rest. In the device test that could hide a
+  question and the buttons below it. The device test's window is also bigger now, so its
+  steps fit without it changing size. A window that grows also moves up now if it would run
+  off the bottom of the screen.
+- **Cobra Pro brightness reaches the scroll wheel.** The slider only moved the logo, and the
+  scroll wheel kept the brightness it had. Both now move together.
 - **White text in Settings on macOS 13 Ventura.** On the Dark and Razer Green themes the
   Settings window could still show black text, while the popover was already right. The
   other windows get the same fix.
+- **Bluetooth test reports list only your mouse.** They also listed every other Bluetooth
+  keyboard, mouse or similar device connected to the Mac, by name, and that name often has
+  yours in it. With a second Bluetooth mouse connected, the report could also carry that
+  mouse's product ID.
+- **The first click after the right-click menu works.** When you opened a window from the
+  right-click menu, the first button you pressed in it did nothing.
+- **A window you click stays in front.** With the popover open, clicking another MacRazer
+  window closed the popover and then put that window behind your other apps.
+- **The Bluetooth test's checks can run again.** If you looked away while the lights changed,
+  press Run the checks again.
+- **"Show full report" opens when you click its text**, not only the arrow. The same goes for
+  "What's sent" in Settings and in crash reports.
+- **A possible crash after Check for Updates.** Choosing it from the right-click menu opened
+  the popover in a way that could make MacRazer quit a moment later, if macOS hit an error
+  while opening it. Crash reports now also include the last such error, so the cause of a
+  crash like this can be found. It's kept on your Mac unless you send a report.
+- **The device test reads the right low-battery threshold.** It asked the mouse with
+  command 0x07/0x82, which OpenRazer uses for dock brightness, not the threshold. It now
+  uses 0x07/0x81. In reports from older versions, `lowBatteryThreshold` holds that other
+  byte, not the threshold: a Viper Ultimate set to 20% answered 85 there, not 51.
 
 ## [0.12.1] — 2026-12-05
 

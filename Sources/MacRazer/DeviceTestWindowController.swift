@@ -16,7 +16,7 @@ final class DeviceTestWindowController: NSObject, AppWindowPresenter, NSWindowDe
     func show() {
         if window == nil {
             let root = DeviceTestView(model: model, onClose: { [weak self] in self?.window?.close() })
-            let hosting = NSHostingController(rootView: root)
+            let hosting = WindowHostingController(rootView: root)
             hosting.sizingOptions = [.preferredContentSize]
             let w = NSWindow(contentViewController: hosting)
             w.styleMask = [.titled, .closable]

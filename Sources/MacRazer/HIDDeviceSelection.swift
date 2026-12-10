@@ -175,6 +175,13 @@ enum LinkSearch {
         min(silentRetry * pow(2, Double(max(misses, 1) - 1)), silentRetryMax)
     }
 
+    /// The transaction ids a search tries on each interface. A guess tries every candidate,
+    /// `current` first. A verified row's id is known to work, so only the interface is in
+    /// doubt and only `current` is tried.
+    static func ids(guessing: Bool, current: UInt8) -> [UInt8] {
+        guessing ? DeviceProbe.transactionCandidates(preferred: current) : [current]
+    }
+
     /// Whether a silent reopen should run the search, given what the last one found.
     static func shouldSearch(after previous: Outcome?, now: Date) -> Bool {
         switch previous {

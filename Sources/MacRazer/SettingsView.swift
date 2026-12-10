@@ -420,13 +420,13 @@ struct SettingsView: View {
                 sectionNote("Allow Accessibility to reverse scrolling.", color: .batteryMid)
                 HStack {
                     Button("Open Settings") { SystemSettingsPanes.openAccessibility() }
-                    Button("Re-check") { scrolling.refreshAccessibility(prompt: true) }
+                    RerunButton("Re-check", compact: true) { scrolling.refreshAccessibility(prompt: true) }
                 }
                 .font(.system(size: 11))
                 .buttonStyle(.bordered)
             } else if scrolling.enabled && controller.connected && !scrolling.eventTapAvailable {
                 sectionNote("Scroll reversal could not start. Re-check Accessibility and try again.", color: .batteryMid)
-                Button("Re-check") { scrolling.refreshAccessibility() }
+                RerunButton("Re-check", compact: true) { scrolling.refreshAccessibility() }
                     .font(.system(size: 11))
             }
         }
@@ -565,7 +565,7 @@ struct SettingsView: View {
                 + "connect a new mouse. It helps me decide which mice to support next.",
             isOn: Binding(get: { usageStats.consent == .granted }, set: { usageStats.setConsent($0) })
         ) {
-            DisclosureGroup("What's sent") {
+            ClickableDisclosure("What's sent") {
                 UsageStatsJSON(ping: usageStats.preview)
                     .padding(.top, 4)
             }

@@ -195,6 +195,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         return deviceIsBluetooth ? RazerDevices.supportsStageEditing(pid: pid)
                                  : RazerDevices.supportsUSBStageEditing(pid: pid) && !dpiStages.isEmpty
     }
+    /// False on a one-byte DPI mouse, where the chips are plain presets and not its stages.
+    var hasDpiStageTable: Bool { !(deviceID.map(RazerDevices.usesOneByteDPI(pid:)) ?? false) }
     var supportsProfiles: Bool { !deviceIsBluetooth }
     private var ioHasBattery = true // io-queue mirror of deviceHasBattery
     /// False on an AA-cell mouse: it can't charge, so the poll skips the charging read.
@@ -371,6 +373,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         beginWakeRecovery(discardBluetoothSession: discardBluetoothSession)
     }
 
+    // idle: a few retries after a wake, one per `bluetoothWakeRetryDelays` entry, then it stops.
     private func performWakeRecoveryAttempt(generation: Int, retryIndex: Int) {
         guard isCurrentWakeRecovery(generation) else { return }
         io.async { [weak self] in
@@ -579,6 +582,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
 
     /// Self-rescheduling poll loop. Scheduled on the common run-loop modes so it keeps firing
     /// even while the menu/popover is being tracked.
+    // idle: the battery poll, rescheduled by `pollTick`. With nobody there it pauses (`pausePoll`), and its cadence backs off.
     private func scheduleNextPoll(after interval: TimeInterval) {
         pollTimer?.invalidate()
         pollPause.didSchedule()
@@ -612,6 +616,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         guard !deviceTestActive else { pollTimer = nil; return }
         pollPause.didPause()
         let interval = BatteryPollStateMachine.Cadence.awayCheck
+        // idle: this is the idle state: the window server's input counters, read every `awayCheck`; nothing goes to the mouse.
         let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             self?.resumeIfSomeoneIsBack()
         }
@@ -699,6 +704,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         // Offline, the check above has already read and rescheduled.
         if connected { resumeIfSomeoneIsBack() }
         refreshSettings()
+        // idle: only while the popover is open, and skipped while the user is away.
         let t = Timer(timeInterval: 2.0, repeats: true) { [weak self] _ in
             // A popover left open on an empty desk would keep the display awake too (#142).
             guard let self, !self.userIsAway() else { return }
@@ -762,6 +768,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// so the app stayed on (or went back to) the dongle. A plug event checks only once, and
     /// a dongle that keeps answering never errors into a reopen, so try the cable again soon.
     /// A recheck that lands mid-test is skipped; `endDeviceTest` starts them over.
+    // idle: at most `cableRechecks` (5) one-shots after a change on the cable, rescheduled
+    // through `checkNow`.
     private func scheduleCableRecheck() {
         guard cableRechecksLeft > 0 else { return }
         cableRechecksLeft -= 1
@@ -859,7 +867,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             if !ioHasBattery {
                 // Battery-less mice (wired-only): a DPI read is the alive-check; no battery UI.
                 do {
-                    _ = try dev.sendWithRetry(RazerCommands.getDPI())
+                    _ = try dev.sendWithRetry(RazerCommands.dpiRead(oneByte: RazerDevices.usesOneByteDPI(pid: dev.productID)).report)
                 } catch HIDDevice.HIDError.commandFailed, HIDDevice.HIDError.notSupported {
                     // Refused ≠ dead: a failure/not-supported reply proves the link is up,
                     // which is all this check needs (some firmwares may reject this exact
@@ -1091,7 +1099,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 return nil
             }
         }
-        let stagesReport = read(RazerCommands.getDPIStages()) { $0 }
+        let oneByteDPI = RazerDevices.usesOneByteDPI(pid: dev.productID)
+        let stagesReport = oneByteDPI ? nil : read(RazerCommands.getDPIStages()) { $0 }
         let stages = stagesReport.map { RazerCommands.parseDPIStages($0) } ?? []
         // Over Bluetooth the current DPI *is* the active stage: both reads are the same
         // stage-table request (`BLEProtocol`), so take it from the one already made.
@@ -1105,9 +1114,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             : RazerDevices.supportsUSBStageEditing(pid: dev.productID)
                 ? stagesReport.flatMap { RazerCommands.parseDPIStageTable($0)?.activeIndex }
                 : nil
+        let dpiRead = RazerCommands.dpiRead(oneByte: oneByteDPI)
         let d: Int? = dev.isBluetooth
             ? activeDpiStage.map { stages[$0] }
-            : read(RazerCommands.getDPI()) { Int(RazerCommands.parseDPI($0).x) }
+            : read(dpiRead.report) { Int(dpiRead.parse($0).x) }
         let pollRead = RazerCommands.pollingRateRead(usesPollingRate2: RazerDevices.usesPollingRate2(pid: dev.productID))
         let p = read(pollRead.report, pollRead.parse)
         let brightnessLedRead = RazerDevices.brightnessLed(pid: dev.productID)
@@ -1296,13 +1306,24 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         userCommand { [weak self] in
             guard let self else { return }
             self.noteOwnDpiChange()
-            let ok = (try? self.ensureDevice().sendWithRetry(RazerCommands.setDPI(x: v, y: v))) != nil
+            let landed = try? Self.writeDPI(v, to: self.ensureDevice())
             self.noteOwnDpiChange()
             self.publish {
-                guard ok else { self.lastWriteFailure = Date(); return }
-                self.dpi = Int(v); self.clearActiveProfileIfNeeded()
+                guard let landed else { self.lastWriteFailure = Date(); return }
+                self.dpi = landed; self.clearActiveProfileIfNeeded()
             }
         }
+    }
+
+    /// Sends a DPI with the command this mouse takes, and returns what it now reads back as.
+    /// On the one-byte scale that can differ from what was asked, and publishing the asked
+    /// value would make the next poll look like the DPI had changed (`landedDPI`). Not capped
+    /// at the model's maximum: the controls are, and a profile must put back the DPI the mouse
+    /// reported, which can read just past it (5612 for a 5600 DPI mouse holding byte 212).
+    static func writeDPI(_ value: UInt16, to dev: any RazerTransport) throws -> Int {
+        let oneByte = RazerDevices.usesOneByteDPI(pid: dev.productID)
+        _ = try dev.sendWithRetry(RazerCommands.dpiWrite(x: value, y: value, oneByte: oneByte))
+        return Int(RazerCommands.landedDPI(value, oneByte: oneByte))
     }
 
     /// Changes one stage's DPI. The table is read from the mouse right before the write, so
@@ -1385,7 +1406,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             var dpiSent = true
             do {
                 let device = try self.ensureDevice()
-                guard !device.isBluetooth else { throw HIDDevice.HIDError.notSupported }
+                guard !device.isBluetooth, !RazerDevices.usesOneByteDPI(pid: device.productID) else { throw HIDDevice.HIDError.notSupported }
                 func sendDPI(_ dpi: Int?) {
                     guard let dpi else { return }
                     let clamped = UInt16(max(100, min(dpi, 45000)))
@@ -1778,6 +1799,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// wanted, a change failed) is called off, and one that runs finds nothing to do if the
     /// check went meanwhile. A check that came due while a command waited gave way to it, and
     /// tries again `driverModeEarlyCheckRetryDelay` later.
+    // idle: one-shots from the driver mode's short list of early checks, rescheduled through
+    // `syncDpiDriverMode`; nothing while the list is empty.
     private func scheduleDpiDriverModeEarlyCheck() {
         guard let due = driverMode.nextEarlyCheck else {
             if driverModeEarlyCheckFor != nil {
@@ -2334,8 +2357,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 return
             }
             self.noteOwnDpiChange()
-            let stagesOK = stagesReport.map { (try? dev.sendWithRetry($0)) != nil } ?? true
-            let dpiOK = (try? dev.sendWithRetry(RazerCommands.setDPI(x: dpi, y: dpi))) != nil
+            // No stage table on a one-byte DPI mouse, whatever the profile holds.
+            let sendsStages = stagesReport != nil && !RazerDevices.usesOneByteDPI(pid: dev.productID)
+            let stagesOK = !sendsStages || stagesReport.map { (try? dev.sendWithRetry($0)) != nil } ?? true
+            let landedDPI = try? Self.writeDPI(dpi, to: dev)
+            let dpiOK = landedDPI != nil
             self.noteOwnDpiChange()
             // A profile saved on an 8000 Hz mouse asks no more of this one than it can do.
             // Capped for the mouse this reaches, which may not be the one the profile was
@@ -2356,14 +2382,14 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             let lightOK = !hasLighting || (try? Self.writeLighting(lighting, to: dev)) != nil
             let allOK = stagesOK && dpiOK && pollOK && brightOK && lightOK
             let anyOK = dpiOK || pollOK || (hasLighting && (brightOK || lightOK))
-                || (stagesReport != nil && stagesOK)
+                || (sendsStages && stagesOK)
             self.publish {
                 if let token { self.pendingEffect.finish(token) }
-                if stagesOK, !stages.isEmpty {
+                if sendsStages, stagesOK {
                     self.dpiStages = stages
                     self.activeDpiStage = stages.firstIndex(of: Int(dpi)) ?? 0
                 }
-                if dpiOK { self.dpi = Int(dpi) }
+                if let landedDPI { self.dpi = landedDPI }
                 if pollOK { self.pollRate = hz }
                 if hasLighting && brightOK { self.brightness = brightnessPct }
                 // The contains-check covers a profile deleted while the writes were in
@@ -2918,6 +2944,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             self.update(\.deviceHasBattery, battery)
             self.update(\.deviceHasLighting, RazerDevices.hasLighting(pid: pid))
             self.update(\.deviceMaxDPI, RazerDevices.maxDPI(pid: pid))
+            // Nothing reads stages on this mouse, so the last mouse's would stay on the chips
+            // and go into its profiles.
+            if RazerDevices.usesOneByteDPI(pid: pid) {
+                self.update(\.dpiStages, [])
+                self.update(\.activeDpiStage, nil)
+            }
             // What this mouse was last set to, if anything: shown, not sent (see
             // `MouseLightingStore`). With nothing saved it keeps what was showing.
             if let saved = self.lightingStore.load(forDevice: key) {

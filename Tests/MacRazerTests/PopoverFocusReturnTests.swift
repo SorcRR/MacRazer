@@ -53,6 +53,15 @@ final class PopoverFocusReturnTests: XCTestCase {
         XCTAssertFalse(StatusItemClick.opensMenu(eventType: .leftMouseUp, pressedButtons: 0, control: false))
     }
 
+    func testAClickOnAWindowThatWasAlreadyOpenStays() {
+        func verdict(menu: Bool) -> PopoverFocusReturn.Verdict {
+            PopoverFocusReturn.verdict(.init(appMenuOpen: menu, popoverShown: false, windowOpened: false,
+                                             windowClicked: true, appIsActive: true, hasPreviousApp: true))
+        }
+        XCTAssertEqual(verdict(menu: false), .stay)
+        XCTAssertEqual(verdict(menu: true), .wait)
+    }
+
     func testEachReasonToStayIsEnoughOnItsOwn() {
         for (name, v) in [
             ("closed on the way to one of the app's windows or panels", verdict(window: true)),

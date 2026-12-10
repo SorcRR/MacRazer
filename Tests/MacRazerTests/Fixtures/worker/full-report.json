@@ -152,7 +152,7 @@
       {
         "answer" : "notSupported",
         "commandClass" : 7,
-        "commandId" : 130,
+        "commandId" : 129,
         "name" : "lowBatteryThreshold"
       },
       {
@@ -494,6 +494,52 @@
     ],
     "outcome" : "passed"
   },
+  "dpiButton" : {
+    "driver" : {
+      "askedAt" : 400,
+      "dpiAfter" : "0190",
+      "dpiBefore" : "0190",
+      "events" : [
+        {
+          "bytes" : "0404d20000000000",
+          "length" : 9,
+          "ms" : 3000,
+          "report" : 4
+        },
+        {
+          "length" : 9,
+          "ms" : 3400,
+          "report" : 6
+        },
+        {
+          "bytes" : "0102",
+          "length" : 8,
+          "ms" : 3500
+        },
+        {
+          "button" : 6,
+          "down" : true,
+          "length" : 0,
+          "ms" : 3600,
+          "report" : 1
+        },
+        {
+          "button" : 6,
+          "down" : false,
+          "length" : 0,
+          "ms" : 3700,
+          "report" : 1
+        }
+      ],
+      "eventsDropped" : 4,
+      "linkDropped" : true,
+      "listenedUntil" : 3900,
+      "mode" : 3,
+      "modeAfter" : 3
+    },
+    "driverWrite" : "written",
+    "restored" : false
+  },
   "exchangesDropped" : [
     "lighting"
   ],
@@ -773,7 +819,7 @@
     "transactionId" : 31
   },
   "replyEmail" : "person@example.com",
-  "schemaVersion" : 7,
+  "schemaVersion" : 8,
   "software" : {
     "mouseTaps" : [
       "BetterTouchTool"
