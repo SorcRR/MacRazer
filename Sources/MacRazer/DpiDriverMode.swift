@@ -189,7 +189,7 @@ struct DpiDriverModeBook: Equatable, Sendable {
 
     enum Step: Equatable, Sendable {
         case nothing
-        /// Read the mode and write driver mode if it isn't (`BluetoothDevice.setDeviceMode`).
+        /// Read the mode and write driver mode if it isn't (`DeviceModeChange.apply`).
         /// It isn't known to be engaged now, so the page shows it being set up.
         case engage
         /// The same, while it is known to be engaged: a quiet check that the mouse is still in

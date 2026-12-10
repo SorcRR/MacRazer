@@ -106,7 +106,7 @@ enum BLEProtocol {
         return UInt16(bytes[0]) | UInt16(bytes[1]) << 8
     }
 
-    /// Why a change of the device mode didn't go through (`BluetoothDevice.setDeviceMode`).
+    /// Why a change of the device mode didn't go through (`DeviceModeChange.apply`).
     enum DeviceModeError: Error, Equatable {
         /// The read before the write failed or made no sense, so nothing was written.
         case unreadable
