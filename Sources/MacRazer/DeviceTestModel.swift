@@ -952,9 +952,20 @@ final class DeviceTestModel: ObservableObject {
         testedPID.map { RazerDevices.info(pid: $0)?.hasLighting == true && !RazerDevices.hasBrightness(pid: $0) } ?? false
     }
 
+    /// The setting the red check goes back to, or nil to leave the red out. A light with one
+    /// colour of its own (`fixedColor`, like the DeathAdder Essential's green) can't show red,
+    /// so its test is the dim alone. Asking about red there only fails a mouse that works.
+    nonisolated static func redCheckRestore(pid: Int?, restore: [RazerReport]?) -> [RazerReport]? {
+        guard let pid, RazerDevices.fixedColor(pid: pid) else { return restore }
+        return nil
+    }
+
+    /// A light with one colour of its own gets the dim alone (see `redCheckRestore`).
+    var fixedColorLighting: Bool { testedPID.map(RazerDevices.fixedColor(pid:)) ?? false }
+
     func runLighting() async {
         let sweep = lightSweep
-        let restore = controller.lightingRestoreReports(pid: testedPID)
+        let restore = Self.redCheckRestore(pid: testedPID, restore: controller.lightingRestoreReports(pid: testedPID))
         // Red on every zone the tested mouse takes effects on, as the popover sends them.
         let red = RazerCommands.effect(.staticColor, color: RGB(r: 255, g: 0, b: 0),
                                        leds: RazerDevices.effectLeds(pid: testedPID))

@@ -544,7 +544,8 @@ struct DeviceTestView: View {
 
     @ViewBuilder private var lightingBody: some View {
         if model.running {
-            reportRunning(model.colourOnlyLighting ? "Watch your mouse: red for a moment…" : "Watch your mouse: dark, then red…")
+            reportRunning(model.colourOnlyLighting ? "Watch your mouse: red for a moment…"
+                          : model.fixedColorLighting ? "Watch your mouse: dark for a moment…" : "Watch your mouse: dark, then red…")
         } else if let record = model.report?.lighting, record.data != nil {
             if let data = record.data, data.anyShown {
                 if data.dimShown { reportQuestion("Did the lights go dark for a moment?", $model.dimmed) }
@@ -559,6 +560,8 @@ struct DeviceTestView: View {
         } else {
             reportNote(model.colourOnlyLighting
                        ? "Watch your mouse while this runs. Its lights turn red for three seconds, then go back to MacRazer's current lighting setting."
+                       : model.fixedColorLighting
+                       ? "Watch your mouse while this runs. Its light goes dark for three seconds, then comes back to your brightness. It has one colour of its own, so there is no colour check."
                        : "Watch your mouse while this runs. Its lights go dark for three seconds, then turn red for three seconds. Afterwards they go back to your brightness and to MacRazer's current lighting setting.")
         }
     }
