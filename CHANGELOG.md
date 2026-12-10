@@ -102,6 +102,10 @@ expect rough edges until 1.0.
   place.", or "to hold 1st place" when you're first on the leaderboard.
 
 ### Fixed
+- **A wired mouse that answers on another connection now works.** One Basilisk V3 stayed
+  silent on the connection MacRazer tried first and answered on another. MacRazer now
+  tries the mouse's other connections on a cable too, as it already did for mice it
+  hadn't confirmed yet. Thanks to Mat for the report.
 - **The device test no longer fails green-only lights.** The DeathAdder Essential's light
   has one colour of its own, so it can't turn red. The test still tried, and owners rightly
   said no, which reported a working mouse as broken. On mice like it, the test now only

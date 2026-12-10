@@ -1043,6 +1043,17 @@ enum RazerDevices {
         return info.idMayDiffer || verified(pid: pid).isEmpty
     }
 
+    /// Whether a silent `pid` gets `HIDDevice.findAnsweringLink`'s search at all. Every mouse
+    /// whose protocol is a guess does, over every id. A verified mouse on a cable does too,
+    /// but only on its own id: a cable mouse doesn't sleep, so silence there means the wrong
+    /// interface. A Basilisk V3 (2026-12-10, firmware 1.02) timed out on its first interface
+    /// and answered on its fourth, and without this it never left the first. A verified
+    /// wireless mouse is left out: silence there means asleep, and a search each time it
+    /// dozed off would cost reads with nobody looking.
+    static func searchesInterfaces(pid: Int) -> Bool {
+        guessesProtocol(pid: pid) || connection(pid: pid) == .wired
+    }
+
     /// An id a mouse answered to, and the registry id (or the 0x1f default) it stands in for.
     struct LearnedId: Equatable, Sendable {
         /// The id that went unheard. Only commands that would go out on it change.

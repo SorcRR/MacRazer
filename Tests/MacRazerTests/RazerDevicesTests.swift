@@ -1019,6 +1019,18 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertFalse(RazerDevices.guessesProtocol(pid: 0x0046), "Mamba TE: DPI and polling verified")
     }
 
+    /// Which silent mice get the interface search: every guess, and a verified mouse on a
+    /// cable, which doesn't sleep. Not a verified wireless one, where silence means asleep.
+    func testSearchesInterfaces() {
+        XCTAssertTrue(RazerDevices.searchesInterfaces(pid: 0x9999), "not on record")
+        XCTAssertTrue(RazerDevices.searchesInterfaces(pid: 0x00D3), "Basilisk Mobile (Wired): nothing verified")
+        XCTAssertTrue(RazerDevices.searchesInterfaces(pid: 0x0099), "Basilisk V3: verified, but one answered only on its fourth interface")
+        XCTAssertFalse(RazerDevices.guessesProtocol(pid: 0x0099), "its id stays: only the interface is searched")
+        XCTAssertTrue(RazerDevices.searchesInterfaces(pid: 0x00E7), "Naga V3 Pro (Wired), a wireless mouse's cable")
+        XCTAssertFalse(RazerDevices.searchesInterfaces(pid: 0x00E8), "Naga V3 Pro (Wireless): silence means asleep")
+        XCTAssertFalse(RazerDevices.searchesInterfaces(pid: 0x00DB), "Cobra HyperSpeed dongle")
+    }
+
     /// A learned id replaces only the id it stands in for, on its own interface, so a
     /// row's per-command split survives, and stops applying once the row is verified.
     func testLearnedTransactionId() {
