@@ -7,13 +7,19 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Mamba Wireless lighting, on its cable and its receiver.** A device test passed on each
+  link, with the mouse on its first onboard profile. Battery, DPI and polling rate now work
+  over the receiver too. The colour, effect and brightness controls are shown for the logo
+  and scroll wheel, back on the cable and new on the receiver. An earlier test on the second
+  profile saw no change, so lighting stays untested there. Run the device test to help
+  confirm it.
 - **Presents are power-ups.** From Christmas Day until the season ends, each opened present
   can be used once for two minutes of play: the clock runs only while the popover or Settings
   is open. Every gift is one of three: Slow-mo (characters stay out 1.5 seconds longer), Rush
   (no wait between peeks) or Lucky (half the peeks, on average, are Rudolph or Little
   Krampus). The golden mouse and golden chocolate are all three at once. Every player's
-  three presents include at least one Slow-mo. A running one
-  shows under the score with its time left; the same kind again adds two minutes.
+  three presents include at least one Slow-mo. A running one shows under the score with its
+  time left; the same kind again adds two minutes.
 - **Naga Epic on its cable, with DPI still to confirm.** Battery and polling rate passed a
   device test. This older mouse takes its DPI with a different command, which MacRazer now
   has, but nobody has tried it on the mouse yet. If you own one, run the device test to help

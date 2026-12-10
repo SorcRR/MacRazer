@@ -72,7 +72,7 @@ final class LightingSlotTests: XCTestCase {
 
     /// A model whose lighting follows the slot must have a test that does too.
     func testTheDeviceTestFollowsTheSameSlot() {
-        XCTAssertEqual(RazerDevices.lightsInActiveSlot, [trinity])
+        XCTAssertEqual(RazerDevices.lightsInActiveSlot, [trinity], "not the Mamba Wireless: it keeps VARSTORE")
         XCTAssertTrue(RazerDevices.lightsInActiveSlot.isSubset(of: RazerDevices.testsInActiveSlot))
     }
 }
