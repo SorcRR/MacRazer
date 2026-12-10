@@ -446,16 +446,28 @@ struct HolidayPowerUpTimers: View {
         }
     }
 
+    /// One line whatever runs: all three at once (a golden gift) fit the narrowest place it
+    /// shows, so the row never wraps and makes its window or popover grow. Paused shows once,
+    /// as a pause sign after them, not in each.
     private func timers(_ running: [(kind: HolidayPowerUp, left: TimeInterval)]) -> some View {
         HStack(spacing: 5) {
             ForEach(running, id: \.kind) { item in
-                Label("\(item.kind.name) \(Self.clock(item.left))\(powerUps.isPlaying ? "" : ", paused")",
-                      systemImage: item.kind.symbol)
+                Label("\(item.kind.name) \(Self.clock(item.left))", systemImage: item.kind.symbol)
                     .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .lineLimit(1)
+                    .fixedSize()
                     .foregroundStyle(HolidayColor.blush)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(HolidayColor.deepRed, in: Capsule())
+                    .opacity(powerUps.isPlaying ? 1 : 0.7)
                     .accessibilityLabel("\(item.kind.name), \(max(0, Int(item.left.rounded(.up)))) seconds left\(powerUps.isPlaying ? "" : ", paused"). \(item.kind.effect)")
+            }
+            if !powerUps.isPlaying {
+                Image(systemName: "pause.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .help("Paused until a card can show characters")
+                    .accessibilityHidden(true)
             }
         }
     }

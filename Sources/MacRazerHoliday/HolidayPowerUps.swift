@@ -212,11 +212,14 @@ public final class HolidayPowerUps: ObservableObject {
         playingSince = playing ? holiday.now() : nil
         if playing { startSaving() }
         #if DEBUG
-        // `MACRAZER_HOLIDAY_POWERUP=slowMo` (or rush, lucky) starts one with 1:37 left, as if
-        // box 1's present were used, for still renders.
-        if let name = ProcessInfo.processInfo.environment["MACRAZER_HOLIDAY_POWERUP"], let kind = HolidayPowerUp(rawValue: name) {
-            left[kind] = Self.duration - 23
-            used = [0]
+        // `MACRAZER_HOLIDAY_POWERUP=slowMo` (or rush, lucky, or several: `slowMo,rush,lucky` as a
+        // golden gift gives) starts them with 1:37 left, as if box 1's present were used, for
+        // still renders.
+        if let names = ProcessInfo.processInfo.environment["MACRAZER_HOLIDAY_POWERUP"] {
+            for kind in names.split(separator: ",").compactMap({ HolidayPowerUp(rawValue: String($0)) }) {
+                left[kind] = Self.duration - 23
+                used = [0]
+            }
         }
         #endif
     }
