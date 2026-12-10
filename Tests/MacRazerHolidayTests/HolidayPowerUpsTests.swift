@@ -206,6 +206,22 @@ final class HolidayPowerUpsTests: XCTestCase {
         XCTAssertTrue(state.lit, "Back from another user with no unlock sent")
     }
 
+    /// A fast unlock can come before the wake, while the system still says locked: that stale
+    /// read doesn't lock the screens again. Later, the system's word counts.
+    func testAFastUnlockOutrunsTheWake() {
+        let unlock = Date(timeIntervalSinceReferenceDate: 1000)
+        var state = ScreenState(locked: true)
+        state.setLocked(false, at: unlock)
+        state.systemSaysLocked(at: unlock.addingTimeInterval(1))
+        XCTAssertTrue(state.lit, "The wake's stale read")
+        state.systemSaysLocked(at: unlock.addingTimeInterval(ScreenState.unlockGrace + 1))
+        XCTAssertFalse(state.lit, "Locked again, with the notification missed")
+        state.setLocked(true, at: unlock)
+        state.setLocked(false, at: unlock.addingTimeInterval(100))
+        state.setLocked(true, at: unlock.addingTimeInterval(101))
+        XCTAssertFalse(state.lit, "A lock notification always counts")
+    }
+
     /// The popover's banner coming or going leaves a peek in Settings alone.
     func testTheBannerDoesntInterruptSettings() async throws {
         let parts = make()

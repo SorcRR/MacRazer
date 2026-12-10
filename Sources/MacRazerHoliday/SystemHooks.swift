@@ -25,7 +25,27 @@ enum ReduceMotion {
 struct ScreenState: Equatable {
     var displaysAsleep = false, systemAsleep = false, locked = false, switchedAway = false
 
+    /// When the last unlock notification came.
+    var unlockedAt: Date?
+
     var lit: Bool { !displaysAsleep && !systemAsleep && !locked && !switchedAway }
+
+    /// How long after an unlock notification a "locked" read from the system is taken as stale.
+    static let unlockGrace: TimeInterval = 10
+
+    /// From the lock notifications.
+    mutating func setLocked(_ locked: Bool, at now: Date = Date()) {
+        self.locked = locked
+        unlockedAt = locked ? nil : now
+    }
+
+    /// The system's session says locked. Ignored just after an unlock notification: a fast
+    /// unlock (Touch ID, Apple Watch) can come before the wake, while the system still says
+    /// locked, and no other unlock would follow. A real lock sends its own notification.
+    mutating func systemSaysLocked(at now: Date = Date()) {
+        if let unlockedAt, now.timeIntervalSince(unlockedAt) < Self.unlockGrace { return }
+        locked = true
+    }
 
     /// Back from another user: coming in through the login window may not send an unlock, so
     /// being back counts as unlocked.
@@ -65,7 +85,7 @@ final class ScreenWatch {
         lockObserver = LockObserver { [weak self] locked in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.state.locked = locked
+                self.state.setLocked(locked)
                 self.onChange?(self.state.lit)
             }
         }
@@ -87,7 +107,7 @@ final class ScreenWatch {
 
     /// At launch and on a wake, by then settled: locked if the system says so.
     private static func recheckLock(_ state: inout ScreenState) {
-        if sessionLocked { state.locked = true }
+        if sessionLocked { state.systemSaysLocked() }
     }
 
     private func watch(_ center: NotificationCenter, _ name: Notification.Name,

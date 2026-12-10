@@ -290,8 +290,17 @@ public struct HolidayLeaderboardPage: View {
     }
 
     /// The list scrolling in its box: never shorter than a few rows, however much sits above.
+    /// A short list that stops fitting when a row opens is rebuilt here at the top, so it scrolls
+    /// to the open row.
     private var scrolling: some View {
-        ScrollView { rowList(lazy: true) }.frame(minHeight: 140)
+        ScrollViewReader { proxy in
+            ScrollView { rowList(lazy: true) }
+                .onAppear {
+                    guard let expanded else { return }
+                    DispatchQueue.main.async { proxy.scrollTo(expanded, anchor: .center) }
+                }
+        }
+        .frame(minHeight: 140)
     }
 
     /// Up to this many rows are measured whole to see if they fit; past it, the list scrolls.

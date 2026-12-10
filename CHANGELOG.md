@@ -63,7 +63,7 @@ expect rough edges until 1.0.
 - **The presents open in their own window.** The popover has one line for them, with Open,
   so it keeps its usual height. The window has the boxes to open and a Use button for each
   opened gift, and keeps one height as presents are opened and used. The line stays until Jan 6
-  while there are presents to use, and on Christmas Day its gift wiggles every few seconds until
+  while there are presents to use. From Christmas Day its gift wiggles every few seconds until
   the first one is opened.
 - **The presents line looks like a present:** red wrapping with a gold ribbon and an Open tag,
   apart from the app's own cards. Opening a present no longer nudges the others sideways or

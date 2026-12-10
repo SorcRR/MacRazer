@@ -98,8 +98,8 @@ public struct HolidayPresentsRow: View {
         holiday.presentsStage == nil || presents.allOpened ? "Your presents" : "Under the tree"
     }
 
-    /// Christmas Day with nothing opened yet: the gift wiggles now and then to say there's
-    /// something to open. Still with Reduce Motion or Low Power Mode.
+    /// From Christmas Day, while the presents can be unwrapped and none is opened yet: the gift
+    /// wiggles now and then to say there's something to open. Still with Reduce Motion or Low Power Mode.
     private var wiggles: Bool {
         holiday.presentsStage == .open && presents.opened.isEmpty && !holiday.stillMode
     }
@@ -448,7 +448,7 @@ struct HolidayPowerUpTimers: View {
                     .foregroundStyle(HolidayColor.blush)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(HolidayColor.deepRed, in: Capsule())
-                    .accessibilityLabel("\(item.kind.name), \(Int(item.left)) seconds left\(powerUps.isPlaying ? "" : ", paused"). \(item.kind.effect)")
+                    .accessibilityLabel("\(item.kind.name), \(max(0, Int(item.left.rounded(.up)))) seconds left\(powerUps.isPlaying ? "" : ", paused"). \(item.kind.effect)")
             }
         }
     }
