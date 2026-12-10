@@ -144,7 +144,7 @@ final class ActiveSlotChannelTests: XCTestCase {
     }
 
     func testOnlyTheModelsWithASlotMissOptIn() {
-        XCTAssertEqual(RazerDevices.testsInActiveSlot, [0x0067, 0x0072, 0x0073, 0x0088])
+        XCTAssertEqual(RazerDevices.testsInActiveSlot, [0x0067, 0x0072, 0x0073, 0x0088, 0x0099])
     }
 }
 

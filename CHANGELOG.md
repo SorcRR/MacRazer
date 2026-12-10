@@ -102,6 +102,10 @@ expect rough edges until 1.0.
   place.", or "to hold 1st place" when you're first on the leaderboard.
 
 ### Fixed
+- **Basilisk V3 settings now reach the onboard profile in use.** On a profile other than
+  the first, DPI and lighting changes were accepted but the mouse didn't change. MacRazer
+  now sends them, and the device test, to the profile the mouse is using. Thanks to Mat for
+  tracking it down.
 - **A wired mouse that answers on another connection now works.** One Basilisk V3 stayed
   silent on the connection MacRazer tried first and answered on another. MacRazer now
   tries the mouse's other connections on a cable too, as it already did for mice it
