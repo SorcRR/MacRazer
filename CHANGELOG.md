@@ -7,6 +7,9 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Naga V3 Pro over Bluetooth.** MacRazer now knows its Bluetooth ID, so it shows the
+  battery there. DPI and lighting answered a Bluetooth test but haven't been set over
+  Bluetooth yet. Run the device test over Bluetooth to help confirm them.
 - **Mamba Wireless lighting, on its cable and its receiver.** A device test passed on each
   link, with the mouse on its first onboard profile. Battery, DPI and polling rate now work
   over the receiver too. The colour, effect and brightness controls are shown for the logo

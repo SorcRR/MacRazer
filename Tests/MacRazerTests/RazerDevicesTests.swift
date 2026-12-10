@@ -238,7 +238,8 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EB),
                        [Link(connection: .wirelessDongle, missing: [.polling]), Link(connection: .bluetooth, missing: [.dpi, .lighting])])
         // Fully supported on every link it has a row for.
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00E8), [])
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00E8), [Link(connection: .bluetooth, missing: [.dpi, .lighting])],
+                       "Naga V3 Pro: dongle and cable verified, Bluetooth waits for its checks")
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0090), [], "Naga Pro, both links verified")
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0077), [], "Pro Click, both links verified")
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00DB), [])
@@ -469,6 +470,20 @@ final class RazerDevicesTests: XCTestCase {
         // A mouse that takes the classic command is done once a report passes it.
         XCTAssertEqual(RazerDevices.ask(pid: 0x0039).here, [], "Orochi 2013")
         XCTAssertEqual(RazerDevices.support(pid: 0x0039), .full)
+    }
+
+    /// A read-only Bluetooth test on 0.12.1 confirmed the battery. DPI and lighting wait for a
+    /// Bluetooth test with its checks. Its dongle and cable have confirmed everything.
+    func testNagaV3ProBluetooth() {
+        XCTAssertEqual(RazerDevices.connection(pid: 0x00E9), .bluetooth)
+        XCTAssertTrue(RazerDevices.hasBattery(pid: 0x00E9))
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00E9), "hidden until its Bluetooth lighting is checked")
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00E9), [.dpi, .lighting])
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00E9), RazerDevices.maxDPI(pid: 0x00E8))
+        XCTAssertEqual(RazerDevices.support(pid: 0x00E9), .partly(works: [.battery], missing: [.dpi, .lighting]))
+        XCTAssertFalse(RazerDevices.writesDPI(pid: 0x00E9), "nobody has set its DPI over Bluetooth")
+        XCTAssertTrue(RazerDevices.ask(pid: 0x00E9).needsReport, "a Bluetooth test with its checks can confirm both")
+        XCTAssertEqual(RazerDevices.ask(pid: 0x00E9).here, [.dpi, .lighting])
     }
 
     /// Eduard's read-only Bluetooth test confirmed the battery. DPI and lighting wait for a
@@ -811,7 +826,7 @@ final class RazerDevicesTests: XCTestCase {
     /// The Bluetooth Cobra HyperSpeed is the same mouse as the dongle one: same LED for
     /// brightness (verified over BLE: LOGO answers, SCROLL refuses) and same discharge curve.
     func testBluetoothCobraHyperSpeed() {
-        XCTAssertEqual(RazerDevices.bluetoothPIDs, [0x00B1, 0x00BA, 0x00CE, 0x00DC, 0x00EC])
+        XCTAssertEqual(RazerDevices.bluetoothPIDs, [0x00B1, 0x00BA, 0x00CE, 0x00DC, 0x00E9, 0x00EC])
         XCTAssertEqual(RazerDevices.bluetoothModelNames, ["Razer Cobra HyperSpeed", "Razer Basilisk V3 X HyperSpeed"],
                        "user-facing text names the model, not the link")
         XCTAssertEqual(RazerDevices.brightnessLed(pid: 0x00DC), Razer.logoLed)
