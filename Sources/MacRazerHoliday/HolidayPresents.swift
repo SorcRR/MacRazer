@@ -127,7 +127,9 @@ public enum HolidayGift: String, CaseIterable, Sendable {
     static var regulars: [HolidayGift] { allCases.filter { $0.rarity == .regular } }
 
     /// Three different gifts. Each present on its own is golden chocolate one time in 100 and
-    /// a golden mouse one time in 20; otherwise a regular gift.
+    /// a golden mouse one time in 20; otherwise a regular gift. At least one gives Slow-mo: if
+    /// none does, the last regular one is swapped for a Slow-mo gift. The Worker's `pickGifts`
+    /// does the same.
     static func pickThree(random: () -> Double) -> [HolidayGift] {
         var picked: [HolidayGift] = []
         while picked.count < 3 {
@@ -143,6 +145,11 @@ public enum HolidayGift: String, CaseIterable, Sendable {
             // A rare one twice becomes a regular gift: the three are always different.
             if picked.contains(gift) { gift = regular(excluding: picked, random: random) }
             picked.append(gift)
+        }
+        if !picked.contains(where: { $0.powerUps.contains(.slowMo) }),
+           let last = picked.lastIndex(where: { $0.rarity == .regular }) {
+            let pool = regulars.filter { $0.powerUps.contains(.slowMo) && !picked.contains($0) }
+            picked[last] = pool[min(Int(random() * Double(pool.count)), pool.count - 1)]
         }
         return picked
     }
@@ -176,6 +183,8 @@ public final class HolidayPresents: ObservableObject {
     private let random: () -> Double
     /// A box was opened: the leaderboard tells the Worker, once joined.
     var onOpened: (() -> Void)?
+    /// Opens the presents window. The app sets it; the popover's presents line calls it.
+    public var onShowWindow: (() -> Void)?
     /// The leaderboard is asking the Worker for the picks: the boxes wait a moment, so the
     /// first one opened shows what the board will.
     @Published public internal(set) var awaitingPicks = false
