@@ -213,6 +213,8 @@ final class HolidayPowerUpsTests: XCTestCase {
         parts.game.register(spot, surface: .settings)
         parts.game.setVisible(.settings, true)
         let starts = parts.game.loopStarts
+        XCTAssertGreaterThan(starts, 0, "Settings is playing")
+        XCTAssertTrue(parts.powerUps.isPlaying)
         parts.holiday.setBannerInView(true)
         // The game hears of it a turn later, on the main queue.
         try await Task.sleep(for: .milliseconds(50))

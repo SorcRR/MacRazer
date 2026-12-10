@@ -37,9 +37,9 @@ struct ScreenState: Equatable {
 
 /// Whether anyone can see the screens: awake, unlocked and this user's session in front. Each
 /// part is set by its own notification. The system's session dictionary is read at launch (a
-/// launch behind the lock screen gets no lock notification) and again on every wake and
-/// return from another user, so a lost unlock corrects itself. Its lock key is private: when
-/// it's missing, the notifications alone decide.
+/// launch behind the lock screen gets no lock notification) and again on every wake, so a
+/// lost unlock corrects itself. Its lock key is private and only there while locked: no key
+/// in a dictionary that's there means unlocked; no dictionary, the notifications decide.
 @MainActor
 final class ScreenWatch {
     /// Called after each notification, with whether the screens are seen now. The game keeps
@@ -52,14 +52,14 @@ final class ScreenWatch {
     private var lockObserver: LockObserver?
 
     init() {
-        state = ScreenState(locked: Self.sessionLocked ?? false, switchedAway: !Self.onConsole)
+        state = ScreenState()
         let workspace = NSWorkspace.shared.notificationCenter
         watch(workspace, NSWorkspace.screensDidSleepNotification) { $0.displaysAsleep = true }
         watch(workspace, NSWorkspace.screensDidWakeNotification) { $0.displaysAsleep = false; Self.recheckLock(&$0) }
         watch(workspace, NSWorkspace.willSleepNotification) { $0.systemAsleep = true }
         watch(workspace, NSWorkspace.didWakeNotification) { $0.systemAsleep = false; Self.recheckLock(&$0) }
         watch(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.switchedAway = true }
-        watch(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionBecameActive(); Self.recheckLock(&$0) }
+        watch(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionBecameActive() }
         lockObserver = LockObserver { [weak self] locked in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -67,6 +67,9 @@ final class ScreenWatch {
                 self.onChange?(self.state.lit)
             }
         }
+        // Read after the observers are in, so a lock during launch can't fall between.
+        Self.recheckLock(&state)
+        state.switchedAway = !Self.onConsole
     }
 
     deinit {
@@ -76,11 +79,14 @@ final class ScreenWatch {
     var lit: Bool { state.lit }
 
     private static var session: [String: Any]? { CGSessionCopyCurrentDictionary() as? [String: Any] }
-    /// Nil when the system doesn't say.
-    private static var sessionLocked: Bool? { session?["CGSSessionScreenIsLocked"] as? Bool }
+    /// Nil when the system doesn't say. The key is there only while locked.
+    private static var sessionLocked: Bool? {
+        guard let session else { return nil }
+        return session["CGSSessionScreenIsLocked"] as? Bool ?? false
+    }
     private static var onConsole: Bool { session?[kCGSessionOnConsoleKey as String] as? Bool ?? true }
 
-    /// On a wake or a return, by then settled: the system's word on the lock, when it has one.
+    /// At launch and on a wake, by then settled: the system's word on the lock, when it has one.
     private static func recheckLock(_ state: inout ScreenState) {
         if let locked = sessionLocked { state.locked = locked }
     }
