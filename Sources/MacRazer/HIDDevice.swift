@@ -605,6 +605,7 @@ final class HIDDevice {
         // Re-read while the device reports BUSY, hands back a short/stale/mismatched
         // report, or hasn't written a response yet.
         var lastProblem = HIDError.timeout
+        // idle: at most five short re-reads, only while a command is waiting for its answer.
         for busyAttempt in 0..<5 {
             var inBuf = [UInt8](repeating: 0, count: RazerReport.wireSize)
             var inLen = inBuf.count

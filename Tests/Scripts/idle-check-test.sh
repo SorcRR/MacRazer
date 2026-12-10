@@ -13,11 +13,13 @@ ok()   { echo "  ✓ $1"; }
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 
-# expect <name> <0|1> <swift source>
+# expect <name> <exit code> <swift source> [text the report must hold]
 expect() {
     printf '%s\n' "$3" > "$dir/$1.swift"
-    if Scripts/idle-check.sh "$dir/$1.swift" >/dev/null; then got=0; else got=1; fi
-    if [ "$got" = "$2" ]; then ok "$1"; else fail "$1 (exit $got, wanted $2)"; fi
+    out=$(Scripts/idle-check.sh "$dir/$1.swift" 2>&1); got=$?
+    if [ "$got" != "$2" ]; then fail "$1 (exit $got, wanted $2): $out"
+    elif [ -n "${4:-}" ] && ! grep -qF -- "$4" <<<"$out"; then fail "$1 (no \"$4\" in: $out)"
+    else ok "$1"; fi
 }
 
 expect freeze 1 '
@@ -29,13 +31,13 @@ func wiggle() {
             try? await Task.sleep(for: .seconds(3))
         }
     }
-}'
+}' "withAnimation"
 expect loop-without-note 1 '
 func run() async {
     while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(1))
     }
-}'
+}' "loop that sleeps"
 expect loop-with-note 0 '
 func run() async {
     // idle: only while on screen
@@ -136,6 +138,59 @@ protocol P {
 }
 // idle: paused off screen
 let v = TimelineView(.animation(paused: true)) { _ in }'
+
+expect for-await 1 '
+func watch() async {
+    for await e in events { withAnimation { show(e) } }
+}' "withAnimation"
+expect sleep-in-condition 1 '
+func poll() async {
+    while (try? await Task.sleep(for: .seconds(1))) != nil { check() }
+}' "loop that sleeps"
+expect repeat-while-sleeps 1 '
+func poll() async {
+    repeat { check() } while (try? await Task.sleep(for: .seconds(1))) != nil
+}' "loop that sleeps"
+expect interpolation-with-quotes 1 '
+func run() async {
+    let u = "\(host ?? "{")"
+    print("\(url ?? "http://x")"); while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
+}' "loop that sleeps"
+expect note-on-attribute-line 0 '
+@MainActor // idle: once a minute
+func tick() {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 60) { self.tick() }
+}'
+expect multi-line-timer 0 '
+// idle: once a minute
+let t = Timer(
+    timeInterval: 60,
+    repeats: true) { _ in tick() }'
+expect static-reschedule 1 '
+static func tick() {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Self.tick() }
+}' "schedules itself"
+expect closure-in-condition 1 '
+func run() async {
+    while let x = items.first(where: { $0 > 1 }) { try? await Task.sleep(for: .seconds(1)) }
+}' "loop that sleeps"
+expect posix-sleep 1 '
+func spin() {
+    while !done { usleep(1000) }
+}' "loop that sleeps"
+expect regex-literal 0 '
+let r = #/a//b{/#
+let s = /x{/'
+expect line-numbers-after-continued-string 1 '
+let s = """
+    one \
+    two
+    """
+func run() async {
+    while true { try? await Task.sleep(for: .seconds(1)) }
+}' ":7:"
+expect unreadable-file 2 '
+let a = "never closed'
 
 # A relative path works from any folder.
 mkdir -p "$dir/sub" && printf 'let x = 1\n' > "$dir/sub/ok.swift"
