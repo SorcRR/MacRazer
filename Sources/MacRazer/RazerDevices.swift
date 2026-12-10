@@ -272,6 +272,15 @@ enum RazerDevices {
         // so the mouse handles them itself. No DPI button binding until someone checks that
         // the HyperSpeed's keys work here. 30000 as on its dongle.
         .init(pid: 0x00B1, name: "Razer Cobra Pro (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobraPro, dischargeCurveModelKey: nil),
+        // Naga V3 Pro over Bluetooth (in-app report on 0.12.1, 2026-12-10, no credit given). It
+        // advertises as "Naga V3 Pro" and has Razer's Bluetooth service. The read-only test
+        // passed battery (72%, the same as the Bluetooth battery service), and the DPI stages,
+        // sleep timeout, low battery level, profile slots, button table, brightness on 0x01,
+        // 0x04 and 0x05, and the zone effect on 0x00, 0x01, 0x04 and 0x05 all answered. That
+        // build had no Bluetooth DPI or lighting checks, so both stay unverified and lighting
+        // stays hidden until a Bluetooth test with its checks confirms them. 30000 as on its
+        // dongle.
+        .init(pid: 0x00E9, name: "Razer Naga V3 Pro (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Plain Cobra per razermouse_driver.c: 0xFF for standard/misc (serial :1509,
         // polling :2011/:2193, DPI :2600/:2781) but 0x1f for every extended-matrix
         // command (brightness :4202/:4312, spectrum :4622, static :5085, none :5301).
