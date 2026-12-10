@@ -190,6 +190,7 @@ struct WigglingGift: View {
 
     var body: some View {
         if wiggles {
+            // idle: only while the line is drawn, from Christmas Day with nothing opened, not still.
             TimelineView(WiggleSchedule()) { context in
                 gift(angle: Self.angle(at: context.date))
             }
@@ -431,6 +432,7 @@ struct HolidayPowerUpTimers: View {
                 // Ticks every second while the time runs; the time is the holiday clock's,
                 // which tests and renders set. Goes when the last one runs out: the power-ups
                 // publish then.
+                // idle: only while drawn and playing with a power-up running.
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     let running = powerUps.running(at: holiday.now())
                     if !running.isEmpty {

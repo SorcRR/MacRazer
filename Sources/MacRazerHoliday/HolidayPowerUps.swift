@@ -143,6 +143,8 @@ public final class HolidayPowerUps: ObservableObject {
     private func startSaving() {
         guard saver == nil, !left.isEmpty else { return }
         saver = Task { [weak self] in
+            // idle: only while playing with a power-up running: stopped by `setPlaying(false)`, or
+            // here once the last one runs out.
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.saveEvery)
                 guard let self, !Task.isCancelled else { return }
