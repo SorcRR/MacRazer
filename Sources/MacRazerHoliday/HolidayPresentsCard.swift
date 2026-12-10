@@ -729,6 +729,7 @@ private struct OpenedPresent: View {
     @ViewBuilder
     private var animated: some View {
         if let startedAt, !still {
+            // idle: only during the opening: `startedAt` is cleared just after it ends.
             TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
                 let t = timeline.date.timeIntervalSince(startedAt)
                 if t < openingSeconds + 0.3 {

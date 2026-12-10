@@ -208,6 +208,7 @@ public final class HolidayGame: ObservableObject {
     }
 
     private func run(_ surface: HolidaySurface) async {
+        // idle: only while a surface that can play is on screen; `restart` cancels it otherwise.
         while !Task.isCancelled {
             let gap = powerUps?.isActive(.rush) == true ? HolidayGameRules.rushGap
                 : HolidayGameRules.gap(score: score, justCaught: justCaught[surface] ?? false)

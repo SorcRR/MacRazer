@@ -1163,6 +1163,7 @@ struct PopoverView: View {
             // nothing else republishes while the mouse is away. Otherwise no timer at all, so a
             // closed popover never wakes the app.
             if isShown && !controller.connected {
+                // idle: only while the popover is shown with the mouse offline, every 30 s.
                 TimelineView(.periodic(from: .now, by: 30)) { _ in batterySubtitleText }
             } else {
                 batterySubtitleText

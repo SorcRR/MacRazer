@@ -373,6 +373,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         beginWakeRecovery(discardBluetoothSession: discardBluetoothSession)
     }
 
+    // idle: a few retries after a wake, one per `bluetoothWakeRetryDelays` entry, then it stops.
     private func performWakeRecoveryAttempt(generation: Int, retryIndex: Int) {
         guard isCurrentWakeRecovery(generation) else { return }
         io.async { [weak self] in
@@ -581,6 +582,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
 
     /// Self-rescheduling poll loop. Scheduled on the common run-loop modes so it keeps firing
     /// even while the menu/popover is being tracked.
+    // idle: the battery poll, rescheduled by `pollTick`. With nobody there it pauses (`pausePoll`), and its cadence backs off.
     private func scheduleNextPoll(after interval: TimeInterval) {
         pollTimer?.invalidate()
         pollPause.didSchedule()
@@ -614,6 +616,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         guard !deviceTestActive else { pollTimer = nil; return }
         pollPause.didPause()
         let interval = BatteryPollStateMachine.Cadence.awayCheck
+        // idle: this is the idle state: the window server's input counters, read every `awayCheck`; nothing goes to the mouse.
         let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             self?.resumeIfSomeoneIsBack()
         }
@@ -701,6 +704,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         // Offline, the check above has already read and rescheduled.
         if connected { resumeIfSomeoneIsBack() }
         refreshSettings()
+        // idle: only while the popover is open, and skipped while the user is away.
         let t = Timer(timeInterval: 2.0, repeats: true) { [weak self] _ in
             // A popover left open on an empty desk would keep the display awake too (#142).
             guard let self, !self.userIsAway() else { return }
@@ -764,6 +768,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// so the app stayed on (or went back to) the dongle. A plug event checks only once, and
     /// a dongle that keeps answering never errors into a reopen, so try the cable again soon.
     /// A recheck that lands mid-test is skipped; `endDeviceTest` starts them over.
+    // idle: at most `cableRechecks` (5) one-shots after a change on the cable, rescheduled
+    // through `checkNow`.
     private func scheduleCableRecheck() {
         guard cableRechecksLeft > 0 else { return }
         cableRechecksLeft -= 1
@@ -1793,6 +1799,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// wanted, a change failed) is called off, and one that runs finds nothing to do if the
     /// check went meanwhile. A check that came due while a command waited gave way to it, and
     /// tries again `driverModeEarlyCheckRetryDelay` later.
+    // idle: one-shots from the driver mode's short list of early checks, rescheduled through
+    // `syncDpiDriverMode`; nothing while the list is empty.
     private func scheduleDpiDriverModeEarlyCheck() {
         guard let due = driverMode.nextEarlyCheck else {
             if driverModeEarlyCheckFor != nil {
