@@ -644,6 +644,46 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x008C), [.battery])
     }
 
+    /// Records what `MouseController.writeDPI` sends.
+    private final class DPITransport: RazerTransport {
+        let productID: Int
+        let productName = "Test", locationID = 0, isBluetooth = false
+        var sent: [RazerReport] = []
+        init(_ pid: Int) { productID = pid }
+        func sendWithRetry(_ report: RazerReport) throws -> RazerReport { sent.append(report); return report }
+        func close() {}
+    }
+
+    /// The Naga Epic, from the 2026-12-07 report: the one mouse on the one-byte DPI command.
+    @MainActor func testNagaEpic() throws {
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x001F), [.dpi, .lighting])
+        XCTAssertTrue(RazerDevices.hasBattery(pid: 0x001F))
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x001F))
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x001F), 5600)
+        XCTAssertEqual(RazerDevices.connection(pid: 0x001F), .wired)
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x001F).map(\.connection), [.wirelessDongle], "its dock")
+        // The report passed battery and polling on 0x1f; OpenRazer sends the DPI pair on 0xFF.
+        func id(_ commandClass: UInt8, _ command: UInt8) -> UInt8 {
+            RazerDevices.transactionId(pid: 0x001F, commandClass: commandClass, commandId: command)
+        }
+        XCTAssertEqual([id(0x07, 0x80), id(0x00, 0x05), id(0x04, 0x01), id(0x04, 0x81)], [0x1f, 0x1f, 0xff, 0xff])
+        XCTAssertEqual(RazerDevices.known.filter(\.usesOneByteDPI).map(\.pid), [0x001F])
+        XCTAssertFalse(RazerDevices.usesOneByteDPI(pid: 0x9999))
+        XCTAssertEqual(PopoverView.defaultStages(maxDPI: 5600), [400, 800, 1600, 3200], "no preset past its maximum")
+        XCTAssertEqual(PopoverView.defaultStages(maxDPI: 6400), [400, 800, 1600, 3200, 6400])
+
+        // What the slider and profiles send, and what they then show.
+        let naga = DPITransport(0x001F)
+        XCTAssertEqual(try MouseController.writeDPI(800, to: naga), 800)
+        XCTAssertEqual(try MouseController.writeDPI(1234, to: naga), 1218)
+        XCTAssertEqual(try MouseController.writeDPI(5612, to: naga), 5612, "a top DPI it reported goes back as it was")
+        XCTAssertEqual(naga.sent.last?.arguments[0], 212)
+        XCTAssertEqual(naga.sent.map(\.commandId), [0x01, 0x01, 0x01])
+        let cobra = DPITransport(0x00DB)
+        XCTAssertEqual(try MouseController.writeDPI(1234, to: cobra), 1234)
+        XCTAssertEqual(cobra.sent.map { $0.serialized() }, [RazerCommands.setDPI(x: 1234, y: 1234).serialized()])
+    }
+
     /// The Mamba Wireless on its cable, from the 2026-11-28 report: lighting missed on slot 2.
     func testMambaWirelessCable() {
         XCTAssertEqual(RazerDevices.connection(pid: 0x0073), .wired)
@@ -859,11 +899,10 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x005C))
         XCTAssertFalse(RazerDevices.fixedColor(pid: 0x005C), "the red showed")
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x005C), [Razer.logoLed, Razer.scrollLed])
-        // Basilisk V3 Pro 35K Phantom Green Edition: OpenRazer's cable id, lighting not tried.
+        // Basilisk V3 Pro 35K Phantom Green Edition: OpenRazer's cable id, lighting one pass and one miss.
         XCTAssertEqual(RazerDevices.connection(pid: 0x00D6), .wired)
         XCTAssertEqual(RazerDevices.unverified(pid: 0x00D6), [.lighting])
         XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00D6))
-        XCTAssertNil(RazerDevices.info(pid: 0x00D7), "its dongle has no report yet")
     }
 
     /// The reports of 2026-11-23 and 11-24.
@@ -916,13 +955,31 @@ final class RazerDevicesTests: XCTestCase {
         }
     }
 
+    /// The reports of 2026-12-06 and 12-07.
+    func testMiceFromTheDecemberSeventhReports() {
+        // Cobra Pro cable: two full passes. The slider moves the scroll wheel too, on both links.
+        XCTAssertEqual(RazerDevices.support(pid: 0x00AF), .full)
+        for pid in [0x00AF, 0x00B0] {
+            XCTAssertEqual(RazerDevices.brightnessLeds(pid: pid), [Razer.logoLed, Razer.scrollLed])
+        }
+        // Phantom Green 35K dongle: new, the cable's zones, lighting still to confirm.
+        XCTAssertEqual(RazerDevices.connection(pid: 0x00D7), .wirelessDongle)
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00D7), [.lighting])
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00D7))
+        XCTAssertEqual(RazerDevices.effectLeds(pid: 0x00D7), RazerDevices.effectLeds(pid: 0x00D6))
+        XCTAssertTrue(RazerDevices.isCable(0x00D6, ofDongle: 0x00D7))
+        // Basilisk Ultimate dongle: missed on slot 3, so its test goes to the slot in use. The
+        // app's own lighting doesn't.
+        XCTAssertTrue(RazerDevices.testsInActiveSlot.contains(0x0088))
+        XCTAssertFalse(RazerDevices.lightsInActiveSlot.contains(0x0088))
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x0088), [.lighting])
+    }
+
     func testMiceFromTheDecemberFifthReports() {
-        // Cobra Pro dongle: three passes of battery, DPI and polling, two of lighting. The
-        // cable has no report yet.
+        // Cobra Pro dongle: three passes of battery, DPI and polling, two of lighting.
         XCTAssertEqual(RazerDevices.support(pid: 0x00B0), .full)
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x00B0))
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00B0), 30000, "the 45000 echo doesn't raise it")
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x00AF), [.battery, .dpi, .polling, .lighting])
         // Viper Mini Signature Edition dongle: same as its cable, no lighting.
         XCTAssertEqual(RazerDevices.support(pid: 0x009F), .full)
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x009F), [.lighting])

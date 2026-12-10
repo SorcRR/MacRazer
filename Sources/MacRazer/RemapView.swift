@@ -417,8 +417,7 @@ struct RemapView: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Open Accessibility Settings") { remapper.openAccessibilitySettings() }
-                Button("Re-check") { remapper.refreshAccessibility(prompt: true) }
-                    .buttonStyle(.bordered)
+                RerunButton("Re-check", compact: true) { remapper.refreshAccessibility(prompt: true) }
             }
         }
         .padding(14)
@@ -801,7 +800,7 @@ private struct DpiCycleBindingSection: View {
                                     .font(.system(size: 10))
                                     .disabled(controller.isUpdatingDpiCycleButton)
                             }
-                            Button("Retry") { controller.refreshDpiCycleButtonBinding() }.font(.system(size: 10))
+                            RerunButton("Retry", compact: true) { controller.refreshDpiCycleButtonBinding() }.font(.system(size: 10))
                         }
                     } else if controller.dpiCycleButtonBinding == nil {
                         Button("Read button assignment") { controller.refreshDpiCycleButtonBinding() }

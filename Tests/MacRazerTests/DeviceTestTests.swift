@@ -228,6 +228,55 @@ final class DeviceTestTests: XCTestCase {
         XCTAssertEqual(try dpiNow(mouse), 3200)
     }
 
+    // MARK: One-byte DPI
+
+    /// A Naga Epic: it refuses the usual DPI and stage commands and holds `x` and `y` as bytes.
+    private func oneByteMouse(x: UInt8, y: UInt8) -> FakeMouse {
+        let mouse = FakeMouse()
+        mouse.refuse = { $0.commandClass == 0x04 && ![0x01, 0x81].contains($0.commandId) }
+        mouse.answers(RazerCommands.getDPIOneByte()) { $0[0] = x; $0[1] = y }
+        return mouse
+    }
+
+    /// Every byte a mouse can hold goes back as it was, with X and Y apart, and nothing asks
+    /// for the stage table.
+    func testOneByteDPIPassesAndPutsTheExactBytesBack() throws {
+        for byte in UInt8(3)...254 {
+            let mouse = oneByteMouse(x: byte, y: byte + 1)
+            let record = DeviceTestSteps.dpi(mouse, maxProbe: true, oneByte: true)
+            XCTAssertEqual(record.outcome, .passed, "byte \(byte)")
+            XCTAssertEqual(record.data?.readBack, record.data?.test)
+            XCTAssertNotEqual(record.data?.original, record.data?.test)
+            XCTAssertNil(record.data?.stages)
+            XCTAssertTrue(mouse.sent.allSatisfy { [0x01, 0x81].contains($0.commandId) })
+            XCTAssertEqual(Array(try mouse.send(RazerCommands.getDPIOneByte()).arguments.prefix(2)), [byte, byte + 1])
+        }
+        XCTAssertEqual(DeviceTestSteps.dpi(oneByteMouse(x: 30, y: 30), maxProbe: false).outcome, .failed,
+                       "the usual command alone")
+    }
+
+    func testAOneByteDPIThatCantBePutBackIsNeverWritten() {
+        let mouse = oneByteMouse(x: 0, y: 0)
+        let record = DeviceTestSteps.dpi(mouse, maxProbe: false, oneByte: true)
+        XCTAssertEqual(record.outcome, .failed)
+        XCTAssertNotNil(record.error)
+        XCTAssertEqual(mouse.sent.map(\.commandId), [0x81])
+    }
+
+    func testAOneByteMouseThatIgnoresTheWriteFails() {
+        let mouse = oneByteMouse(x: 30, y: 30)
+        mouse.clamp = { var r = $0; r.arguments[0] = 30; r.arguments[1] = 30; return r }
+        XCTAssertEqual(DeviceTestSteps.dpi(mouse, maxProbe: false, oneByte: true).outcome, .failed)
+    }
+
+    func testIdentifyAndTheButtonWatchReadOneByteDPI() {
+        let mouse = oneByteMouse(x: 30, y: 30)
+        XCTAssertEqual(DeviceTestSteps.mouseState(mouse, oneByteDPI: true).dpi, 800)
+        mouse.refuse = { $0.commandClass != 0x04 || $0.commandId != 0x81 }
+        let (record, _) = DeviceTestSteps.identify(mouse, registry: RazerDevices.info(pid: 0x001F))
+        XCTAssertEqual(record.outcome, .passed, "the DPI fallback uses the command it has")
+    }
+
     // MARK: Polling
 
     func testPollingPassesAndLeavesTheMouseWhereItWas() throws {
@@ -439,14 +488,14 @@ final class DeviceTestTests: XCTestCase {
     }
 
     func testCapabilitiesSortEachAnswer() {
-        /// Answers by command id: 0xC0 timeout, 0x83 not supported, 0x82 failed, the rest answer.
+        /// Answers by command id: 0xC0 timeout, 0x83 not supported, 0x07/0x81 failed, the rest answer.
         final class Scripted: DeviceProbeChannel {
             func send(_ report: RazerReport) throws -> RazerReport { try sendWithRetry(report, attempts: 1) }
             func sendWithRetry(_ report: RazerReport, attempts: Int) throws -> RazerReport {
                 switch report.commandId {
                 case 0xC0: throw HIDDevice.HIDError.timeout
                 case 0x83: throw HIDDevice.HIDError.notSupported
-                case 0x82 where report.commandClass == 0x07: throw HIDDevice.HIDError.commandFailed
+                case 0x81 where report.commandClass == 0x07: throw HIDDevice.HIDError.commandFailed
                 default:
                     var reply = report
                     reply.arguments[2] = 0x2A

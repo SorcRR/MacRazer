@@ -22,7 +22,7 @@ final class HolidayWrapUpWindowController: NSObject, AppWindowPresenter, NSWindo
     func show() {
         if window == nil {
             let root = HolidayWrapUpView(model: model, onClose: { [weak self] in self?.window?.close() })
-            let hosting = NSHostingController(rootView: root)
+            let hosting = WindowHostingController(rootView: root)
             hosting.sizingOptions = [.preferredContentSize]
             self.hosting = hosting
             let w = NSWindow(contentViewController: hosting)

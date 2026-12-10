@@ -30,13 +30,17 @@ final class DeviceTestFlowTests: XCTestCase {
         XCTAssertNil(DeviceTestFlow.next(from: .intro), "Start, not Next, leaves the intro")
     }
 
-    /// The Bluetooth test is its own screen, then the button step, then Review, with no USB
+    /// The Bluetooth test is its own screen, the DPI button's, then the button step, then Review, with no USB
     /// steps behind it.
     func testTheBluetoothTestHasAButtonStep() {
-        XCTAssertEqual(DeviceTestFlow.next(from: .bluetooth), .buttons)
+        XCTAssertEqual(DeviceTestFlow.next(from: .bluetooth), .dpiButton)
+        XCTAssertEqual(DeviceTestFlow.next(from: .dpiButton), .buttons)
+        XCTAssertEqual(DeviceTestFlow.next(from: .bluetooth, skipping: [.dpiButton]), .buttons)
         XCTAssertEqual(DeviceTestFlow.next(from: .buttons), .review)
         XCTAssertNil(DeviceTestFlow.back(from: .bluetooth, identifyRan: false, bluetooth: true))
-        XCTAssertEqual(DeviceTestFlow.back(from: .buttons, identifyRan: false, bluetooth: true), .bluetooth)
+        XCTAssertEqual(DeviceTestFlow.back(from: .buttons, identifyRan: false, bluetooth: true), .dpiButton)
+        XCTAssertEqual(DeviceTestFlow.back(from: .dpiButton, identifyRan: false, bluetooth: true), .bluetooth)
+        XCTAssertEqual(DeviceTestFlow.back(from: .buttons, identifyRan: false, bluetooth: true, skipping: [.dpiButton]), .bluetooth)
         XCTAssertEqual(DeviceTestFlow.back(from: .review, identifyRan: false, bluetooth: true), .buttons)
         XCTAssertEqual(DeviceTestFlow.back(from: .review, identifyRan: false, bluetooth: true, skipping: []), .buttons)
     }
@@ -155,5 +159,13 @@ final class DeviceTestFlowTests: XCTestCase {
         XCTAssertNil(d.object(forKey: DeviceTestModel.resumeKey))
         d.set(true, forKey: DeviceTestModel.resumeKey)
         XCTAssertFalse(DeviceTestModel.takeResumeRequest(d, now: now), "the old flag from a dev build")
+    }
+
+    /// One size for the usual steps, smaller where the screen is.
+    func testWindowHeightFitsTheScreen() {
+        XCTAssertEqual(DeviceTestView.minHeight(screenHeight: nil), 600)
+        XCTAssertEqual(DeviceTestView.minHeight(screenHeight: 1290), 600)
+        XCTAssertEqual(DeviceTestView.minHeight(screenHeight: 650), 550)
+        XCTAssertEqual(DeviceTestView.minHeight(screenHeight: 400), 420)
     }
 }

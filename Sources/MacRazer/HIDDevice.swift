@@ -284,8 +284,11 @@ final class HIDDevice {
     /// Every Bluetooth HID interface macOS lists under `name`: report sizes included, as a
     /// feature report of 1 byte is what says a mouse can't take Razer's control report there.
     static func bluetoothHID(name: String) -> BluetoothHID {
-        let devices = devices(matching: [kIOHIDProductKey as String: name]).filter {
-            (strProp($0, kIOHIDTransportKey) ?? "").localizedCaseInsensitiveContains("Bluetooth")
+        // Filtered here, not by IOKit: it ignores the product name when matching and returns
+        // every HID device, so reports listed other Bluetooth devices by name, often with their
+        // owner's name in it.
+        let devices = devices(matching: [:]).filter {
+            isBluetoothInterface(product: strProp($0, kIOHIDProductKey), transport: strProp($0, kIOHIDTransportKey), of: name)
         }
         let interfaces = devices.map(interfaceSummary).sorted { ($0.usagePage, $0.usage, $0.maxFeatureReportSize) < ($1.usagePage, $1.usage, $1.maxFeatureReportSize) }
         // The ids from the mouse interface, when there's one.
@@ -294,6 +297,11 @@ final class HIDDevice {
         return BluetoothHID(vendorID: mouse.flatMap { intProp($0, kIOHIDVendorIDKey) },
                             productID: mouse.flatMap { intProp($0, kIOHIDProductIDKey) },
                             interfaces: interfaces)
+    }
+
+    /// Whether an interface belongs to the Bluetooth device macOS lists as `name`.
+    static func isBluetoothInterface(product: String?, transport: String?, of name: String) -> Bool {
+        product == name && (transport ?? "").localizedCaseInsensitiveContains("Bluetooth")
     }
 
     /// Every HID interface the vendor's devices expose, in a stable order, and which one is

@@ -31,7 +31,7 @@ final class RemapWindowController: NSObject, AppWindowPresenter, NSWindowDelegat
 
     func show() {
         if window == nil {
-            let hosting = NSHostingController(rootView: RemapView(remapper: remapper, controller: controller))
+            let hosting = WindowHostingController(rootView: RemapView(remapper: remapper, controller: controller))
             hosting.sizingOptions = [.preferredContentSize]
             let w = NSWindow(contentViewController: hosting)
             w.title = "Configure Buttons"

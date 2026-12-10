@@ -247,6 +247,102 @@ final class PopoverThemeTests: XCTestCase {
         XCTAssertEqual(hosting.view.frame.height, 320, accuracy: 0.5, name)
     }
 
+    /// A window on screen whose model changes, as the device test's does between steps. Nothing
+    /// here forces a layout pass, as nothing does in the app: the test above does, and passed while
+    /// the real window kept its size and cut the long step off.
+    @MainActor
+    func testAWindowOnScreenFollowsItsContentsSize() throws {
+        let suite = "PopoverThemeTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppearanceSettings(defaults: defaults)
+
+        let model = GrowingModel()
+        let hosting = WindowHostingController(rootView: GrowingView(model: model))
+        hosting.sizingOptions = [.preferredContentSize]
+        let window = NSWindow(contentViewController: hosting)
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        settings.track(window)
+        window.center()
+        window.orderFront(nil)
+        defer { window.close() }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let top = window.frame.maxY
+        let strip = window.frame.height - window.contentLayoutRect.height
+
+        for height in [320, 210, 290] as [CGFloat] {
+            model.height = height
+            waitForHeight(height, of: hosting.view)
+            XCTAssertEqual(window.frame.height, height + strip, accuracy: 0.5)
+            XCTAssertEqual(hosting.view.frame.height, height, accuracy: 0.5)
+            XCTAssertEqual(window.frame.maxY, top, accuracy: 0.5, "the top edge stays put")
+        }
+
+        // Configure Buttons gets its last frame back, which can be a size it no longer has.
+        window.setContentSize(NSSize(width: 300, height: 150))
+        waitForHeight(290, of: hosting.view)
+        XCTAssertEqual(hosting.view.frame.height, 290, accuracy: 0.5)
+    }
+
+    /// A closed window is kept, and its model can still change: the device test's does when the
+    /// mouse drops off Bluetooth. Resized during the layout pass, it crashed the app.
+    @MainActor
+    func testAClosedWindowFollowsItsContentsSize() throws {
+        let suite = "PopoverThemeTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppearanceSettings(defaults: defaults)
+
+        let model = GrowingModel()
+        let hosting = WindowHostingController(rootView: GrowingView(model: model))
+        hosting.sizingOptions = [.preferredContentSize]
+        let window = NSWindow(contentViewController: hosting)
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        settings.track(window)
+        window.center()
+        window.orderFront(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        window.close()
+
+        for height in [500, 320.5, 610, 290, 455.25, 300] as [CGFloat] {
+            model.height = height
+            waitForHeight(height, of: hosting.view)
+            XCTAssertEqual(hosting.view.frame.height, height, accuracy: 1)
+        }
+
+        // Grown past the bottom of the screen, it reopens with its buttons in reach.
+        let screen = try XCTUnwrap(window.screen).visibleFrame
+        window.setFrameOrigin(NSPoint(x: window.frame.minX, y: screen.minY + 20))
+        model.height = 450
+        waitForHeight(450, of: hosting.view)
+        XCTAssertEqual(hosting.view.frame.height, 450, accuracy: 1)
+        XCTAssertEqual(window.frame.minY, screen.minY, accuracy: 1)
+    }
+
+    /// Lets the main run loop go round until the view has that height, for 3 seconds at most: a
+    /// busy Mac can need longer than any short fixed wait.
+    @MainActor
+    private func waitForHeight(_ height: CGFloat, of view: NSView) {
+        let end = Date().addingTimeInterval(3)
+        while abs(view.frame.height - height) > 0.5, Date() < end {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+    }
+
+    /// A window that grows past the bottom of the screen moves up, title bar still in reach.
+    func testAWindowThatGrewIsRaisedOntoTheScreen() {
+        let screen = NSRect(x: 0, y: 50, width: 1000, height: 700)
+        func raised(_ y: CGFloat, _ height: CGFloat) -> CGFloat {
+            WindowBackdropContainer.raised(NSRect(x: 0, y: y, width: 400, height: height), onto: screen)
+        }
+        XCTAssertEqual(raised(100, 500), 100, "it fits where it is")
+        XCTAssertEqual(raised(-80, 600), 50)
+        XCTAssertEqual(raised(-200, 800), -50, "taller than the screen: its top at the screen's top")
+        XCTAssertEqual(raised(-100, 900), -100, "already above the top: never moved down")
+    }
+
     /// A new window has its size as soon as it's tracked, so the `center()` the controllers
     /// call next centers the real window rather than a 1-point sliver.
     @MainActor
@@ -279,4 +375,12 @@ final class PopoverThemeTests: XCTestCase {
         let screen = try XCTUnwrap(window.screen?.visibleFrame)
         XCTAssertEqual(window.frame.midX, screen.midX, accuracy: 1, name)
     }
+}
+
+@MainActor
+private final class GrowingModel: ObservableObject { @Published var height: CGFloat = 200 }
+
+private struct GrowingView: View {
+    @ObservedObject var model: GrowingModel
+    var body: some View { Color.clear.frame(width: 300, height: model.height) }
 }

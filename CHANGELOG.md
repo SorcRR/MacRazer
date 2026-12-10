@@ -7,6 +7,10 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Naga Epic on its cable, with DPI still to confirm.** Battery and polling rate passed a
+  device test. This older mouse takes its DPI with a different command, which MacRazer now
+  has, but nobody has tried it on the mouse yet. If you own one, run the device test to help
+  confirm it. It has no DPI stages to edit, and its scroll wheel light can't be changed yet.
 - **Naga Trinity lighting, still untested on some profiles.** Its colour, effect and
   brightness controls are back, for the logo, scroll wheel and side keypad. They now change
   the onboard profile the mouse is using. Before, they always changed the first one, and
@@ -22,6 +26,8 @@ expect rough edges until 1.0.
 - **Cobra Pro over Bluetooth.** MacRazer now knows the Cobra Pro's Bluetooth ID, so it shows
   the battery there. DPI and lighting answered a Bluetooth test but haven't been set over
   Bluetooth yet, so they wait for a test with the new checks. Thanks to Eduard for the report.
+- **Basilisk V3 Pro 35K Phantom Green Edition on its dongle.** Battery, DPI and polling rate
+  passed a device test. Lighting stays hidden, as on its cable, until a test confirms it.
 - **Viper Mini Signature Edition on its dongle.** Battery, DPI and polling rate passed a
   device test over the dongle, as they did on the cable. It has no lighting.
 - **The Bluetooth test can check DPI and lighting.** After its reads, it offers to run two
@@ -32,6 +38,12 @@ expect rough edges until 1.0.
   sends to the Cobra HyperSpeed and Basilisk V3 X HyperSpeed over Bluetooth. A report with
   these checks can confirm DPI and lighting over Bluetooth, so mice with a Bluetooth row
   that still needs them are asked for a test again.
+- **The Bluetooth test can record what your DPI button sends.** It has its own screen. If you
+  start it, MacRazer switches the mouse to a mode where it hands that button to the Mac, asks
+  you to tap it and then hold it, and switches the mouse back. The screen shows when it hears
+  each one. The report shows whether the DPI button on your model could be remapped. It needs
+  Input Monitoring, and it doesn't record typing. The Basilisk V3 X HyperSpeed is left out,
+  since that mode may drop its Bluetooth connection.
 - **"Test it over Bluetooth" in the popover.** When a Razer mouse is on Bluetooth and
   MacRazer can't control it there, the notice now has a button that opens the Bluetooth test
   straight away. The test window also leads with the Bluetooth test when the mouse is on
@@ -67,9 +79,12 @@ expect rough edges until 1.0.
   over USB.
 
 ### Changed
-- **Cobra Pro on its dongle is fully supported.** Three device tests passed battery, DPI and
-  polling rate. Two passed lighting too: the brightness dimmed and a red landed. The cable
-  still waits for a report.
+- **Cobra Pro is fully supported on its dongle and cable.** Battery, DPI, polling rate and
+  lighting passed device tests on both. Thanks to Eduard and the other owners who sent one.
+- **The Basilisk Ultimate's lighting test uses the profile the mouse is on.** Over the dongle,
+  the test always changed the first onboard profile. One owner was on the third and saw no
+  change, which may be why. Its lighting controls stay hidden over the dongle until a test
+  confirms them.
 - **Thunderbolt 5 Dock Chroma and Huntsman Mini lighting are confirmed.** Each passed a
   lighting test: the brightness dimmed and came back, and a static red landed. Their cards no
   longer ask for a test. The Huntsman Mini's JP layout still does.
@@ -84,9 +99,36 @@ expect rough edges until 1.0.
   place.", or "to hold 1st place" when you're first on the leaderboard.
 
 ### Fixed
+- **Windows grow with what's in them again.** Since 0.12.0 a window could keep its old size
+  when its content got longer, which cut off the rest. In the device test that could hide a
+  question and the buttons below it. The device test's window is also bigger now, so its
+  steps fit without it changing size. A window that grows also moves up now if it would run
+  off the bottom of the screen.
+- **Cobra Pro brightness reaches the scroll wheel.** The slider only moved the logo, and the
+  scroll wheel kept the brightness it had. Both now move together.
 - **White text in Settings on macOS 13 Ventura.** On the Dark and Razer Green themes the
   Settings window could still show black text, while the popover was already right. The
   other windows get the same fix.
+- **Bluetooth test reports list only your mouse.** They also listed every other Bluetooth
+  keyboard, mouse or similar device connected to the Mac, by name, and that name often has
+  yours in it. With a second Bluetooth mouse connected, the report could also carry that
+  mouse's product ID.
+- **The first click after the right-click menu works.** When you opened a window from the
+  right-click menu, the first button you pressed in it did nothing.
+- **A window you click stays in front.** With the popover open, clicking another MacRazer
+  window closed the popover and then put that window behind your other apps.
+- **The Bluetooth test's checks can run again.** If you looked away while the lights changed,
+  press Run the checks again.
+- **"Show full report" opens when you click its text**, not only the arrow. The same goes for
+  "What's sent" in Settings and in crash reports.
+- **A possible crash after Check for Updates.** Choosing it from the right-click menu opened
+  the popover in a way that could make MacRazer quit a moment later, if macOS hit an error
+  while opening it. Crash reports now also include the last such error, so the cause of a
+  crash like this can be found. It's kept on your Mac unless you send a report.
+- **The device test reads the right low-battery threshold.** It asked the mouse with
+  command 0x07/0x82, which OpenRazer uses for dock brightness, not the threshold. It now
+  uses 0x07/0x81. In reports from older versions, `lowBatteryThreshold` holds that other
+  byte, not the threshold: a Viper Ultimate set to 20% answered 85 there, not 51.
 
 ## [0.12.1] — 2026-12-05
 

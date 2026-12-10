@@ -215,6 +215,73 @@ enum RazerCommands {
         return (x, y)
     }
 
+    // --- DPI, older one-byte command ---
+    //
+    // Some older mice refuse the pair above (0x03) and take each axis as one byte, 0xFF being
+    // 6750 DPI whatever the sensor's own ceiling (`RazerDeviceInfo.usesOneByteDPI`). Ported
+    // from OpenRazer: the reports from razerchromacommon.c, the scale from the daemon's
+    // nagahex.py. No mouse has answered it to this app yet.
+
+    /// 0xFF on the one-byte scale.
+    static let oneByteDPIScale = 6750
+
+    /// The byte for a DPI, the same one OpenRazer sends: `int(round(dpi / 6750 * 255, 2))`
+    /// with the DPI clamped to 100...6750. That rounds down, except within 0.005 of the next
+    /// byte. 255 / 6750 is 17 / 450, and the + 2 is that 0.005 in 450ths.
+    static func dpiByte(from dpi: UInt16) -> UInt8 {
+        let clamped = min(max(Int(dpi), 100), oneByteDPIScale)
+        return UInt8((clamped * 17 + 2) / 450)
+    }
+
+    /// The DPI for a byte. One byte covers about 26 DPI, so several give the same one: this
+    /// picks the multiple of 50 among them (what the slider and presets set), or else the
+    /// lowest. OpenRazer rounds down here as well as on the write, so most values it reads
+    /// come back one byte lower when written (31 reads as 820, which writes 30). Putting the
+    /// user's DPI back must not move it, so this differs: 800 reads back as 800, and any DPI
+    /// read here writes the byte it came from. Only bytes 0 to 2 can't, being under 100 DPI.
+    static func dpi(fromByte byte: UInt8) -> UInt16 {
+        let b = Int(byte)
+        let round = UInt16((b * 450 + 447) / 17 / 50 * 50)
+        if round >= 100, dpiByte(from: round) == byte { return round }
+        return UInt16((b * 450 + 16) / 17)
+    }
+
+    /// razer_chroma_misc_set_dpi_xy_byte(dpi_x, dpi_y) -> get_razer_report(0x04, 0x01, 0x03);
+    /// args: [x, y, 0]. No storage argument.
+    static func setDPIOneByte(x: UInt16, y: UInt16) -> RazerReport {
+        var r = RazerReport(commandClass: 0x04, commandId: 0x01, dataSize: 0x03)
+        r.arguments[0] = dpiByte(from: x)
+        r.arguments[1] = dpiByte(from: y)
+        return r
+    }
+
+    /// razer_chroma_misc_get_dpi_xy_byte() -> get_razer_report(0x04, 0x81, 0x03).
+    /// Response args[0] = x, args[1] = y.
+    static func getDPIOneByte() -> RazerReport {
+        RazerReport(commandClass: 0x04, commandId: 0x81, dataSize: 0x03)
+    }
+
+    static func parseDPIOneByte(_ resp: RazerReport) -> (x: UInt16, y: UInt16) {
+        (dpi(fromByte: resp.arguments[0]), dpi(fromByte: resp.arguments[1]))
+    }
+
+    /// The report that sets the DPI on this kind of mouse.
+    static func dpiWrite(x: UInt16, y: UInt16, oneByte: Bool) -> RazerReport {
+        oneByte ? setDPIOneByte(x: x, y: y) : setDPI(x: x, y: y)
+    }
+
+    /// The report that reads the DPI, and how to decode its answer.
+    static func dpiRead(oneByte: Bool) -> (report: RazerReport, parse: (RazerReport) -> (x: UInt16, y: UInt16)) {
+        if oneByte { return (getDPIOneByte(), parseDPIOneByte) }
+        return (getDPI(), parseDPI)
+    }
+
+    /// What a mouse that takes `dpi` reads back: the value itself, or on the one-byte scale
+    /// the value its byte stands for.
+    static func landedDPI(_ value: UInt16, oneByte: Bool) -> UInt16 {
+        oneByte ? dpi(fromByte: dpiByte(from: value)) : value
+    }
+
     /// razer_chroma_misc_get_dpi_stages(VARSTORE) -> get_razer_report(0x04, 0x86, 0x26)
     /// Response: args[1]=active stage, args[2]=count, then each stage is 7 bytes from args[3]:
     /// [stage#, x_hi, x_lo, y_hi, y_lo, 0, 0]. We read the X DPI of each.

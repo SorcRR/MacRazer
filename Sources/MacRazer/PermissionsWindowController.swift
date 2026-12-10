@@ -23,7 +23,7 @@ final class PermissionsWindowController: AppWindowPresenter {
         if window == nil {
             let root = PermissionsView(model: model, controller: controller,
                                        onDone: { [weak self] in self?.window?.close() })
-            let hosting = NSHostingController(rootView: root)
+            let hosting = WindowHostingController(rootView: root)
             hosting.sizingOptions = [.preferredContentSize]
             let w = NSWindow(contentViewController: hosting)
             w.title = "MacRazer Setup"

@@ -7,7 +7,7 @@ import Foundation
 /// Razer's Bluetooth service, with only the writes the app already makes on the Cobra
 /// HyperSpeed (0x00DC) and the Basilisk V3 X HyperSpeed (0x00BA). Each check puts back what it
 /// changed and reads it again to be sure. Run only when the person asks, in the app; the CLI's
-/// Bluetooth test stays read-only.
+/// Bluetooth test stays read-only. The DPI button check is apart (DeviceTestDpiButton.swift).
 extension DeviceTestSteps {
     /// Every key the checks may write. `BluetoothProbe.write` refuses any other.
     /// - the stage table, to select another stage, as the DPI button and the popover do;

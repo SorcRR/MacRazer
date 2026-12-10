@@ -35,7 +35,7 @@ final class UpdatedWindowController: NSObject, AppWindowPresenter, NSWindowDeleg
         // The usage stats card asks if the question is due; it shows by `isAsking`.
         usageStats.beginAsking()
         if window == nil {
-            let controller = NSHostingController(rootView: UpdatedView(
+            let controller = WindowHostingController(rootView: UpdatedView(
                 updateChecker: updateChecker,
                 onDone: { [weak self] in self?.window?.close() },
                 usageStats: usageStats))
