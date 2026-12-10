@@ -192,6 +192,41 @@ func run() async {
 expect unreadable-file 2 '
 let a = "never closed'
 
+expect force-unwrap-then-divide 0 '
+let w = size!/2; let s = "a/b"'
+expect for-as-argument-label 0 '
+struct D {
+    init(for device: Int) { Task { try? await Task.sleep(for: .seconds(1)) } }
+}
+protocol P { init(for d: Int) }
+struct V { var body: some View { Text("x").task { try? await Task.sleep(for: .seconds(1)) } } }'
+expect noted-inner-loop 0 '
+func scan() {
+    for d in devices {
+        // idle: bounded, five tries
+        while busy(d) { usleep(1000) }
+    }
+}'
+expect default-closure-argument 1 '
+func tick(done: @escaping () -> Void = {}) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.tick() }
+}' "schedules itself"
+expect after-delay 1 '
+@objc func tick() {
+    perform(#selector(tick), with: nil, afterDelay: 1)
+}' "schedules itself"
+expect idle-in-prose 1 '
+func run() async {
+    // Runs while idle: forever
+    while true { try? await Task.sleep(for: .seconds(1)) }
+}' "loop that sleeps"
+expect note-above-a-case 1 '
+switch x {
+// idle: about case a
+case .a:
+    let t = Timer(timeInterval: 1, repeats: true) { _ in }
+}' "repeats"
+
 # A relative path works from any folder.
 mkdir -p "$dir/sub" && printf 'let x = 1\n' > "$dir/sub/ok.swift"
 if (cd "$dir" && "$OLDPWD/Scripts/idle-check.sh" sub/ok.swift >/dev/null); then ok "relative-path"; else fail "relative-path"; fi

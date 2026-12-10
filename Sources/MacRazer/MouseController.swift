@@ -768,6 +768,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// so the app stayed on (or went back to) the dongle. A plug event checks only once, and
     /// a dongle that keeps answering never errors into a reopen, so try the cable again soon.
     /// A recheck that lands mid-test is skipped; `endDeviceTest` starts them over.
+    // idle: at most `cableRechecks` (5) one-shots after a change on the cable, rescheduled
+    // through `checkNow`.
     private func scheduleCableRecheck() {
         guard cableRechecksLeft > 0 else { return }
         cableRechecksLeft -= 1
@@ -1797,6 +1799,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// wanted, a change failed) is called off, and one that runs finds nothing to do if the
     /// check went meanwhile. A check that came due while a command waited gave way to it, and
     /// tries again `driverModeEarlyCheckRetryDelay` later.
+    // idle: one-shots from the driver mode's short list of early checks, rescheduled through
+    // `syncDpiDriverMode`; nothing while the list is empty.
     private func scheduleDpiDriverModeEarlyCheck() {
         guard let due = driverMode.nextEarlyCheck else {
             if driverModeEarlyCheckFor != nil {

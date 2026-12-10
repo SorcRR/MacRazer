@@ -29,7 +29,7 @@ FUNC = re.compile(r"\bfunc\s+(\w+)")
 SLEEP = re.compile(r"(?<!\w)u?sleep\s*\(")
 AWAIT = re.compile(r"\bawait\b")
 ANIM = re.compile(r"\bwithAnimation\b")
-SCHEDULES = re.compile(r"asyncAfter|\bTimer\s*\(|scheduledTimer|(?<!\w)u?sleep\s*\(")
+SCHEDULES = re.compile(r"asyncAfter|afterDelay:|\bTimer\s*\(|scheduledTimer|(?<!\w)u?sleep\s*\(")
 CALL = re.compile(r"(?<![\w.])(?:[A-Z]\w*\.|self\??\.)?(\w+)\s*\(")
 
 
@@ -88,7 +88,7 @@ def split_swift(text):
             return j + len(end)
         if text[i] != "/" or i + 1 >= n or text[i + 1] in " /*\n": return None
         before = "".join(code[-1]).rstrip()
-        if before and before[-1] not in "=(,:[{!&|?" and not before.endswith("return"): return None
+        if before and before[-1] not in "=(,:[{&|" and not before.endswith("return"): return None
         j = i + 1
         while j < n and text[j] != "\n":
             if text[j] == "\\": j += 2; continue
@@ -127,11 +127,15 @@ class Frame:
         self.sleeps = self.awaits = self.schedules = self.calls_self = False
         self.anims = []
 
-    def take(self, seg, ln):
-        if SLEEP.search(seg): self.sleeps = True
+    def take(self, seg, ln, innermost=True):
+        # A sleep is the innermost loop's: a loop around it hears of it only if that one has
+        # no note (`close`).
+        if SLEEP.search(seg) and (self.kind != "loop" or innermost): self.sleeps = True
         if AWAIT.search(seg): self.awaits = True
         if SCHEDULES.search(seg): self.schedules = True
-        if self.name and self.name in CALL.findall(seg): self.calls_self = True
+        if self.name and (self.name in CALL.findall(seg)
+                          or re.search(r"#selector\(\s*(?:\w+\.)?" + re.escape(self.name) + r"\b", seg)):
+            self.calls_self = True
         if ANIM.search(seg): self.anims.append(ln)
 
 
@@ -154,26 +158,29 @@ def check(path, report):
     except (UnicodeDecodeError, Unfollowable) as e:
         report(path, 0, f"can't follow this file: {e}", fatal=True); return
 
+    def note(j):
+        return re.search(r"//\s*idle:", comments[j]) is not None
+
     def noted(i):
-        if "idle:" in comments[i]: return True
+        if note(i): return True
         j = i - 1
         while j >= 0:
             if code[j].strip().startswith("@"):
-                if "idle:" in comments[j]: return True
+                if note(j): return True
                 j -= 1; continue
             if code[j].strip() or not comments[j].strip(): return False
-            if "idle:" in comments[j]: return True
+            if note(j): return True
             j -= 1
         return False
 
     def statement_start(i):
-        """Back over lines that continue a call: `Timer(` then `repeats: true` on its own line."""
-        while i > 0:
-            j = i - 1
-            while j >= 0 and not code[j].strip(): j -= 1
-            if j < 0 or not re.search(r"[(,:]\s*$", code[j]): return i
-            i = j
-        return i
+        """The line that opened the call `i` is inside: `Timer(` for a `repeats: true` below it."""
+        depth = code[i][:REPEATS.search(code[i]).start()].count(")") - code[i][:REPEATS.search(code[i]).start()].count("(")
+        j = i
+        while depth >= 0 and j > 0 and i - j < 20:
+            j -= 1
+            depth += code[j].count(")") - code[j].count("(")
+        return j if depth < 0 else i
 
     stack, pending = [], None
     for i, line in enumerate(code):
@@ -184,17 +191,21 @@ def check(path, report):
         for m in re.finditer(r"([^{}]*)([{}]?)", line):
             seg, brace = m.group(1), m.group(2)
             if not seg and not brace: continue
+            inner = next((g for g in reversed(stack) if g.kind == "loop"), None)
             for f in stack:
-                if f.kind != "other": f.take(seg, ln)
+                if f.kind != "other": f.take(seg, ln, innermost=f is inner)
             if pending: pending.header.append(seg)
             lm = None
             for lm in LOOP.finditer(seg): pass
             # `} while cond` ends a repeat block: no block follows it.
             if lm and lm.group(1) == "while" and last_brace == "}" and seg[:lm.start()].strip() == "":
                 lm = None
+            # `init(for device:)`: an argument label, not a loop.
+            if lm and re.search(r"[(,]\s*$", seg[:lm.start()]):
+                lm = None
             if lm: pending = Pending("loop", i, keyword=lm.group(1)); pending.header.append(seg[lm.end():])
             fm = FUNC.search(seg)
-            if fm: pending = Pending("func", i, name=fm.group(1))
+            if fm: pending = Pending("func", i, name=fm.group(1)); pending.header.append(seg[fm.end():])
             if brace == "{":
                 # A closure in a loop's condition, like `first(where: { ... })`, or in a default
                 # argument, isn't the body.
