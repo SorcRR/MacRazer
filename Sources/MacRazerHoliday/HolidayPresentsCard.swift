@@ -176,32 +176,59 @@ private struct WrappingPaper: View {
 }
 
 /// The presents line's gift: a quick shake every few seconds while `wiggles`, still otherwise.
-/// Animated step by step, so it only draws while it moves: 0.6 seconds in every 3.
+/// A `TimelineView` drives it, ticking only at the shake's steps and only while the gift is on
+/// screen. A loop calling `withAnimation` would keep starting animations with the popover
+/// closed; nothing drawn, none of them ever ends, and after hours SwiftUI is stuck combining
+/// them all on the next frame.
 struct WigglingGift: View {
+    /// False with Reduce Motion or Low Power Mode too: the caller decides.
     let wiggles: Bool
-    @State private var angle: Double = 0
 
     /// The shake's angles, a tenth of a second each, dying away to rest.
     static let steps: [Double] = [14, -12, 9, -6, 3, 0]
     static let step = 0.1, every = 3.0
 
     var body: some View {
+        if wiggles {
+            TimelineView(WiggleSchedule()) { context in
+                gift(angle: Self.angle(at: context.date))
+            }
+        } else {
+            gift(angle: 0)
+        }
+    }
+
+    private func gift(angle: Double) -> some View {
         Image(systemName: "gift.fill").font(.system(size: 16)).foregroundStyle(HolidayColor.paleGold)
             .shadow(color: HolidayColor.wine.opacity(0.6), radius: 1, y: 1)
             .rotationEffect(.degrees(angle), anchor: .bottom)
+            .animation(.easeInOut(duration: Self.step), value: angle)
             .frame(width: 24)
             .accessibilityHidden(true)
-            .task(id: wiggles) {
-                angle = 0
-                guard wiggles else { return }
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(Self.every - Double(Self.steps.count) * Self.step))
-                    for a in Self.steps where !Task.isCancelled {
-                        withAnimation(.easeInOut(duration: Self.step)) { angle = a }
-                        try? await Task.sleep(for: .seconds(Self.step))
-                    }
-                }
+    }
+
+    /// The angle at a moment: the shake's step in the first 0.6 seconds of every 3, else 0.
+    static func angle(at date: Date) -> Double {
+        let t = date.timeIntervalSinceReferenceDate
+        let phase = t - (t / every).rounded(.down) * every
+        let index = Int((phase + step / 100) / step)
+        return index < steps.count ? steps[index] : 0
+    }
+}
+
+/// When the wiggle changes: each step of the shake, every three seconds, and nothing between.
+struct WiggleSchedule: TimelineSchedule {
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+        let every = WigglingGift.every, step = WigglingGift.step, count = WigglingGift.steps.count
+        var cycle = (startDate.timeIntervalSinceReferenceDate / every).rounded(.down) * every
+        var index = 0
+        return AnyIterator {
+            defer {
+                index += 1
+                if index == count { index = 0; cycle += every }
             }
+            return Date(timeIntervalSinceReferenceDate: cycle + Double(index) * step)
+        }
     }
 }
 

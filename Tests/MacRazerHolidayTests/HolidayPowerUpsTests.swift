@@ -186,5 +186,27 @@ final class HolidayPowerUpsTests: XCTestCase {
         XCTAssertEqual(WigglingGift.steps.last, 0, "Ends at rest")
         XCTAssertTrue(WigglingGift.steps.dropLast().allSatisfy { $0 != 0 })
         XCTAssertLessThan(Double(WigglingGift.steps.count) * WigglingGift.step, WigglingGift.every / 2)
+        let cycle = 300.0 * WigglingGift.every
+        let at = { (t: Double) in WigglingGift.angle(at: Date(timeIntervalSinceReferenceDate: cycle + t)) }
+        XCTAssertEqual(at(0), 14)
+        XCTAssertEqual(at(0.1), -12)
+        XCTAssertEqual(at(0.25), 9)
+        XCTAssertEqual(at(0.5), 0)
+        XCTAssertEqual(at(1.5), 0)
+    }
+
+    /// The wiggle's clock ticks only at its steps: six a shake, none between, so a popover
+    /// left closed for hours queues nothing.
+    func testTheWiggleTicksOnlyAtItsSteps() {
+        let start = Date(timeIntervalSinceReferenceDate: 300.0 * WigglingGift.every + 1)
+        let dates = Array(WiggleSchedule().entries(from: start, mode: .normal).prefix(12))
+        let offsets = dates.map { ($0.timeIntervalSinceReferenceDate - 300.0 * WigglingGift.every) }
+        XCTAssertEqual(offsets.count, 12)
+        // The first is the current cycle's start, in the past: TimelineView takes the latest
+        // one due. Then each step, and the next cycle.
+        XCTAssertEqual(offsets[0], 0, accuracy: 0.001)
+        XCTAssertEqual(offsets[5], 0.5, accuracy: 0.001)
+        XCTAssertEqual(offsets[6], WigglingGift.every, accuracy: 0.001)
+        XCTAssertEqual(zip(dates, dates.dropFirst()).allSatisfy { $0 < $1 }, true)
     }
 }
