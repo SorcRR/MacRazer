@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         onClosed: { [weak self] in self?.autoInstallIfEnabled() })
     private let usageStats = UsageStats.shared
     private lazy var holidayWrapUpWindow = HolidayWrapUpWindowController()
+    private lazy var holidayPresentsWindow = HolidayPresentsWindowController()
     /// The details it offers are the mice the usage stats see, which they know whether or
     /// not stats are on.
     private lazy var issueReportWindow = IssueReportWindowController(model: IssueReportModel(details: {
@@ -299,6 +300,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             guard let self else { return }
             if self.popover.isShown { self.popover.performClose(nil) }
             self.present(self.holidayWrapUpWindow)
+        }
+        // The popover's presents line: the presents and their power-ups in their own window.
+        HolidayPresents.shared.onShowWindow = { [weak self] in
+            guard let self else { return }
+            if self.popover.isShown { self.popover.performClose(nil) }
+            self.present(self.holidayPresentsWindow)
         }
 
         controller.start()
@@ -746,7 +753,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         let windows: [AppWindowPresenter] = [remapWindow, permissionsWindow, aboutWindow, settingsWindow,
                                              updatedWindow, deviceTestWindow, accessoryTestWindow, crashReportWindow,
                                              usageStatsWindow, supportPromptWindow, issueReportWindow,
-                                             holidayWrapUpWindow]
+                                             holidayWrapUpWindow, holidayPresentsWindow]
         return windows.contains { $0.isVisible }
     }
 
@@ -1214,6 +1221,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // Power-up time played with the popover open, kept as it is now.
+        HolidayPowerUps.shared.flush()
         // A quit or an update's relaunch during a gesture hold: cancel its open swipe, or the
         // Dock stays halfway between two Spaces until the next swipe. Posted at once; the
         // repeats of an end (`DockSwipePoster.endRepeats`) won't come after the app is gone.

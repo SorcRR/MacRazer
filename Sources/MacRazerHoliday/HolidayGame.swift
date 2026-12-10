@@ -50,7 +50,7 @@ public enum HolidayPopover {
 /// something's being dragged, and nothing runs while the popover or window is closed.
 @MainActor
 public final class HolidayGame: ObservableObject {
-    public static let shared = HolidayGame(holiday: .shared)
+    public static let shared = HolidayGame(holiday: .shared, powerUps: .shared, watchScreens: true)
 
     @Published public private(set) var peek: HolidayPeek?
     @Published public private(set) var bubble: HolidayBubble?
@@ -64,41 +64,72 @@ public final class HolidayGame: ObservableObject {
     private var spots: [UUID: Spot] = [:]
     private var visibleSurfaces: Set<HolidaySurface> = []
     private var loops: [HolidaySurface: Task<Void, Never>] = [:]
+    /// Peek loops started, for the tests: a restart pulls back a character that's out.
+    private(set) var loopStarts = 0
     private var lastSpot: [HolidaySurface: UUID] = [:]
     private var justCaught: [HolidaySurface: Bool] = [:]
     /// The last real click or drag in one of the app's windows: nothing peeks right after one.
     private var lastInteraction: Date?
     private var clickMonitor: Any?
     private var cancellables: Set<AnyCancellable> = []
+    /// The screens are on and unlocked. A popover or Settings left open over a closed lid
+    /// mustn't count down a power-up through the night.
+    @Published private var screensLit = true
+    /// The app's game follows the real screens; the tests' set them with `setScreensLit`.
+    private var screens: ScreenWatch?
     /// After a level-up, a couple of peeks halfway between the old speed and the new.
     private var warmUpFrom: Int?
     private var warmUpLeft = 0
+    /// The presents used as power-ups: Slow-mo, Rush and Lucky change the timing and the odds.
+    private let powerUps: HolidayPowerUps?
     private var random: () -> Double
 
     /// How long nothing peeks after a real click or drag.
     static let quietAfterInteraction: TimeInterval = 3
 
-    public init(holiday: Holiday, random: @escaping () -> Double = { Double.random(in: 0..<1) }) {
+    public init(holiday: Holiday, powerUps: HolidayPowerUps? = nil, watchScreens: Bool = false,
+                random: @escaping () -> Double = { Double.random(in: 0..<1) }) {
         self.holiday = holiday
+        self.powerUps = powerUps
         self.random = random
         load()
         // A turn later: @Published sends before the property changes, so reading `isFestive`
         // straight away would see the old value.
-        holiday.$isFestive.combineLatest(holiday.$stillMode)
+        holiday.$isFestive.combineLatest(holiday.$stillMode, holiday.$bannerInLayout)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _, _ in MainActor.assumeIsolated { self?.restartAll() } }
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.restartAll() } }
             .store(in: &cancellables)
         // A new season starts at zero: the stored values are per season.
         holiday.$storageSeason.removeDuplicates().dropFirst()
             .sink { [weak self] _ in self?.load() }
             .store(in: &cancellables)
+        if watchScreens {
+            let screens = ScreenWatch()
+            screens.onChange = { [weak self] lit in self?.setScreensLit(lit) }
+            self.screens = screens
+            // Launched behind the lock screen (an update's relaunch): dark from the start.
+            setScreensLit(screens.lit)
+        }
     }
 
     public var level: Int { HolidayGameRules.level(for: score) }
 
+    /// Whether characters may come out in the popover: decorations on and moving, the screens
+    /// on, and the first-open banner not in it. While it is, the popover has a question to ask
+    /// and nothing peeks over it. Not "until it's answered": the app leaves the banner out while
+    /// it has a notice of its own, sometimes all season, and the game would never start.
+    /// Nothing here changes as the popover opens, so what it shows keeps its height.
+    public var canPlay: Bool { canPlay(on: .popover) }
+
+    /// The same for a surface. The banner is the popover's: Settings plays regardless.
+    func canPlay(on surface: HolidaySurface) -> Bool {
+        holiday.isFestive && !holiday.stillMode && screensLit && !(surface == .popover && holiday.bannerInLayout)
+    }
+
     // MARK: What the views tell the game
 
     func register(_ id: UUID, surface: HolidaySurface) {
+        defer { updatePlaying() }
         spots[id] = Spot(surface: surface)
         #if DEBUG
         // `MACRAZER_HOLIDAY_PEEK=reindeer` (any character) shows one at once on the first
@@ -111,6 +142,7 @@ public final class HolidayGame: ObservableObject {
     }
 
     func unregister(_ id: UUID) {
+        defer { updatePlaying() }
         spots[id] = nil
         if peek?.spot == id { peek = nil }
     }
@@ -153,27 +185,45 @@ public final class HolidayGame: ObservableObject {
 
     // MARK: The loop
 
+    /// Something every surface depends on changed. A surface whose answer stayed the same
+    /// keeps its loop, so the popover's banner coming or going doesn't pull an elf back into
+    /// Settings mid-peek.
     private func restartAll() {
         updateClickMonitor()
-        for surface in HolidaySurface.allCases { restart(surface) }
+        for surface in HolidaySurface.allCases
+        where (loops[surface] != nil) != (canPlay(on: surface) && visibleSurfaces.contains(surface)) {
+            restart(surface)
+        }
     }
 
     private func restart(_ surface: HolidaySurface) {
         loops[surface]?.cancel()
         loops[surface] = nil
-        guard holiday.isFestive, !holiday.stillMode, visibleSurfaces.contains(surface) else {
+        guard canPlay(on: surface), visibleSurfaces.contains(surface) else {
             if let peek, !peekIsPinned, spots[peek.spot]?.surface == surface { self.peek = nil }
             return
         }
+        loopStarts += 1
         loops[surface] = Task { [weak self] in await self?.run(surface) }
     }
 
     private func run(_ surface: HolidaySurface) async {
         // idle: only while a surface that can play is on screen; `restart` cancels it otherwise.
         while !Task.isCancelled {
-            let gap = HolidayGameRules.gap(score: score, justCaught: justCaught[surface] ?? false)
+            let gap = powerUps?.isActive(.rush) == true ? HolidayGameRules.rushGap
+                : HolidayGameRules.gap(score: score, justCaught: justCaught[surface] ?? false)
             justCaught[surface] = false
-            try? await Task.sleep(for: .seconds(pick(in: gap)))
+            // In short steps while a Rush could be used, so one used mid-wait cuts the wait
+            // short at once. With none to use, in one go.
+            let wait = pick(in: gap)
+            var waited = 0.0
+            while waited < wait, !Task.isCancelled {
+                if waited >= HolidayGameRules.rushGap.upperBound, powerUps?.isActive(.rush) == true { break }
+                let rushToUse = powerUps?.unused.contains { $0.gift.powerUps.contains(.rush) } == true
+                let step = rushToUse ? min(0.25, wait - waited) : wait - waited
+                try? await Task.sleep(for: .seconds(step))
+                waited += step
+            }
             // Wait for a moment with no real click and a card that isn't under the pointer.
             var spot = eligibleSpot(on: surface)
             while !Task.isCancelled, spot == nil {
@@ -181,10 +231,12 @@ public final class HolidayGame: ObservableObject {
                 spot = eligibleSpot(on: surface)
             }
             guard !Task.isCancelled, let spot else { return }
-            let character = random() < 1 / Double(surface.bonusOneIn) ? surface.bonus : surface.regular
+            let bonusOneIn = powerUps?.isActive(.lucky) == true ? 2 : surface.bonusOneIn
+            let character = random() < 1 / Double(bonusOneIn) ? surface.bonus : surface.regular
             let warm = warmUpLeft > 0 ? warmUpFrom : nil
             if warmUpLeft > 0 { warmUpLeft -= 1 }
-            let seconds = HolidayGameRules.visible(character, level: level, warmingUpFrom: warm)
+            let slowMo = powerUps?.isActive(.slowMo) == true ? HolidayGameRules.slowMoExtraSeconds : 0
+            let seconds = HolidayGameRules.visible(character, level: level, warmingUpFrom: warm) + slowMo
             let peek = HolidayPeek(id: UUID(), spot: spot, character: character,
                                    edge: PeekEdge.allCases[Int(random() * 3) % 3],
                                    position: 0.15 + random() * 0.65, seconds: seconds)
@@ -192,8 +244,8 @@ public final class HolidayGame: ObservableObject {
             self.peek = peek
             try? await Task.sleep(for: .seconds(seconds))
             // Its own character goes back in, whatever ended the wait. Caught meanwhile, it's
-            // gone already and `caught` started a fresh loop; restarted for another reason (a
-            // wake, midnight), this one ends too, but never leaves a character out.
+            // gone already and `caught` started a fresh loop; stopped for another reason (the
+            // screens going dark, the season ending), this one ends too, but never leaves a character out.
             if self.peek?.id == peek.id { self.peek = nil }
             if Task.isCancelled { return }
         }
@@ -217,8 +269,26 @@ public final class HolidayGame: ObservableObject {
 
     /// Watches clicks and drags in the app's own windows, only while a game is running on an
     /// open surface: never off season. It only notes the time; the event goes on untouched.
+    /// The power-ups' clock runs while a character could come out: the game on, and a card to
+    /// peek from on screen. A popover on its leaderboard or another sub-page has none, and the
+    /// clock waits there.
+    private func updatePlaying() {
+        let peekable = spots.values.contains { visibleSurfaces.contains($0.surface) && canPlay(on: $0.surface) }
+        powerUps?.setPlaying(peekable)
+    }
+
+    /// The screens went dark (sleep, lock, another user) or came back: the peeks, the click
+    /// monitor and the power-ups' clock stop and start with them.
+    func setScreensLit(_ lit: Bool) {
+        guard lit != screensLit else { return }
+        screensLit = lit
+        restartAll()
+    }
+
     private func updateClickMonitor() {
-        if visibleSurfaces.isEmpty || !holiday.isFestive || holiday.stillMode {
+        // The power-ups' clock runs exactly while the game can: the same test.
+        updatePlaying()
+        if !visibleSurfaces.contains(where: { canPlay(on: $0) }) {
             if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
             clickMonitor = nil
         } else if clickMonitor == nil {

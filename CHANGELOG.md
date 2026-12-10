@@ -7,6 +7,19 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Mamba Wireless lighting, on its cable and its receiver.** A device test passed on each
+  link, with the mouse on its first onboard profile. Battery, DPI and polling rate now work
+  over the receiver too. The colour, effect and brightness controls are shown for the logo
+  and scroll wheel, back on the cable and new on the receiver. An earlier test on the second
+  profile saw no change, so lighting stays untested there. Run the device test to help
+  confirm it.
+- **Presents are power-ups.** From Christmas Day until the season ends, each opened present
+  can be used once for two minutes of play: the clock runs only while the popover or Settings
+  is open. Every gift is one of three: Slow-mo (characters stay out 1.5 seconds longer), Rush
+  (no wait between peeks) or Lucky (half the peeks, on average, are Rudolph or Little
+  Krampus). The golden mouse and golden chocolate are all three at once. Every player's
+  three presents include at least one Slow-mo. A running one shows under the score with its
+  time left; the same kind again adds two minutes.
 - **Naga Epic on its cable, with DPI still to confirm.** Battery and polling rate passed a
   device test. This older mouse takes its DPI with a different command, which MacRazer now
   has, but nobody has tried it on the mouse yet. If you own one, run the device test to help
@@ -53,6 +66,19 @@ expect rough edges until 1.0.
   "What's sent" first. Only shared if you turned usage stats on.
 
 ### Changed
+- **The presents open in their own window.** The popover has one line for them, with Open,
+  so it keeps its usual height. The window has the boxes to open and a Use button for each
+  opened gift, and keeps one height as presents are opened and used. The line stays until Jan 6
+  while there are presents to use. From Christmas Day its gift wiggles every few seconds until
+  the first one is opened.
+- **The presents line looks like a present:** red wrapping with a gold ribbon and an Open tag,
+  apart from the app's own cards. Opening a present no longer nudges the others sideways or
+  cuts its name off mid-animation.
+- **The Santa leaderboard's list scrolls in its own rounded box,** under a header and your own
+  card that stay put. A short board shows whole.
+- **Nothing peeks in the popover while the holiday banner is showing.** Santa and the others,
+  the "Catch Santa" hint and the "Nice catch!" join card wait until you answer it or it goes.
+  The popover has a question to ask, and nothing should jump out over it.
 - **Cobra Pro is fully supported on its dongle and cable.** Battery, DPI, polling rate and
   lighting passed device tests on both. Thanks to Eduard and the other owners who sent one.
 - **The Basilisk Ultimate's lighting test uses the profile the mouse is on.** Over the dongle,

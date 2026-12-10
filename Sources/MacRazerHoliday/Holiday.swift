@@ -96,6 +96,10 @@ public final class Holiday: ObservableObject {
     @Published public private(set) var decorationsOn = true
     /// The first-open banner should show, once the popover has nothing more important to say.
     @Published public private(set) var bannerPending = false
+    /// The banner is pending and in the popover's layout. The app leaves it out while it has
+    /// a notice of its own (an update, a crash report, a mouse problem), sometimes all season,
+    /// so what waits for the banner waits only while it's there, not for an answer.
+    @Published public private(set) var bannerInLayout = false
     /// The last-day notice should show.
     @Published public private(set) var endingNoticePending = false
     /// The Worker hasn't switched the decorations off for everyone.
@@ -215,6 +219,7 @@ public final class Holiday: ObservableObject {
     /// The banner joined or left the popover's layout.
     func setBannerInView(_ inView: Bool) {
         bannerInView = inView
+        publishBannerInLayout()
         countBannerIfSeen()
     }
 
@@ -232,6 +237,11 @@ public final class Holiday: ObservableObject {
         guard popoverOnScreen, bannerInView, !bannerCountedThisOpening else { return }
         bannerCountedThisOpening = true
         bannerShown()
+    }
+
+    private func publishBannerInLayout() {
+        let inLayout = bannerPending && bannerInView
+        if bannerInLayout != inLayout { bannerInLayout = inLayout }
     }
 
     private func publishPopoverOpen() {
@@ -332,6 +342,7 @@ public final class Holiday: ObservableObject {
         if isFestive != festive { isFestive = festive }
         let banner = festive && bannerAnswer == nil
         if bannerPending != banner { bannerPending = banner }
+        publishBannerInLayout()
         let ending = festive && phase == .lastDay && stored(Bool.self, "endingDismissed") != true
         if endingNoticePending != ending { endingNoticePending = ending }
         let still = stillness()

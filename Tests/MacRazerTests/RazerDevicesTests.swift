@@ -684,19 +684,26 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(cobra.sent.map { $0.serialized() }, [RazerCommands.setDPI(x: 1234, y: 1234).serialized()])
     }
 
-    /// The Mamba Wireless on its cable, from the 2026-11-28 report: lighting missed on slot 2.
+    /// The Mamba Wireless on its cable: lighting missed on slot 2 (2026-11-28), then passed on
+    /// slot 1 (2026-12-09). So it's offered, still unverified, and the app keeps VARSTORE.
     func testMambaWirelessCable() {
         XCTAssertEqual(RazerDevices.connection(pid: 0x0073), .wired)
         XCTAssertTrue(RazerDevices.hasBattery(pid: 0x0073))
         XCTAssertEqual(RazerDevices.unverified(pid: 0x0073), [.lighting])
-        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x0073))
+        XCTAssertTrue(RazerDevices.hasLighting(pid: 0x0073))
         XCTAssertEqual(RazerDevices.effectLeds(pid: 0x0073), [0x00, 0x04, 0x01])
+        XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x0073), [Razer.logoLed, Razer.scrollLed])
         XCTAssertTrue(RazerDevices.testsInActiveSlot.contains(0x0073))
-        // Its receiver: a row from OpenRazer, so the cable's owner is asked about it by name.
+        XCTAssertFalse(RazerDevices.lightsInActiveSlot.contains(0x0073), "the app keeps VARSTORE")
+        // Its receiver passed battery, DPI, polling and lighting on slot 1 (2026-12-09).
         XCTAssertEqual(RazerDevices.connection(pid: 0x0072), .wirelessDongle)
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x0072), [.battery, .dpi, .polling, .lighting])
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x0072), [.lighting])
+        XCTAssertTrue(RazerDevices.hasLighting(pid: 0x0072))
+        XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x0072), [Razer.logoLed, Razer.scrollLed])
+        XCTAssertTrue(RazerDevices.testsInActiveSlot.contains(0x0072))
+        XCTAssertFalse(RazerDevices.lightsInActiveSlot.contains(0x0072), "the app keeps VARSTORE")
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0073).map(\.connection), [.wirelessDongle])
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0073).first?.missing, [.battery, .dpi, .polling, .lighting])
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0073).first?.missing, [.lighting])
     }
 
     /// The reports of 2026-11-11 and 11-12.

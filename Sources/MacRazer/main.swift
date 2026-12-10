@@ -528,8 +528,17 @@ case "render-leaderboard":
     // `MACRAZER_HOLIDAY_LEADERBOARD=mock` (or `few`, `empty`) and a season date in
     // `MACRAZER_HOLIDAY_DATE`; `joined` plays as a festive name first.
     if args.contains("joined") { HolidayLeaderboard.shared.previewJoin("Frosty Gingerbread") } else { HolidayLeaderboard.shared.previewBoard() }
-    writeHostedPNG(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth),
+    // At a popover's height: a long list scrolls in its own box, so it needs one to fill.
+    // `short` is the shortest a sub-page gets, 560.
+    writeHostedPNG(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth, height: args.contains("short") ? 560 : 760),
                    look: renderLook(args), to: outputPath(args.dropFirst(), default: "leaderboard-preview.png"))
+
+case "render-presents":
+    _ = NSApplication.shared
+    // The presents window. Set `MACRAZER_HOLIDAY_DATE` (Dec 24 to 26 for the boxes),
+    // `MACRAZER_HOLIDAY_PRESENTS=2` to open some and `MACRAZER_HOLIDAY_POWERUP=rush` for a used one.
+    writeHostedPNG(HolidayPresentsView(), look: renderLook(args),
+                   to: outputPath(args.dropFirst(), default: "presents-preview.png"))
 
 case "render-wrapup":
     _ = NSApplication.shared
