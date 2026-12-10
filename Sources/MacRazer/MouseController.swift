@@ -373,6 +373,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         beginWakeRecovery(discardBluetoothSession: discardBluetoothSession)
     }
 
+    // idle: a few retries after a wake, one per `bluetoothWakeRetryDelays` entry, then it stops.
     private func performWakeRecoveryAttempt(generation: Int, retryIndex: Int) {
         guard isCurrentWakeRecovery(generation) else { return }
         io.async { [weak self] in
@@ -581,6 +582,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
 
     /// Self-rescheduling poll loop. Scheduled on the common run-loop modes so it keeps firing
     /// even while the menu/popover is being tracked.
+    // idle: the battery poll, rescheduled by `pollTick`. With nobody there it pauses (`pausePoll`), and its cadence backs off.
     private func scheduleNextPoll(after interval: TimeInterval) {
         pollTimer?.invalidate()
         pollPause.didSchedule()

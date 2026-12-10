@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests Scripts/idle-check.sh: it catches what froze the app in #220 (withAnimation in a loop
-# that sleeps), asks for an `// idle:` note on anything that repeats, and passes what has one.
+# that awaits), asks for an `// idle:` note on anything that repeats, and passes what has one.
 #
 #   ./Tests/Scripts/idle-check-test.sh
 set -uo pipefail
@@ -66,6 +66,80 @@ let t = Timer(timeInterval: 1, repeats: false) { _ in tick() }'
 expect note-in-a-comment-only 0 '
 // TimelineView(.animation) is mentioned here, repeats: true too, in a comment.
 let x = 1'
+
+expect for-loop 1 '
+func wiggle() async {
+    for _ in 0..<1000 { withAnimation { angle = 8 }; try? await Task.sleep(for: .seconds(3)) }
+}'
+expect two-line-condition 1 '
+func run() async {
+    // idle: only while shown
+    while !Task.isCancelled,
+          shown {
+        withAnimation { angle = 8 }
+        try? await Task.sleep(for: .seconds(3))
+    }
+}'
+expect task-and-loop-on-one-line 1 '
+func start() {
+    Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) } }
+}'
+expect braces-and-slashes-in-strings 1 '
+func run() async {
+    // idle: only while shown
+    while !Task.isCancelled {
+        load("https://x.com") { r in use(r) }
+        log("}")
+        withAnimation { angle = 8 }
+        try? await Task.sleep(for: .seconds(3))
+    }
+}'
+expect clock-sleep 1 '
+func run() async {
+    while !Task.isCancelled {
+        try? await ContinuousClock().sleep(for: .seconds(3))
+    }
+}'
+expect inner-loop-covered-by-outer 0 '
+func run() async {
+    // idle: only while shown
+    while !Task.isCancelled {
+        while waiting { try? await Task.sleep(for: .seconds(1)) }
+    }
+}'
+expect repeat-while 0 '
+func sync() async {
+    repeat {
+        again = false
+        await once()
+    } while again
+    let after = 1
+}'
+expect reschedules-itself 1 '
+func tick() {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.tick() }
+}'
+expect reschedules-itself-with-note 0 '
+// idle: once a minute, a few property reads.
+func tick() {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 60) { self.tick() }
+}'
+expect one-note-one-construct 1 '
+// idle: the first one
+let a = Timer(timeInterval: 1, repeats: true) { _ in }
+let b = Timer(timeInterval: 1, repeats: true) { _ in }'
+expect repeats-from-a-flag 1 '
+let t = Timer(timeInterval: 1, repeats: again) { _ in tick() }'
+expect protocol-funcs 0 '
+protocol P {
+    func show()
+}
+// idle: paused off screen
+let v = TimelineView(.animation(paused: true)) { _ in }'
+
+# A relative path works from any folder.
+mkdir -p "$dir/sub" && printf 'let x = 1\n' > "$dir/sub/ok.swift"
+if (cd "$dir" && "$OLDPWD/Scripts/idle-check.sh" sub/ok.swift >/dev/null); then ok "relative-path"; else fail "relative-path"; fi
 
 echo
 if [ "$FAIL" -gt 0 ]; then echo "$FAIL idle-check test(s) failed"; exit 1; fi

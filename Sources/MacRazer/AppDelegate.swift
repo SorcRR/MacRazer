@@ -1091,6 +1091,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// Hands keyboard focus back to the app the user was in, when the popover session is over
     /// and nothing says to stay. Called a turn after each way that session can end: the popover
     /// closing, and the right-click menu finishing. See `PopoverFocusReturn` for the rules.
+    // idle: only while a click is held after the popover closes, every 0.2 s until it's let go.
     private func returnFocusAfterPopover() {
         let previous = appBeforePopover.flatMap { $0.isTerminated ? nil : $0 }
         let popoverWindow = popover.contentViewController?.view.window

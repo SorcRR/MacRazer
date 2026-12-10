@@ -366,6 +366,7 @@ public final class Holiday: ObservableObject {
 
     /// A timer to the next local midnight, so the phase changes on time in an app that runs
     /// for weeks. A minute's slack is fine; the wake observer covers a Mac asleep at midnight.
+    // idle: once a day, at midnight, with a minute's slack.
     private func scheduleMidnight() {
         midnightTimer?.invalidate()
         let fire = HolidaySeason.nextMidnight(after: now(), calendar: calendar).addingTimeInterval(1)
