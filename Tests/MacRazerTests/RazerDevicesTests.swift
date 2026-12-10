@@ -472,8 +472,6 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.support(pid: 0x0039), .full)
     }
 
-    /// Eduard's read-only Bluetooth test confirmed the battery. DPI and lighting wait for a
-    /// Bluetooth test with its checks. Its dongle has confirmed everything.
     /// A read-only Bluetooth test on 0.12.1 confirmed the battery. DPI and lighting wait for a
     /// Bluetooth test with its checks. Its dongle and cable have confirmed everything.
     func testNagaV3ProBluetooth() {
@@ -484,9 +482,12 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00E9), RazerDevices.maxDPI(pid: 0x00E8))
         XCTAssertEqual(RazerDevices.support(pid: 0x00E9), .partly(works: [.battery], missing: [.dpi, .lighting]))
         XCTAssertFalse(RazerDevices.writesDPI(pid: 0x00E9), "nobody has set its DPI over Bluetooth")
+        XCTAssertTrue(RazerDevices.ask(pid: 0x00E9).needsReport, "a Bluetooth test with its checks can confirm both")
         XCTAssertEqual(RazerDevices.ask(pid: 0x00E9).here, [.dpi, .lighting])
     }
 
+    /// Eduard's read-only Bluetooth test confirmed the battery. DPI and lighting wait for a
+    /// Bluetooth test with its checks. Its dongle has confirmed everything.
     func testCobraProBluetooth() {
         XCTAssertEqual(RazerDevices.connection(pid: 0x00B1), .bluetooth)
         XCTAssertTrue(RazerDevices.hasBattery(pid: 0x00B1))
