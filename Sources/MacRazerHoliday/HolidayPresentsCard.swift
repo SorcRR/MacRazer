@@ -421,7 +421,7 @@ struct HolidayPowerUpTimers: View {
 
     var body: some View {
         let running = powerUps.running(at: holiday.now())
-        if !holiday.stillMode, !running.isEmpty {
+        if holiday.isFestive, !holiday.stillMode, !running.isEmpty {
             if powerUps.isPlaying {
                 // Ticks every second while the time runs; the time is the holiday clock's,
                 // which tests and renders set. Goes when the last one runs out: the power-ups
