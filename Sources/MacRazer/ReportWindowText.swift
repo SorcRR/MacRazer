@@ -43,6 +43,28 @@ func reportWarning(_ text: String) -> some View {
     }
 }
 
+/// A `DisclosureGroup` whose title opens and closes it too. On macOS only the arrow does.
+struct ClickableDisclosure<Content: View>: View {
+    private let title: String
+    private let content: Content
+    @State private var expanded = false
+
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            content
+        } label: {
+            Text(title)
+                .contentShape(Rectangle())
+                .onTapGesture { withAnimation { expanded.toggle() } }
+        }
+    }
+}
+
 func reportRunning(_ text: String) -> some View {
     HStack(spacing: 8) {
         ProgressView().controlSize(.small)

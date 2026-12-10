@@ -324,4 +324,33 @@ final class BluetoothChecksTests: XCTestCase {
         XCTAssertEqual(HIDDevice.pick([cobraPro], preferring: "Gone"), cobraPro, "a name no longer listed")
         XCTAssertNil(HIDDevice.pick([], preferring: "Cobra Pro"))
     }
+
+    private func checked(dpiRestored: Bool, lightsRestored: Bool) -> DeviceReport {
+        var report = DeviceTestSteps.bluetoothReport(
+            name: "Cobra HS", hid: .init(vendorID: 0x068E, productID: 0x00DC, interfaces: []), probe: .init(), capabilities: nil)
+        report.dpi = .init(outcome: .passed, data: .init(original: 800, test: 1600, readBack: 1600, restored: dpiRestored))
+        report.lighting = .init(outcome: .skipped, data: .init(groups: ["LOGO": 4], dimShown: true, redShown: true,
+                                                              restored: lightsRestored))
+        return report
+    }
+
+    /// The checks put back what they find, so after a failed restore a second run would keep
+    /// the test's own DPI or colour.
+    func testTheChecksRepeatOnlyOnceEverythingIsBack() {
+        XCTAssertTrue(DeviceTestModel.canRepeatBluetoothChecks(checked(dpiRestored: true, lightsRestored: true)))
+        XCTAssertFalse(DeviceTestModel.canRepeatBluetoothChecks(checked(dpiRestored: false, lightsRestored: true)))
+        XCTAssertFalse(DeviceTestModel.canRepeatBluetoothChecks(checked(dpiRestored: true, lightsRestored: false)))
+        var oneStage = checked(dpiRestored: false, lightsRestored: true)
+        oneStage.dpi = .init(outcome: .skipped, data: .init(original: 800))
+        XCTAssertTrue(DeviceTestModel.canRepeatBluetoothChecks(oneStage), "one DPI stage: nothing was written")
+    }
+
+    /// A repeat that can't reach the mouse must not leave questions without answers behind.
+    func testARepeatStartsWithoutTheEarlierResults() {
+        let cleared = DeviceTestModel.withoutBluetoothChecks(checked(dpiRestored: true, lightsRestored: true))
+        XCTAssertEqual(cleared.dpi, .init())
+        XCTAssertEqual(cleared.lighting, .init())
+        XCTAssertEqual(cleared.verdict, cleared.currentVerdict())
+        XCTAssertEqual(cleared.device.name, "Cobra HS")
+    }
 }

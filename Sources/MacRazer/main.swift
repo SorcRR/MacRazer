@@ -19,6 +19,9 @@ let args = Array(CommandLine.arguments.dropFirst())
 
 // No arguments → launch the menu bar app. Subcommands → run the CLI diagnostics below.
 if args.isEmpty {
+    // First, so an exception during launch is noted too. Only for a crash report, so not in a
+    // build that can't send one, or once the person has said not to ask.
+    if CrashReporting.isAvailable, CrashLogScanner().isOffering { ExceptionNotes().start() }
     let app = NSApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate
@@ -527,8 +530,17 @@ case "render-leaderboard":
     // `MACRAZER_HOLIDAY_LEADERBOARD=mock` (or `few`, `empty`) and a season date in
     // `MACRAZER_HOLIDAY_DATE`; `joined` plays as a festive name first.
     if args.contains("joined") { HolidayLeaderboard.shared.previewJoin("Frosty Gingerbread") } else { HolidayLeaderboard.shared.previewBoard() }
-    writeHostedPNG(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth),
+    // At a popover's height: a long list scrolls in its own box, so it needs one to fill.
+    // `short` is the shortest a sub-page gets, 560.
+    writeHostedPNG(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth, height: args.contains("short") ? 560 : 760),
                    look: renderLook(args), to: outputPath(args.dropFirst(), default: "leaderboard-preview.png"))
+
+case "render-presents":
+    _ = NSApplication.shared
+    // The presents window. Set `MACRAZER_HOLIDAY_DATE` (Dec 24 to 26 for the boxes),
+    // `MACRAZER_HOLIDAY_PRESENTS=2` to open some and `MACRAZER_HOLIDAY_POWERUP=rush` for a used one.
+    writeHostedPNG(HolidayPresentsView(), look: renderLook(args),
+                   to: outputPath(args.dropFirst(), default: "presents-preview.png"))
 
 case "render-wrapup":
     _ = NSApplication.shared
@@ -552,6 +564,7 @@ case "render-device-test":
     let stages: [String: DeviceTestModel.Stage] = [
         "intro": .intro, "permission": .permission, "identify": .identify, "battery": .battery,
         "dpi": .dpi, "polling": .polling, "lighting": .lighting, "buttons": .buttons, "review": .review,
+        "dpibutton": .dpiButton,
     ]
     let stage = args.dropFirst().compactMap { stages[$0] }.first ?? .intro
     let controller = MouseController()
@@ -571,6 +584,17 @@ case "render-device-test":
             .init(key: .init(pid: 0x007E, locationID: 0x1100000), name: "Razer Mouse Dock", index: 0),
             .init(key: .init(pid: 0x0088, locationID: 0x1200000), name: "Razer Basilisk Ultimate Dongle", index: 1),
         ])
+    }
+    // `dpibutton` is the Bluetooth test's DPI button screen before it starts. `listening` shows it
+    // during the check and `done` after it, with `tap` for a tap alone and `both` for a hold too.
+    if stage == .dpiButton {
+        let tap = args.contains("tap") || args.contains("both"), both = args.contains("both")
+        var events: [DeviceReport.TraceEvent] = []
+        if tap { events += [.init(ms: 1000, report: 4, length: 9, bytes: "040452"), .init(ms: 1055, report: 4, length: 9, bytes: "040400")] }
+        if both { events += [.init(ms: 3000, report: 4, length: 9, bytes: "0404d2"), .init(ms: 4000, report: 4, length: 9, bytes: "040400")] }
+        let phase = DeviceReport.DpiButtonPhase(events: events, askedAt: 0)
+        model.loadPreviewDpiButton(args.contains("done") ? .init(driver: phase, driverWrite: .written, restored: true) : nil,
+                                   heard: args.contains("listening") ? phase.presses : nil)
     }
     // `checkup` shows the intro as the check-up ask opens it.
     if args.contains("checkup") { model.checkup = true }
@@ -799,14 +823,15 @@ case "dpi":
     defer { dev.close() }
     do {
         // Read current DPI first.
-        let before = try DeviceProbe.readDPI(dev).value
+        let oneByte = RazerDevices.usesOneByteDPI(pid: dev.productID)
+        let before = try DeviceProbe.readDPI(dev, oneByte: oneByte).value
         print("Current DPI: x=\(before.x) y=\(before.y)")
 
         // If a value was given, set it and read back to confirm it persisted.
         if let arg = args.dropFirst().first, let x = UInt16(arg) {
             let y = args.dropFirst(2).first.flatMap { UInt16($0) } ?? x
             print("Setting DPI to x=\(x) y=\(y) …")
-            let check = try DeviceProbe.writeDPI(dev, DeviceProbe.DPI(x: x, y: y))
+            let check = try DeviceProbe.writeDPI(dev, DeviceProbe.DPI(x: x, y: y), oneByte: oneByte)
             print("  set status = 0x\(String(check.setResponse.status, radix: 16))")
             let after = check.readBack.value
             print("Read-back DPI: x=\(after.x) y=\(after.y)")
@@ -828,6 +853,10 @@ case "stages":
     // Read (and optionally write) the onboard DPI stage table the mouse's DPI button cycles.
     guard let dev = openDevice() else { exit(1) }
     defer { dev.close() }
+    guard !RazerDevices.usesOneByteDPI(pid: dev.productID) else {
+        print("This model has no DPI stage table MacRazer can read; nothing sent.")
+        exit(2)
+    }
     do {
         let before = try DeviceProbe.readStages(dev).value
         print("Current stages: \(before.stages) (active byte = \(before.activeByte))")
@@ -1043,7 +1072,8 @@ case "devicetest":
         registry: info.map(DeviceReport.Registry.init),
         identify: identify,
         battery: step { DeviceTestSteps.battery($0, expectsBattery: info?.hasBattery) },
-        dpi: step(slotted: true) { DeviceTestSteps.dpi($0, maxProbe: false, singleAxis: RazerDevices.singleAxisDPI(pid: dev.productID)) },
+        dpi: step(slotted: true) { DeviceTestSteps.dpi($0, maxProbe: false, singleAxis: RazerDevices.singleAxisDPI(pid: dev.productID),
+                                                          oneByte: RazerDevices.usesOneByteDPI(pid: dev.productID)) },
         polling: step { DeviceTestSteps.polling($0, usesPollingRate2: RazerDevices.usesPollingRate2(pid: dev.productID)) },
         lighting: step(slotted: true) {
             DeviceTestSteps.lighting($0, sweep: lightSweep, restoreEffect: nil,

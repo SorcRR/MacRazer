@@ -322,6 +322,54 @@ final class RazerCommandsTests: XCTestCase {
         XCTAssertEqual(RazerCommands.parseLowBatteryThreshold(answer), 50, "a value past 25% is shown as held")
     }
 
+    // MARK: One-byte DPI
+
+    /// The reports, from razerchromacommon.c: class 0x04, 0x01 and 0x81, three bytes, no
+    /// storage argument.
+    func testOneByteDPIReports() {
+        let set = RazerCommands.setDPIOneByte(x: 1800, y: 5600)
+        XCTAssertEqual([set.commandClass, set.commandId, set.dataSize], [0x04, 0x01, 0x03])
+        XCTAssertEqual(Array(set.arguments.prefix(4)), [68, 211, 0, 0])
+        let get = RazerCommands.getDPIOneByte()
+        XCTAssertEqual([get.commandClass, get.commandId, get.dataSize], [0x04, 0x81, 0x03])
+        XCTAssertTrue(get.arguments.allSatisfy { $0 == 0 })
+        let back = RazerCommands.parseDPIOneByte(set)
+        XCTAssertEqual([back.x, back.y], [1800, 5600])
+    }
+
+    /// Every DPI sends the byte OpenRazer's `int(round(dpi / 6750 * 255, 2))` would.
+    func testOneByteDPISendsOpenRazersByte() {
+        for dpi in 0...7000 {
+            let clamped = Double(min(max(dpi, 100), 6750))
+            let expected = UInt8((clamped / 6750 * 255 * 100).rounded() / 100)
+            XCTAssertEqual(RazerCommands.dpiByte(from: UInt16(dpi)), expected, "\(dpi) DPI")
+        }
+        XCTAssertEqual(RazerCommands.dpiByte(from: 45000), 255)
+    }
+
+    /// Putting back a DPI that was read must not move it, and a slider step must read back as
+    /// itself, or the poll would clear the active profile.
+    func testOneByteDPIRoundTrips() {
+        for byte in UInt8(3)...255 {
+            XCTAssertEqual(RazerCommands.dpiByte(from: RazerCommands.dpi(fromByte: byte)), byte)
+        }
+        for dpi in stride(from: UInt16(100), through: 6750, by: 50) {
+            XCTAssertEqual(RazerCommands.landedDPI(dpi, oneByte: true), dpi)
+        }
+        XCTAssertEqual(RazerCommands.dpi(fromByte: 0), 0, "no reading")
+        XCTAssertEqual(RazerCommands.dpi(fromByte: 46), 1218, "no multiple of 50 here")
+        XCTAssertEqual(RazerCommands.landedDPI(1234, oneByte: true), 1218)
+        XCTAssertEqual(RazerCommands.landedDPI(1234, oneByte: false), 1234)
+    }
+
+    func testDPICommandPicksTheMousesOwn() {
+        XCTAssertEqual(RazerCommands.dpiWrite(x: 800, y: 900, oneByte: false).serialized(),
+                       RazerCommands.setDPI(x: 800, y: 900).serialized())
+        XCTAssertEqual(RazerCommands.dpiRead(oneByte: false).report.commandId, 0x85)
+        XCTAssertEqual(RazerCommands.dpiWrite(x: 800, y: 900, oneByte: true).commandId, 0x01)
+        XCTAssertEqual(RazerCommands.dpiRead(oneByte: true).report.commandId, 0x81)
+    }
+
     func testBrightnessConversions() {
         XCTAssertEqual(RazerCommands.brightnessRaw(fromPercent: 0), 0)
         XCTAssertEqual(RazerCommands.brightnessRaw(fromPercent: 100), 255)

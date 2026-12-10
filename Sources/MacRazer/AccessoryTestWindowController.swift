@@ -23,7 +23,7 @@ final class AccessoryTestWindowController: NSObject, AppWindowPresenter, NSWindo
     func show() {
         if window == nil {
             let root = AccessoryTestView(model: model, onClose: { [weak self] in self?.window?.close() })
-            let hosting = NSHostingController(rootView: root)
+            let hosting = WindowHostingController(rootView: root)
             hosting.sizingOptions = [.preferredContentSize]
             let w = NSWindow(contentViewController: hosting)
             w.styleMask = [.titled, .closable]

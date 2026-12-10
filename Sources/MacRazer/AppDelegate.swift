@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         onClosed: { [weak self] in self?.autoInstallIfEnabled() })
     private let usageStats = UsageStats.shared
     private lazy var holidayWrapUpWindow = HolidayWrapUpWindowController()
+    private lazy var holidayPresentsWindow = HolidayPresentsWindowController()
     /// The details it offers are the mice the usage stats see, which they know whether or
     /// not stats are on.
     private lazy var issueReportWindow = IssueReportWindowController(model: IssueReportModel(details: {
@@ -114,12 +115,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// Catches a window that was already open behind another app being brought back, which
     /// `windowsBeforePopover` alone cannot see.
     private var windowRequested = false
+    /// The last of the app's own windows clicked while the popover was open
+    /// (`watchForWindowClicks`).
+    private weak var clickedWindow: NSWindow?
+    private var windowClickMonitor: Any?
     /// Every window, including system panels, already on screen when the popover opened, so
     /// its close can tell whether it led somewhere new. The colour picker's panel is the case
     /// that needs it: it is not one of the app's windows and does not go through `present`.
     private var windowsBeforePopover: Set<ObjectIdentifier> = []
     /// True while the right-click menu is being tracked.
     private var appMenuOpen = false
+    /// The menu bar icon is being let go of after its menu. See `endStatusItemPress`.
+    private var endingStatusItemPress = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Razer HID devices enumerate as a keyboard/mouse, so macOS gates opening them behind
@@ -294,8 +301,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             if self.popover.isShown { self.popover.performClose(nil) }
             self.present(self.holidayWrapUpWindow)
         }
+        // The popover's presents line: the presents and their power-ups in their own window.
+        HolidayPresents.shared.onShowWindow = { [weak self] in
+            guard let self else { return }
+            if self.popover.isShown { self.popover.performClose(nil) }
+            self.present(self.holidayPresentsWindow)
+        }
 
         controller.start()
+        // Only after a crash in the device test's DPI button check.
+        if DpiButtonLeftover.name() != nil { deviceTestWindow.model.recoverLeftoverMode() }
 
         // Instant plug/unplug detection via IOKit; polling remains the fallback for the
         // wireless-sleep case where the dongle stays present.
@@ -471,6 +486,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // three hours fires a moment before the throttle opens, because the check it follows
         // finished a little after it started, and so waited a whole extra period each time.
         // A timer also stops counting while the Mac sleeps.
+        // idle: every 15 min, and each tick only asks whether a check is due.
         let timer = Timer(timeInterval: 15 * 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.checkOnlineIfDue()
@@ -536,6 +552,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     // MARK: - Click handling
 
     @objc private func statusItemClicked() {
+        // The release posted by `endStatusItemPress`, not a click.
+        guard !endingStatusItemPress else { return }
         let event = NSApp.currentEvent
         if StatusItemClick.opensMenu(eventType: event?.type,
                                      pressedButtons: NSEvent.pressedMouseButtons,
@@ -560,6 +578,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                 appBeforePopover = front
             }
             windowRequested = false
+            watchForWindowClicks()
             windowsBeforePopover = Set(NSApp.windows.filter(\.isVisible).map(ObjectIdentifier.init))
             // Show first (instant), then kick off the refresh so the open never waits on IO.
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -663,10 +682,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             menu.popUp(positioning: nil, at: origin, in: button)
         }
         appMenuOpen = false
+        endStatusItemPress()
         // Tracking is over, so the choice is made: reopening the popover, opening a window, or
         // nothing. Deferred a turn for the same reason as `popoverDidClose`: the answer is read
         // after the chosen item has acted, rather than raced against it.
         DispatchQueue.main.async { [weak self] in self?.returnFocusAfterPopover() }
+    }
+
+    /// Lets go of the menu bar icon after its right-click menu. The menu opens on the press and
+    /// takes the release itself, so the icon went on waiting for one and swallowed the next
+    /// click anywhere in the app: the first button pressed in a window opened from the menu did
+    /// nothing. The icon answers the posted release with one more action, which
+    /// `statusItemClicked` leaves alone.
+    private func endStatusItemPress() {
+        guard let window = statusItem.button?.window,
+              let release = NSEvent.mouseEvent(with: .rightMouseUp, location: .zero, modifierFlags: [],
+                                               timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil,
+                                               eventNumber: 0, clickCount: 1, pressure: 0) else { return }
+        endingStatusItemPress = true
+        NSApp.postEvent(release, atStart: true)
+        // The default mode only: the icon waits in the event tracking mode, so this runs once
+        // it has stopped waiting.
+        RunLoop.main.perform(inModes: [.default]) { [weak self] in
+            MainActor.assumeIsolated { self?.endingStatusItemPress = false }
+        }
     }
 
     private func appMenuStatusTitle() -> String {
@@ -683,7 +723,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             await updateChecker.checkForUpdatesNow(userRequested: true)
             // Open the popover either way: with an update it shows the card, without one it
             // shows the version in the footer — both answer "am I up to date?".
-            if !popover.isShown { togglePopover() }
+            // From the run loop, not this task: showing a popover can raise an exception, and one
+            // that unwinds through a task makes a later main-actor check crash. See
+            // `ExceptionNoteInstall`.
+            AppRelaunch.onMainRunLoop {
+                if !self.popover.isShown { self.togglePopover() }
+            }
         }
     }
     @objc private func openRemap() { present(remapWindow) }
@@ -708,7 +753,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         let windows: [AppWindowPresenter] = [remapWindow, permissionsWindow, aboutWindow, settingsWindow,
                                              updatedWindow, deviceTestWindow, accessoryTestWindow, crashReportWindow,
                                              usageStatsWindow, supportPromptWindow, issueReportWindow,
-                                             holidayWrapUpWindow]
+                                             holidayWrapUpWindow, holidayPresentsWindow]
         return windows.contains { $0.isVisible }
     }
 
@@ -797,6 +842,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// device test, a crash report or the popover. A new install opens onto the setup window,
     /// and stats are the last thing anyone wants to be asked before the app even works.
     private func askAboutUsageStats() {
+        // idle: only until the question is asked; a few property reads every 3 s.
         let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.askAboutUsageStatsIfClear() }
         }
@@ -837,6 +883,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // A timer for the moment, not the mouse: "clear" (no window, popover or menu) changes
         // without any event this could hang off. Each tick is a few property reads; the
         // device list it needs is kept current by the plug monitor instead.
+        // idle: a few property reads every 5 s, with slack; no device, network or disk work.
         let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.askForDeviceTestIfClear() }
         }
@@ -993,6 +1040,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     func popoverDidClose(_ notification: Notification) {
         controller.setPopoverVisible(false)
         HolidayPopover.didClose()
+        // The click that closed it, if it landed on one of the app's windows: the monitor may
+        // not have seen it yet, depending on which runs first. Only a fresh one: a close from
+        // code can come long after the last click.
+        if let event = NSApp.currentEvent, ProcessInfo.processInfo.systemUptime - event.timestamp < 0.5 {
+            noteWindowClick(event)
+        }
         // An update found while the popover was open was deliberately left alone; now that
         // it's closed, the restart is no longer disruptive — unless the close was on the way
         // to opening Settings, in which case relaunching would take that window with it.
@@ -1007,14 +1060,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             // Same reasoning decides focus: by now the window the close was for has come up,
             // or it has not.
             self?.returnFocusAfterPopover()
+            self?.stopWatchingForWindowClicks()
         }
     }
 
     // MARK: - Popover focus
 
+    /// Notes a click on one of the app's windows while the popover is open. Which window is key
+    /// afterwards can't tell: AppKit also makes an open one key after Esc. The popover and the
+    /// menu bar icon have no title bar, so a click on those doesn't count.
+    private func watchForWindowClicks() {
+        clickedWindow = nil
+        guard windowClickMonitor == nil else { return }
+        windowClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            MainActor.assumeIsolated { self?.noteWindowClick(event) }
+            return event
+        }
+    }
+
+    private func noteWindowClick(_ event: NSEvent?) {
+        guard let event, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
+              let window = event.window, window.styleMask.contains(.titled) else { return }
+        clickedWindow = window
+    }
+
+    /// Stops `watchForWindowClicks` once the popover's close has been decided. Not in
+    /// `popoverDidClose` itself: a click on a window closes the popover on that same mouse-down,
+    /// possibly before the monitor has seen it. Removed there, the monitor could miss the very
+    /// click that said to stay, and the window went behind the app from before. Left on if the
+    /// popover is open again.
+    private func stopWatchingForWindowClicks() {
+        guard !popover.isShown, let windowClickMonitor else { return }
+        NSEvent.removeMonitor(windowClickMonitor)
+        self.windowClickMonitor = nil
+    }
+
     /// Hands keyboard focus back to the app the user was in, when the popover session is over
     /// and nothing says to stay. Called a turn after each way that session can end: the popover
     /// closing, and the right-click menu finishing. See `PopoverFocusReturn` for the rules.
+    // idle: only while a click is held after the popover closes, every 0.2 s until it's let go.
     private func returnFocusAfterPopover() {
         let previous = appBeforePopover.flatMap { $0.isTerminated ? nil : $0 }
         let popoverWindow = popover.contentViewController?.view.window
@@ -1027,6 +1111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                                                             control: NSEvent.modifierFlags.contains(.control)),
             popoverShown: popover.isShown,
             windowOpened: windowRequested || somethingNewOnScreen,
+            // Still there: an alert answered along the way is gone, and leaves nowhere to stay.
+            windowClicked: clickedWindow?.isVisible == true,
             appIsActive: NSApp.isActive,
             hasPreviousApp: previous != nil))
         switch verdict {
@@ -1120,6 +1206,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // holding the quit for the full time limit.
         let sendFirst = leaderboard.hasSomethingToSend && wasOnline != false
         guard mouse.running || accessory.running || sendFirst else { return .terminateNow }
+        // The DPI button check waits for presses: stop waiting, so it puts the mode back now.
+        mouse.finishDpiButtonListening()
         mouse.whenIdle {
             accessory.whenIdle {
                 if sendFirst {
@@ -1133,6 +1221,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // Power-up time played with the popover open, kept as it is now.
+        HolidayPowerUps.shared.flush()
         // A quit or an update's relaunch during a gesture hold: cancel its open swipe, or the
         // Dock stays halfway between two Spaces until the next swipe. Posted at once; the
         // repeats of an end (`DockSwipePoster.endRepeats`) won't come after the app is gone.

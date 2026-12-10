@@ -122,6 +122,21 @@ final class RazerAccessoriesTests: XCTestCase {
         XCTAssertEqual(AccessoryKind.dock.label, "Dock")
     }
 
+    /// The Mouse Dock Chroma as OpenRazer drives it: 0x3F on ZERO_LED, no wave. Its PID is
+    /// the light ring only, so it's a dock accessory and never a mouse. Every effect it has
+    /// was seen on hardware.
+    func testMouseDockChromaFollowsOpenRazer() throws {
+        let dock = try XCTUnwrap(RazerAccessories.info(pid: 0x007E))
+        XCTAssertEqual(dock.kind, .dock)
+        XCTAssertEqual(dock.transactionId, 0x3F)
+        XCTAssertEqual(dock.effectLed, Razer.zeroLed)
+        XCTAssertEqual(dock.brightnessLed, Razer.zeroLed)
+        XCTAssertEqual(dock.effects, [.staticColor, .breathing, .spectrum, .off])
+        XCTAssertFalse(dock.supports(.wave))
+        for effect in dock.effects { XCTAssertTrue(dock.isTested(effect), effect.rawValue) }
+        XCTAssertNil(RazerDevices.known.first { $0.pid == 0x007E }, "the dock is not a mouse")
+    }
+
     /// The Huntsman Mini, both layouts, as OpenRazer drives it: like the Cynosa Chroma, 0x3F
     /// on BACKLIGHT_LED. The US layout passed a lighting test; the JP one is untested, so its
     /// card offers the test.

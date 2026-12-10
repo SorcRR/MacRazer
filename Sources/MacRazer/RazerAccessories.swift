@@ -161,6 +161,18 @@ enum RazerAccessories {
         .init(pid: 0x0F52, name: "Razer Thunderbolt 5 Dock Chroma", kind: .dock, verified: true, transactionId: 0x1F,
               effectLed: Razer.zeroLed, brightnessLed: Razer.zeroLed,
               untestedEffects: [.breathing, .spectrum, .wave, .off]),
+        // Mouse Dock Chroma, the Viper Ultimate's charging dock. Its own USB device: the
+        // mouse's receiver sits inside it as a separate 0x007B, so this PID is only the light
+        // ring. OpenRazer (`razeraccessory_driver.c`) sends every effect and the brightness
+        // with 0x3F on ZERO_LED, and gives it no wave. It never reads the brightness back
+        // (it returns the last value it set).
+        //
+        // Hardware-verified 2026-12-07 (macOS 27.3, from the popover's card): static, breathing,
+        // spectrum and off all showed on the ring, and the brightness slider dimmed it and
+        // brought it back, with 0x3F on ZERO_LED.
+        .init(pid: 0x007E, name: "Razer Mouse Dock Chroma", kind: .dock, verified: true, transactionId: 0x3F,
+              effectLed: Razer.zeroLed, brightnessLed: Razer.zeroLed,
+              effects: LightingEffect.allCases.filter { $0 != .wave }),
     ]
 
     private static func keyboard(_ pid: Int, _ name: String, verified: Bool = false,

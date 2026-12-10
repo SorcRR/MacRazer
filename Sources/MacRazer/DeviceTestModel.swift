@@ -14,7 +14,7 @@ import IOKit.hid
 @MainActor
 final class DeviceTestModel: ObservableObject {
     enum Stage: Int, Comparable {
-        case intro, permission, bluetooth, identify, battery, dpi, polling, lighting, buttons, review
+        case intro, permission, bluetooth, dpiButton, identify, battery, dpi, polling, lighting, buttons, review
         static func < (a: Stage, b: Stage) -> Bool { a.rawValue < b.rawValue }
     }
 
@@ -118,7 +118,7 @@ final class DeviceTestModel: ObservableObject {
             }
         }
     }
-    /// The run is the Bluetooth test, whose steps are its own screen, then the button step.
+    /// The run is the Bluetooth test, whose steps are its own screen, the DPI button, then the button step.
     @Published private(set) var bluetoothRun = false
     /// The Bluetooth test's DPI and lighting checks ran (`startBluetoothChecks`), so its
     /// screen asks the lighting questions instead of offering them.
@@ -126,6 +126,16 @@ final class DeviceTestModel: ObservableObject {
     /// Why the last try at the checks couldn't reach the mouse, shown with the offer to try
     /// again. Nil once they ran, or before any try.
     @Published private(set) var bluetoothChecksProblem: String?
+    /// The DPI button check is going on now (DeviceTestDpiButton.swift).
+    @Published private(set) var dpiButtonRunning = false
+    /// It's listening: time to press. Before and after that, it's talking to the mouse.
+    @Published private(set) var dpiButtonListening = false
+    /// What it has heard so far, so the screen answers each press.
+    @Published private(set) var dpiButtonPresses = DeviceReport.DpiButtonPresses()
+    /// Why the last try at it got nowhere, shown with the offer to try again.
+    @Published private(set) var dpiButtonProblem: String?
+    /// Signalled to end the listening early: Done, or the window closing.
+    private var dpiButtonStop = DispatchSemaphore(value: 0)
     @Published var comment = ""
     /// Which mouse sits on the dock or mat under test. Its PID is the dock's, so the report
     /// can't tell otherwise. Sent as the first line of the comment.
@@ -261,11 +271,15 @@ final class DeviceTestModel: ObservableObject {
     private var testedPID: Int? { previewPID ?? controller.deviceID }
     /// The steps this run is limited to, or nil for the full test. Set by "Test what's missing".
     @Published private(set) var focus: [RazerFeature]?
-    /// The screens a focused run passes over.
-    var skippedStages: Set<Stage> { DeviceTestFlow.skipped(focus: focus) }
+    /// The screens this run passes over: a focused run's, and the DPI button's on a mouse that can't have it.
+    var skippedStages: Set<Stage> {
+        let skipped = DeviceTestFlow.skipped(focus: focus)
+        // Counted until the reads say whether the mouse can have it.
+        return report.map(DeviceTestSteps.offersDpiButtonCheck) == false ? skipped.union([.dpiButton]) : skipped
+    }
     /// The stages the progress bar and the step count show for this run.
     var visibleSteps: [Stage] {
-        bluetoothRun ? [.bluetooth, .buttons, .review] : Self.steps.filter { !skippedStages.contains($0) }
+        (bluetoothRun ? [.bluetooth, .dpiButton, .buttons, .review] : Self.steps).filter { !skippedStages.contains($0) }
     }
     /// What a step left out of a focused run records, so the report doesn't read as if the
     /// person skipped it.
@@ -547,6 +561,7 @@ final class DeviceTestModel: ObservableObject {
         guard !running else { return }
         bluetoothChecksRan = false
         bluetoothChecksProblem = nil
+        dpiButtonProblem = nil
         guard let mouse = HIDDevice.bluetoothRazerMouse(preferring: name) else {
             blocker = Self.unavailable()
             return
@@ -568,7 +583,10 @@ final class DeviceTestModel: ObservableObject {
         bluetoothRunning = true
         defer { running = false }
         await controller.releaseBluetoothForDeviceTest()
-        let result = await Task.detached { DeviceTestSteps.bluetoothTest(name: name) }.value
+        let result = await Task.detached {
+            if DpiButtonLeftover.name() == name { Self.recoverLeftover(name) }
+            return DeviceTestSteps.bluetoothTest(name: name)
+        }.value
         bluetoothRunning = false
         // Closed and reset while it ran: the result is for a window that has moved on.
         if stage == .bluetooth { report = result }
@@ -585,18 +603,44 @@ final class DeviceTestModel: ObservableObject {
             && report.map(DeviceTestSteps.offersBluetoothChecks) == true
     }
 
+    /// The checks can run again, for someone who looked away while the lights changed.
+    var offersBluetoothChecksAgain: Bool {
+        stage == .bluetooth && !running && bluetoothChecksRan && report.map(Self.canRepeatBluetoothChecks) == true
+    }
+
+    /// Only once everything was put back: the checks return the mouse to what they find, so
+    /// after a failed restore a second run would keep the test's own values.
+    nonisolated static func canRepeatBluetoothChecks(_ report: DeviceReport) -> Bool {
+        // No test DPI: nothing was written, so there was nothing to put back.
+        let dpiBack = report.dpi.data.map { $0.test == nil || $0.restored } ?? true
+        return dpiBack && report.lighting.data?.restored != false
+    }
+
+    nonisolated static func withoutBluetoothChecks(_ report: DeviceReport) -> DeviceReport {
+        var report = report
+        report.dpi = .init()
+        report.lighting = .init()
+        report.verdict = report.currentVerdict()
+        return report
+    }
+
     /// The DPI and lighting checks over Bluetooth (`DeviceTestSteps.bluetoothChecks`), on the
     /// person's word: they write to the mouse, and the lights need watching.
     func startBluetoothChecks() {
-        guard offersBluetoothChecks, let report else { return }
+        guard offersBluetoothChecks || offersBluetoothChecksAgain, let report else { return }
         let name = report.device.name
         let stagesAnswered = DeviceTestSteps.stagesAnswered(report)
         if !sessionOpen {
             controller.beginDeviceTest()
             sessionOpen = true
         }
+        // Now, not once the task starts: a second click before then would start a second run.
+        running = true
         bluetoothChecksRan = true
         bluetoothChecksProblem = nil
+        // An earlier run's results go: if this one can't reach the mouse, its questions are off
+        // the screen and their missing answers would hold up Next.
+        self.report = Self.withoutBluetoothChecks(report)
         dimmed = nil
         turnedRed = nil
         Task { await runBluetoothChecks(name: name, stagesAnswered: stagesAnswered) }
@@ -628,6 +672,125 @@ final class DeviceTestModel: ObservableObject {
             }
         }
         endSession()
+    }
+
+    // MARK: - The DPI button over Bluetooth
+
+    /// Whether the check can start: it hasn't run, or may run again. Its screen comes after the
+    /// DPI and lighting checks, so a link this costs can't take their results with it.
+    var offersDpiButtonCheck: Bool {
+        stage == .dpiButton && !running && report.map(DeviceTestSteps.offersDpiButtonCheck) == true
+            && report?.dpiButton?.canRepeat != false
+    }
+
+    nonisolated static let dpiButtonNeedsAccess = "MacRazer needs Input Monitoring to hear the buttons. Allow it in System Settings, then reopen MacRazer and run the Bluetooth test again."
+    nonisolated static let dpiButtonNotHeard = "MacRazer couldn't listen to your mouse, so nothing was changed. If you just allowed Input Monitoring, reopen MacRazer and run the Bluetooth test again."
+
+    func startDpiButtonCheck() {
+        guard offersDpiButtonCheck, let report else { return }
+        dpiButtonProblem = nil
+        guard Self.inputMonitoringGranted else {
+            permissions.grantInputMonitoring()
+            dpiButtonProblem = Self.dpiButtonNeedsAccess
+            return
+        }
+        // Listening before anything is written: driver mode with no way to hear is no use.
+        let stop = DispatchSemaphore(value: 0)
+        let recorder = DpiButtonRecorder(onPresses: { [weak self] presses in
+            Task { @MainActor in
+                // Not an earlier check's, or an older count that arrives late.
+                guard let self, self.dpiButtonStop === stop,
+                      presses.taps + presses.holds > self.dpiButtonPresses.taps + self.dpiButtonPresses.holds else { return }
+                self.dpiButtonPresses = presses
+            }
+        })
+        let capture = DpiButtonCapture()
+        guard capture.start(vendorID: report.device.vendorID, productID: report.device.productID, recorder: recorder) else {
+            dpiButtonProblem = Self.dpiButtonNotHeard
+            return
+        }
+        if !sessionOpen {
+            controller.beginDeviceTest()
+            sessionOpen = true
+        }
+        dpiButtonStop = stop
+        dpiButtonRunning = true
+        dpiButtonPresses = .init()
+        dpiButtonListening = false
+        running = true
+        bluetoothRunning = true
+        Task { await runDpiButton(name: report.device.name, pid: report.device.productID, recorder: recorder, capture: capture) }
+    }
+
+    /// Done: stop listening now rather than when the time is up.
+    func finishDpiButtonListening() { dpiButtonStop.signal() }
+
+    private func runDpiButton(name: String, pid: Int, recorder: DpiButtonRecorder, capture: DpiButtonCapture) async {
+        await controller.releaseBluetoothForDeviceTest()
+        let stop = dpiButtonStop
+        // `MouseController` looks after the mode of a mouse with private keys.
+        let keepsLeftover = RazerDevices.dpiButtonPrivateKeys(pid: pid) == nil
+        let wait: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor in self?.dpiButtonListening = true }
+            _ = stop.wait(timeout: .now() + DeviceTestSteps.dpiButtonSeconds)
+            Task { @MainActor in self?.dpiButtonListening = false }
+        }
+        let (data, error) = await Task.detached { () -> (DeviceReport.DpiButtonData?, String?) in
+            let (result, error, dropped) = BluetoothProbe.check(hidName: name, onUnsolicited: recorder.heardOverService) {
+                DeviceTestSteps.dpiButtonDriver($0, recorder: recorder, beforeWrite: {
+                    if keepsLeftover { DpiButtonLeftover.mark(name) }
+                }, wait: wait)
+            }
+            guard var result else { return (nil, error) }
+            result.phase.linkDropped = dropped
+            let data = DeviceReport.DpiButtonData(driver: result.phase, driverWrite: result.write, restored: result.restored)
+            if keepsLeftover, let restored = result.restored {
+                if restored { DpiButtonLeftover.clear() } else { DpiButtonLeftover.mark(name) }
+            }
+            return (data, nil)
+        }.value
+        capture.stop()
+        bluetoothRunning = false
+        running = false
+        dpiButtonRunning = false
+        dpiButtonListening = false
+        // Closed and reset while it ran: the result is for a window that has moved on.
+        if stage == .dpiButton, report != nil {
+            if let data {
+                let kept = data.following(report?.dpiButton)
+                if data.driverWrite == .unreadable, kept.driverWrite != .unreadable {
+                    dpiButtonProblem = "This time your mouse didn't answer, so nothing was changed. Wake it and try again."
+                }
+                report?.dpiButton = kept
+            } else {
+                dpiButtonProblem = "MacRazer couldn't reach your mouse, so nothing was changed. " + (error ?? "")
+            }
+        }
+        endSession()
+    }
+
+    /// Puts back normal mode on a mouse an earlier run may have left in driver mode. Blocks.
+    nonisolated private static func recoverLeftover(_ name: String) {
+        if BluetoothProbe.check(hidName: name, DeviceTestSteps.recoverNormalMode).result == true { DpiButtonLeftover.clear() }
+    }
+
+    /// At launch: MacRazer quit or crashed while a mouse was in driver mode for the check. The
+    /// app's own connection is closed for it, as for a test: with both open, the probe's reads
+    /// go unanswered. A mouse that isn't connected is left for the next launch or Bluetooth test.
+    func recoverLeftoverMode() {
+        guard !running, !sessionOpen, let name = DpiButtonLeftover.name(),
+              HIDDevice.bluetoothRazerMice().contains(where: { $0.name == name }) else { return }
+        controller.beginDeviceTest()
+        sessionOpen = true
+        running = true
+        bluetoothRunning = true
+        Task {
+            await controller.releaseBluetoothForDeviceTest()
+            await Task.detached { Self.recoverLeftover(name) }.value
+            bluetoothRunning = false
+            running = false
+            endSession()
+        }
     }
 
     // MARK: - Steps
@@ -772,7 +935,10 @@ final class DeviceTestModel: ObservableObject {
     func runDPI() async {
         let probe = maxProbe
         let singleAxis = testedPID.map(RazerDevices.singleAxisDPI(pid:)) ?? false
-        await run(\.dpi, slotted: true) { DeviceTestSteps.dpi($0, maxProbe: probe, singleAxis: singleAxis) }
+        let oneByte = testedPID.map(RazerDevices.usesOneByteDPI(pid:)) ?? false
+        await run(\.dpi, slotted: true) {
+            DeviceTestSteps.dpi($0, maxProbe: probe, singleAxis: singleAxis, oneByte: oneByte)
+        }
     }
 
     func runPolling() async {
@@ -786,9 +952,20 @@ final class DeviceTestModel: ObservableObject {
         testedPID.map { RazerDevices.info(pid: $0)?.hasLighting == true && !RazerDevices.hasBrightness(pid: $0) } ?? false
     }
 
+    /// The setting the red check goes back to, or nil to leave the red out. A light with one
+    /// colour of its own (`fixedColor`, like the DeathAdder Essential's green) can't show red,
+    /// so its test is the dim alone. Asking about red there only fails a mouse that works.
+    nonisolated static func redCheckRestore(pid: Int?, restore: [RazerReport]?) -> [RazerReport]? {
+        guard let pid, RazerDevices.fixedColor(pid: pid) else { return restore }
+        return nil
+    }
+
+    /// A light with one colour of its own gets the dim alone (see `redCheckRestore`).
+    var fixedColorLighting: Bool { testedPID.map(RazerDevices.fixedColor(pid:)) ?? false }
+
     func runLighting() async {
         let sweep = lightSweep
-        let restore = controller.lightingRestoreReports(pid: testedPID)
+        let restore = Self.redCheckRestore(pid: testedPID, restore: controller.lightingRestoreReports(pid: testedPID))
         // Red on every zone the tested mouse takes effects on, as the popover sends them.
         let red = RazerCommands.effect(.staticColor, color: RGB(r: 255, g: 0, b: 0),
                                        leds: RazerDevices.effectLeds(pid: testedPID))
@@ -948,15 +1125,17 @@ final class DeviceTestModel: ObservableObject {
     private func startStateWatch() {
         stateWatch?.cancel()
         let standard = standardId, matrix = matrixId, overrides = overrides, activeSlot = activeSlot
+        let oneByte = testedPID.map(RazerDevices.usesOneByteDPI(pid:)) ?? false
         stateWatch = Task { [weak self] in
             var last: (dpi: Int?, slot: Int?)?
             var silentRounds = 0
+            // idle: only in the device test's button step; ends after a few silent rounds or when cancelled.
             while !Task.isCancelled, silentRounds < Self.silentRoundsBeforeStopping {
                 guard let controller = self?.controller, let ms = self?.buttonStepMs else { return }
                 let state = try? await controller.runDeviceTestStep { device in
                     DeviceTestSteps.mouseState(FixedTransactionChannel(base: device, standard: standard,
                                                                        matrix: matrix, overrides: overrides),
-                                               activeSlot: activeSlot)
+                                               activeSlot: activeSlot, oneByteDPI: oneByte)
                 }
                 guard !Task.isCancelled, let self else { return }
                 if let state, state.dpi != nil || state.slot != nil {
@@ -1133,6 +1312,9 @@ final class DeviceTestModel: ObservableObject {
 
     /// Back to the start, for the next time the window opens.
     func reset() {
+        // Ends the listening, so a mouse in driver mode goes back to normal now.
+        finishDpiButtonListening()
+        dpiButtonProblem = nil
         endSession()
         stage = .intro
         checkup = false
@@ -1184,6 +1366,19 @@ extension DeviceTestModel {
     /// registry doesn't know.
     /// For `render-device-test intro razer-software`.
     func loadPreviewRazerSoftware(_ names: [String]) { razerSoftware = names }
+
+    /// For `render-device-test dpibutton`: what the check recorded, or `heard` while it listens.
+    func loadPreviewDpiButton(_ data: DeviceReport.DpiButtonData?, heard: DeviceReport.DpiButtonPresses? = nil) {
+        bluetoothRun = true
+        bluetoothChecksRan = true
+        report?.device.connection = .bluetooth
+        report?.bluetooth = .init(services: [BLEProtocol.serviceUUID], razerService: true)
+        report?.dpiButton = data
+        dpiButtonPresses = heard ?? .init()
+        dpiButtonRunning = heard != nil
+        dpiButtonListening = heard != nil
+        running = heard != nil
+    }
 
     func loadPreview(_ stage: Stage, pid: Int, ranSteps: Bool) {
         previewPID = pid
@@ -1246,7 +1441,8 @@ enum DeviceTestFlow {
         case .lighting: return .buttons
         // The Bluetooth test has a button step too: side buttons that go unheard over
         // Bluetooth are what it most needs to show.
-        case .bluetooth: return .buttons
+        case .bluetooth: return .dpiButton
+        case .dpiButton: return .buttons
         case .buttons: return .review
         case .intro, .permission, .review: return nil
         }
@@ -1254,7 +1450,7 @@ enum DeviceTestFlow {
 
     /// `identifyRan` is false when the test went straight to Review without Input Monitoring:
     /// there are no steps behind it to go back to. `bluetooth` is the Bluetooth test, whose
-    /// button step follows its own screen.
+    /// button step follows its own screens.
     static func back(from stage: DeviceTestModel.Stage, identifyRan: Bool,
                      bluetooth: Bool = false) -> DeviceTestModel.Stage? {
         switch stage {
@@ -1262,7 +1458,8 @@ enum DeviceTestFlow {
         case .dpi: return .battery
         case .polling: return .dpi
         case .lighting: return .polling
-        case .buttons: return bluetooth ? .bluetooth : .lighting
+        case .dpiButton: return .bluetooth
+        case .buttons: return bluetooth ? .dpiButton : .lighting
         case .review: return identifyRan || bluetooth ? .buttons : nil
         case .intro, .permission, .bluetooth, .identify: return nil
         }
