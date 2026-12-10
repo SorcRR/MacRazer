@@ -37,9 +37,11 @@ struct ScreenState: Equatable {
 
 /// Whether anyone can see the screens: awake, unlocked and this user's session in front. Each
 /// part is set by its own notification. The system's session dictionary is read at launch (a
-/// launch behind the lock screen gets no lock notification) and again on every wake, so a
-/// lost unlock corrects itself. Its lock key is private and only there while locked: no key
-/// in a dictionary that's there means unlocked; no dictionary, the notifications decide.
+/// launch behind the lock screen gets no lock notification) and again on every wake, where a
+/// locked screen says so. Its lock key is private and only there while locked, so only a
+/// "locked" counts: a missing key changes nothing and the notifications decide. Should a macOS
+/// drop the key, the worst is a missed unlock leaving the game still until the next lock and
+/// unlock, never one running behind the lock screen.
 @MainActor
 final class ScreenWatch {
     /// Called after each notification, with whether the screens are seen now. The game keeps
@@ -79,16 +81,13 @@ final class ScreenWatch {
     var lit: Bool { state.lit }
 
     private static var session: [String: Any]? { CGSessionCopyCurrentDictionary() as? [String: Any] }
-    /// Nil when the system doesn't say. The key is there only while locked.
-    private static var sessionLocked: Bool? {
-        guard let session else { return nil }
-        return session["CGSSessionScreenIsLocked"] as? Bool ?? false
-    }
+    /// True when the system says the screen is locked.
+    private static var sessionLocked: Bool { session?["CGSSessionScreenIsLocked"] as? Bool ?? false }
     private static var onConsole: Bool { session?[kCGSessionOnConsoleKey as String] as? Bool ?? true }
 
-    /// At launch and on a wake, by then settled: the system's word on the lock, when it has one.
+    /// At launch and on a wake, by then settled: locked if the system says so.
     private static func recheckLock(_ state: inout ScreenState) {
-        if let locked = sessionLocked { state.locked = locked }
+        if sessionLocked { state.locked = true }
     }
 
     private func watch(_ center: NotificationCenter, _ name: Notification.Name,
