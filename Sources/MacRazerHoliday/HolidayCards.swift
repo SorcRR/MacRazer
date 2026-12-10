@@ -145,10 +145,11 @@ public struct HolidayScoreLine: View {
                     }
                 }
                 .padding(.horizontal, 4)
-            } else if game.canPlay {
+            } else if holiday.isFestive, !holiday.stillMode, !holiday.bannerInLayout {
                 // Not while the first-open banner waits for an answer, and not in still mode
                 // (Reduce Motion, Low Power): no characters to catch then. A present used
-                // before the first catch still shows its countdown.
+                // before the first catch still shows its countdown. Not `game.canPlay`: the
+                // screens going dark would take the hint away and change the popover's height.
                 VStack(alignment: .leading, spacing: 6) {
                     hint
                     HolidayPowerUpTimers()

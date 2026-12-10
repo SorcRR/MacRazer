@@ -271,6 +271,11 @@ public struct HolidayPresentsView: View {
         }
         .padding(18)
         .frame(width: Self.width, alignment: .leading)
+        // Left open from Dec 24 past midnight: ask for the Worker's picks as the boxes become
+        // openable, as `show()` does, so the first one opened holds the Worker's pick.
+        .onChange(of: holiday.presentsStage) { stage in
+            if stage == .open { leaderboard.presentsChanged() }
+        }
     }
 
     private func header(_ stage: HolidayPresentsStage) -> some View {

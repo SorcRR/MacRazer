@@ -7,7 +7,7 @@ import Combine
 /// What a present does when it's used. Every gift is one of the three; the golden ones are all
 /// three at once.
 public enum HolidayPowerUp: String, CaseIterable, Sendable {
-    /// Characters stay out half as long again.
+    /// Characters stay out 1.5 s longer.
     case slowMo
     /// No gaps: the next one peeks out straight after.
     case rush
