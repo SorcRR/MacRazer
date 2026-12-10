@@ -146,6 +146,17 @@ final class HolidayPowerUpsTests: XCTestCase {
         XCTAssertTrue(parts.game.canPlay)
     }
 
+    /// The banner is the popover's: Settings plays while it waits there.
+    func testTheBannerHoldsOnlyThePopover() {
+        let parts = make()
+        parts.holiday.setBannerInView(true)
+        XCTAssertFalse(parts.game.canPlay(on: .popover))
+        XCTAssertTrue(parts.game.canPlay(on: .settings))
+        parts.game.register(UUID(), surface: .settings)
+        parts.game.setVisible(.settings, true)
+        XCTAssertTrue(parts.powerUps.isPlaying)
+    }
+
     /// The app has a notice of its own (Synapse, a mouse on Bluetooth) and leaves the banner
     /// out, maybe all season: the game doesn't wait for an answer it can't get.
     func testABannerThatCantShowDoesntStopTheGame() {

@@ -20,13 +20,16 @@ enum ReduceMotion {
     }
 }
 
-/// Whether anyone can see the screens: awake, unlocked and this user's session in front. Each
-/// is kept on its own, so a display waking on the lock screen doesn't count as seen.
+/// Whether anyone can see the screens: awake, unlocked and this user's session in front.
+/// Sleep comes only as notifications; the lock and the session are read from the system each
+/// time anything changes, and at launch, so a launch behind the lock screen or a missed
+/// unlock after a user switch can't leave it wrong.
 @MainActor
 final class ScreenWatch {
+    /// Called after each change of any of them, with whether the screens are seen now. The
+    /// game keeps the last value and ignores repeats.
     var onChange: ((Bool) -> Void)?
-    private(set) var lit = true
-    private var displaysAsleep = false, systemAsleep = false, locked = false, sessionInactive = false
+    private var displaysAsleep = false, systemAsleep = false
     nonisolated(unsafe) private var observers: [(NotificationCenter, NSObjectProtocol)] = []
 
     init() {
@@ -36,14 +39,25 @@ final class ScreenWatch {
         watch(workspace, NSWorkspace.screensDidWakeNotification) { $0.displaysAsleep = false }
         watch(workspace, NSWorkspace.willSleepNotification) { $0.systemAsleep = true }
         watch(workspace, NSWorkspace.didWakeNotification) { $0.systemAsleep = false }
-        watch(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.sessionInactive = true }
-        watch(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionInactive = false }
-        watch(distributed, Notification.Name("com.apple.screenIsLocked")) { $0.locked = true }
-        watch(distributed, Notification.Name("com.apple.screenIsUnlocked")) { $0.locked = false }
+        watch(workspace, NSWorkspace.sessionDidResignActiveNotification) { _ in }
+        watch(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { _ in }
+        watch(distributed, Notification.Name("com.apple.screenIsLocked")) { _ in }
+        watch(distributed, Notification.Name("com.apple.screenIsUnlocked")) { _ in }
     }
 
     deinit {
         for (center, observer) in observers { center.removeObserver(observer) }
+    }
+
+    /// Seen now, the lock and the session as the system has them.
+    var lit: Bool { !displaysAsleep && !systemAsleep && Self.sessionInFront }
+
+    /// Unlocked and on the console. Assumed so if the system doesn't say.
+    static var sessionInFront: Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return true }
+        let locked = session["CGSSessionScreenIsLocked"] as? Bool ?? false
+        let onConsole = session[kCGSessionOnConsoleKey as String] as? Bool ?? true
+        return !locked && onConsole
     }
 
     private func watch(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping @MainActor (ScreenWatch) -> Void) {
@@ -51,15 +65,8 @@ final class ScreenWatch {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 change(self)
-                self.update()
+                self.onChange?(self.lit)
             }
         }))
-    }
-
-    private func update() {
-        let now = !displaysAsleep && !systemAsleep && !locked && !sessionInactive
-        guard now != lit else { return }
-        lit = now
-        onChange?(now)
     }
 }
