@@ -80,7 +80,7 @@ enum BLEProtocol {
     /// to the host instead, as private keys in HID input report 4
     /// (`RazerDevices.dpiButtonPrivateKeys`), and leaves acting on them to the host. Driver
     /// mode doesn't last: the mouse is back in normal mode after it sleeps, reconnects or is
-    /// switched off and on.
+    /// switched off and on. The same two values go over USB (`RazerCommands.setDeviceMode`).
     enum DeviceMode: UInt8, Equatable, Sendable {
         case normal = 0x00
         case driver = 0x03
@@ -106,7 +106,7 @@ enum BLEProtocol {
         return UInt16(bytes[0]) | UInt16(bytes[1]) << 8
     }
 
-    /// Why a change of the device mode didn't go through (`BluetoothDevice.setDeviceMode`).
+    /// Why a change of the device mode didn't go through (`DeviceModeChange.apply`).
     enum DeviceModeError: Error, Equatable {
         /// The read before the write failed or made no sense, so nothing was written.
         case unreadable

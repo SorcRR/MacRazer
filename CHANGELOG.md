@@ -51,6 +51,32 @@ expect rough edges until 1.0.
 - **Usage stats count Razer mice on Bluetooth.** A Razer mouse on Bluetooth that MacRazer
   can't control there is now counted, with its Bluetooth product ID and name. It shows in
   "What's sent" first. Only shared if you turned usage stats on.
+- **The Cobra HyperSpeed's DPI button on its USB cable.** Plugged in by cable (0x00DA), the
+  DPI button takes the same actions and gestures as over Bluetooth, through the same driver
+  mode, set up, checked and given back the same way. As over Bluetooth, a new gesture clicks
+  DPI Cycle, an action that isn't a gesture fires on a long press too, and a swipe under way
+  when the cable is unplugged snaps back. Over USB the mode is command `00 84` to
+  read and `00 04` to set (`03 00` driver, `00 00` normal), in the 90-byte feature report on
+  the mouse's control interface. Nothing is written to the button's entry over USB, so DPI
+  Cycle (default) is the firmware's, and every other choice, a mouse button or a shortcut
+  included, is MacRazer's and needs Accessibility and Input Monitoring. On either link the
+  menu names MacRazer's action only while driver mode is on and a press carries it out; until
+  then it names what the button does, the entry's own function over Bluetooth and DPI Cycle
+  (default) on the cable, and the status line under it says why. The keys are watched
+  on the one interface of the mouse that declares reports 4 and 5, matched by Razer's vendor
+  and the mouse's own product id, so a Razer keyboard, which declares the same reports, is
+  never opened. DPI Cycle in driver mode sets the next stage's DPI, then the stage table, and
+  reads it back. The gesture trace logs that interface's reports 4 and 5, any other report
+  there only when it holds F13 to F20, and names a key that is neither expected code. Tried
+  on a real Cobra by cable (firmware v1.0, macOS 27.2.1): the mode was written with
+  transaction id `0x1f`, answered with status 02, read back as `03 00` and held, and put back
+  to normal the same way; a short press, a long press and hold and swipe work; the button
+  sends the same keys as over Bluetooth (`0x52` short, `0xD2` long); and the mode stayed set
+  across the 30-second re-checks. Not covered: the 2.4 GHz dongle (0x00DB), where nothing has
+  been tried. Not verified: sleep and wake on the cable, unplugging the cable in driver mode
+  and moving to the dongle, and whether the "DPI Cycle (default)" label is right on the cable
+  when another function was written to the button over Bluetooth, as the entry can't be read
+  over USB.
 
 ### Changed
 - **Cobra Pro is fully supported on its dongle and cable.** Battery, DPI, polling rate and
