@@ -1099,8 +1099,17 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 return nil
             }
         }
+        // The slots the app writes DPI and lighting to (`dpiSlot`, `lightingSlot`), read once
+        // and only on the models that follow the slot in use. A refused read means slot 1, as
+        // for the writes.
+        let followsDPI = RazerDevices.dpiInActiveSlot.contains(dev.productID)
+        let followsLighting = RazerDevices.lightsInActiveSlot.contains(dev.productID)
+        let activeSlot = followsDPI || followsLighting
+            ? (read(DeviceTestSteps.activeSlotRead) { ActiveSlotChannel.slot(from: $0) } ?? nil) ?? Razer.varstore
+            : Razer.varstore
+        let dpiSlot = followsDPI ? activeSlot : Razer.varstore
         let oneByteDPI = RazerDevices.usesOneByteDPI(pid: dev.productID)
-        let stagesReport = oneByteDPI ? nil : read(RazerCommands.getDPIStages()) { $0 }
+        let stagesReport = oneByteDPI ? nil : read(ActiveSlotChannel.pointed(RazerCommands.getDPIStages(), at: dpiSlot)) { $0 }
         let stages = stagesReport.map { RazerCommands.parseDPIStages($0) } ?? []
         // Over Bluetooth the current DPI *is* the active stage: both reads are the same
         // stage-table request (`BLEProtocol`), so take it from the one already made.
@@ -1117,14 +1126,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let dpiRead = RazerCommands.dpiRead(oneByte: oneByteDPI)
         let d: Int? = dev.isBluetooth
             ? activeDpiStage.map { stages[$0] }
-            : read(dpiRead.report) { Int(dpiRead.parse($0).x) }
+            : read(ActiveSlotChannel.pointed(dpiRead.report, at: dpiSlot)) { Int(dpiRead.parse($0).x) }
         let pollRead = RazerCommands.pollingRateRead(usesPollingRate2: RazerDevices.usesPollingRate2(pid: dev.productID))
         let p = read(pollRead.report, pollRead.parse)
         let brightnessLedRead = RazerDevices.brightnessLed(pid: dev.productID)
-        // The slot the slider writes to. A refused slot read means slot 1, as for the writes.
-        let lightSlot = RazerDevices.lightsInActiveSlot.contains(dev.productID)
-            ? (read(DeviceTestSteps.activeSlotRead) { ActiveSlotChannel.slot(from: $0) } ?? nil) ?? Razer.varstore
-            : Razer.varstore
+        let lightSlot = followsLighting ? activeSlot : Razer.varstore
         var bRead = RazerDevices.hasBrightness(pid: dev.productID)
             ? read(ActiveSlotChannel.pointed(RazerCommands.getBrightness(led: brightnessLedRead), at: lightSlot)) { RazerCommands.brightnessPercent(fromRaw: $0.arguments[2]) }
             : nil
@@ -1322,7 +1328,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// reported, which can read just past it (5612 for a 5600 DPI mouse holding byte 212).
     static func writeDPI(_ value: UInt16, to dev: any RazerTransport) throws -> Int {
         let oneByte = RazerDevices.usesOneByteDPI(pid: dev.productID)
-        _ = try dev.sendWithRetry(RazerCommands.dpiWrite(x: value, y: value, oneByte: oneByte))
+        let write = RazerCommands.dpiWrite(x: value, y: value, oneByte: oneByte)
+        _ = try dev.sendWithRetry(ActiveSlotChannel.pointed(write, at: try dpiSlot(of: dev)))
         return Int(RazerCommands.landedDPI(value, oneByte: oneByte))
     }
 
@@ -1407,16 +1414,20 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             do {
                 let device = try self.ensureDevice()
                 guard !device.isBluetooth, !RazerDevices.usesOneByteDPI(pid: device.productID) else { throw HIDDevice.HIDError.notSupported }
+                let slot = try Self.dpiSlot(of: device)
+                func send(_ report: RazerReport) throws -> RazerReport {
+                    try device.sendWithRetry(ActiveSlotChannel.pointed(report, at: slot))
+                }
                 func sendDPI(_ dpi: Int?) {
                     guard let dpi else { return }
                     let clamped = UInt16(max(100, min(dpi, 45000)))
                     v = clamped
-                    dpiSent = (try? device.sendWithRetry(RazerCommands.setDPI(x: clamped, y: clamped))) != nil
+                    dpiSent = (try? send(RazerCommands.setDPI(x: clamped, y: clamped))) != nil
                 }
                 sendDPI(selectionDPI)
                 var picked: Int?
                 do {
-                    found = try Self.writeUSBStages(send: device.sendWithRetry) { table in
+                    found = try Self.writeUSBStages(send: send) { table in
                         picked = followingDPI?(table)
                         try change(&table)
                     }
@@ -2099,7 +2110,18 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// A mouse that refuses the read gets slot 1. A link failure throws, so the change counts
     /// as failed instead of landing in a slot that may not be in use.
     static func lightingSlot(of dev: any RazerTransport) throws -> UInt8 {
-        guard RazerDevices.lightsInActiveSlot.contains(dev.productID) else { return Razer.varstore }
+        try activeSlot(of: dev, if: RazerDevices.lightsInActiveSlot.contains(dev.productID))
+    }
+
+    /// The onboard slot DPI and the DPI stages go to, as `lightingSlot` does for lighting, on
+    /// the models in `RazerDevices.dpiInActiveSlot`.
+    static func dpiSlot(of dev: any RazerTransport) throws -> UInt8 {
+        try activeSlot(of: dev, if: RazerDevices.dpiInActiveSlot.contains(dev.productID))
+    }
+
+    /// The slot in use when `follows`, slot 1 (VARSTORE) otherwise, with nothing sent.
+    private static func activeSlot(of dev: any RazerTransport, if follows: Bool) throws -> UInt8 {
+        guard follows else { return Razer.varstore }
         do {
             return ActiveSlotChannel.slot(from: try dev.sendWithRetry(DeviceTestSteps.activeSlotRead)) ?? Razer.varstore
         } catch HIDDevice.HIDError.commandFailed, HIDDevice.HIDError.notSupported {
@@ -2359,7 +2381,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             self.noteOwnDpiChange()
             // No stage table on a one-byte DPI mouse, whatever the profile holds.
             let sendsStages = stagesReport != nil && !RazerDevices.usesOneByteDPI(pid: dev.productID)
-            let stagesOK = !sendsStages || stagesReport.map { (try? dev.sendWithRetry($0)) != nil } ?? true
+            let stagesOK = !sendsStages || stagesReport.map { report in
+                (try? dev.sendWithRetry(ActiveSlotChannel.pointed(report, at: try Self.dpiSlot(of: dev)))) != nil
+            } ?? true
             let landedDPI = try? Self.writeDPI(dpi, to: dev)
             let dpiOK = landedDPI != nil
             self.noteOwnDpiChange()

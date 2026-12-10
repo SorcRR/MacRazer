@@ -1451,8 +1451,9 @@ enum RazerDevices {
     /// active and saw neither the dim nor the red, though every write was acked and read back.
     /// Mamba Wireless (cable): the same miss, on slot 2, so its receiver is here too.
     /// Basilisk Ultimate (dongle): the same miss, on slot 3. The app's own traffic still uses
-    /// slot 1, except lighting on the models in `lightsInActiveSlot`.
-    static let testsInActiveSlot: Set<Int> = [0x0067, 0x0072, 0x0073, 0x0088]
+    /// slot 1, except lighting on the models in `lightsInActiveSlot` and DPI on those in
+    /// `dpiInActiveSlot`. Basilisk V3: see `dpiInActiveSlot`.
+    static let testsInActiveSlot: Set<Int> = [0x0067, 0x0072, 0x0073, 0x0088, 0x0099]
 
     /// Models whose lighting the app itself reads and writes on the active onboard slot. Naga
     /// Trinity: both reports with slot 2 active saw no change from writes to slot 1. The Mamba
@@ -1460,7 +1461,16 @@ enum RazerDevices {
     /// suggests VARSTORE already reaches the profile in use, so a write naming slot 2 would be
     /// the untested one. Add it only if a device test on slot 2 passes and VARSTORE didn't.
     /// The Basilisk Ultimate (dongle) isn't here either, since its lighting is still hidden.
-    static let lightsInActiveSlot: Set<Int> = [0x0067]
+    /// Basilisk V3: see `dpiInActiveSlot`.
+    static let lightsInActiveSlot: Set<Int> = [0x0067, 0x0099]
+
+    /// Models whose DPI and DPI stages the app itself reads and writes on the active onboard
+    /// slot, as `lightsInActiveSlot` does for lighting. Basilisk V3 (Mat, 2026-12-10, firmware
+    /// 1.02, onboard profile 3): DPI and lighting written to slot 1 were acked and read back
+    /// from slot 1, but the mouse didn't change. Writing to the slot 05/84 names did. On slot
+    /// 1 nothing changes: VARSTORE is slot 1. Every other model keeps VARSTORE until a report
+    /// shows the same miss.
+    static let dpiInActiveSlot: Set<Int> = [0x0099]
 
     /// Every LED group an effect write goes to. ZERO_LED alone unless `effectZones` lists
     /// the model, which is how every mouse here was driven before.
