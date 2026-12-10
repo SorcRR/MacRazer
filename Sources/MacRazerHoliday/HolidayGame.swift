@@ -183,9 +183,14 @@ public final class HolidayGame: ObservableObject {
 
     // MARK: The loop
 
+    /// Something every surface depends on changed. A surface whose answer stayed the same
+    /// keeps its loop, so the popover's banner coming or going doesn't pull an elf back into
+    /// Settings mid-peek.
     private func restartAll() {
         updateClickMonitor()
-        for surface in HolidaySurface.allCases { restart(surface) }
+        for surface in HolidaySurface.allCases where (loops[surface] != nil) != canPlay(on: surface) {
+            restart(surface)
+        }
     }
 
     private func restart(_ surface: HolidaySurface) {

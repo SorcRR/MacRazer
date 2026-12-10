@@ -190,6 +190,33 @@ final class HolidayPowerUpsTests: XCTestCase {
         XCTAssertTrue(parts.powerUps.isPlaying)
     }
 
+    /// Sleep, the lock and another user each darken the screens; waking from one doesn't
+    /// light them while another still holds. Back from another user counts as unlocked.
+    func testTheScreensAreSeenOnlyWhenNothingHidesThem() {
+        var state = ScreenState(locked: true)
+        XCTAssertFalse(state.lit, "Launched behind the lock screen")
+        state.locked = false
+        XCTAssertTrue(state.lit)
+        state.displaysAsleep = true
+        state.locked = true
+        state.displaysAsleep = false
+        XCTAssertFalse(state.lit, "Woken onto the lock screen")
+        state.switchedAway = true
+        state.sessionBecameActive()
+        XCTAssertTrue(state.lit, "Back from another user with no unlock sent")
+    }
+
+    /// The popover's banner coming or going leaves a peek in Settings alone.
+    func testTheBannerDoesntInterruptSettings() throws {
+        let parts = make()
+        parts.game.register(UUID(), surface: .settings)
+        parts.game.setVisible(.settings, true)
+        XCTAssertTrue(parts.powerUps.isPlaying)
+        parts.holiday.setBannerInView(true)
+        XCTAssertTrue(parts.game.canPlay(on: .settings))
+        XCTAssertTrue(parts.powerUps.isPlaying)
+    }
+
     /// Quitting with the popover open: the time played is kept as played, not given back.
     func testQuittingWhilePlayingKeepsTheTimeUsed() throws {
         let parts = make()
