@@ -6,7 +6,8 @@
 #   - A repeating Timer, a TimelineView, a repeatForever animation, a loop that sleeps, or a
 #     function that schedules itself again needs an `// idle:` note, on its line or in the
 #     comment lines directly above, saying what it costs when nobody is looking.
-#   - `withAnimation` inside a loop that awaits is refused outright. Run while the view isn't
+#   - `withAnimation` in a loop that awaits, a repeating timer or a function that schedules
+#     itself is refused outright. Run while the view isn't
 #     drawn, the animations never finish and pile up until the app freezes (#220). Drive the
 #     motion from a TimelineView, which only ticks on screen, with an implicit `.animation`.
 #

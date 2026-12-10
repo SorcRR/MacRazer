@@ -227,6 +227,52 @@ case .a:
     let t = Timer(timeInterval: 1, repeats: true) { _ in }
 }' "repeats"
 
+expect label-on-its-own-line 0 '
+struct D {
+    func load(
+        for device: Int
+    ) async {
+        try? await Task.sleep(for: .seconds(1))
+    }
+}'
+expect noted-inner-loop-sleeping-in-its-condition 0 '
+func scan() async {
+    for d in devices {
+        // idle: bounded
+        while (try? await Task.sleep(for: .seconds(1))) != nil { check(d) }
+    }
+}'
+expect noted-inner-repeat-while 0 '
+func scan() async {
+    for d in devices {
+        // idle: bounded
+        repeat { check(d) } while (try? await Task.sleep(for: .seconds(1))) != nil
+    }
+}'
+expect one-note-per-wrapped-property 1 '
+// idle: autoconnected only while shown
+@State private var a = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+@State private var b = Timer.publish(every: 1, on: .main, in: .common).autoconnect()' ":4:"
+expect animation-in-a-rescheduling-function 1 '
+// idle: noted
+func wiggle() {
+    withAnimation { angle = 8 }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.wiggle() }
+}' "withAnimation"
+expect animation-in-a-repeating-timer 1 '
+// idle: noted
+let t = Timer(timeInterval: 3, repeats: true) { _ in withAnimation { angle = 8 } }' "withAnimation"
+expect display-link-type 0 '
+final class C { var link: CADisplayLink? }'
+expect if-else-branches 0 '
+#if DEBUG
+func a() {
+#else
+func a(x: Int) {
+#endif
+    print(1)
+}'
+
 # A relative path works from any folder.
 mkdir -p "$dir/sub" && printf 'let x = 1\n' > "$dir/sub/ok.swift"
 if (cd "$dir" && "$OLDPWD/Scripts/idle-check.sh" sub/ok.swift >/dev/null); then ok "relative-path"; else fail "relative-path"; fi

@@ -12,7 +12,10 @@ taken out, so braces and `//` inside them don't throw the count off, then follow
     on it or on a loop around it;
   - a function that schedules itself again (asyncAfter, a Timer or a sleep, and a call to its
     own name inside) with no note;
-  - `withAnimation` in a loop that awaits: refused, note or not (the #220 freeze).
+  - `withAnimation` in a loop that awaits, a repeating timer's closure or a function that
+    schedules itself: refused, note or not (the #220 freeze).
+
+Only the first branch of each `#if` is read.
 
 A note is an `// idle:` comment on the line where the construct starts, or in the comment
 lines directly above it (attribute lines like `@MainActor` may sit between, and may hold it).
@@ -23,8 +26,12 @@ import os
 import re
 import sys
 
-REPEATS = re.compile(r"TimelineView\s*\(|repeatForever|\brepeats:(?!\s*false\b)|Timer\.publish|makeTimerSource|CADisplayLink|displayLink\s*\(")
-LOOP = re.compile(r"(?<![\w.])(while|repeat|for)\b(?!\s*:)")
+REPEATS = re.compile(r"TimelineView\s*\(|repeatForever|\brepeats:(?!\s*false\b)|Timer\.publish|makeTimerSource|CADisplayLink\s*\(|displayLink\s*\(")
+# Timers whose closure runs again and again, with nobody looking unless the note says otherwise.
+TIMER = re.compile(r"\brepeats:(?!\s*false\b)|makeTimerSource|CADisplayLink\s*\(")
+# `for` followed by a name and a colon is an argument label (`init(for device: X)`).
+LOOP = re.compile(r"(?<![\w.])(while|repeat|for)\b(?!\s*:)(?!\s+\w+\s*:)")
+ATTRIBUTES_ONLY = re.compile(r"^\s*(@\w+(\([^)]*\))?\s*)+$")
 FUNC = re.compile(r"\bfunc\s+(\w+)")
 SLEEP = re.compile(r"(?<!\w)u?sleep\s*\(")
 AWAIT = re.compile(r"\bawait\b")
@@ -127,10 +134,12 @@ class Frame:
         self.sleeps = self.awaits = self.schedules = self.calls_self = False
         self.anims = []
 
-    def take(self, seg, ln, innermost=True):
+    def take(self, seg, ln, innermost=True, sleep_seg=None):
         # A sleep is the innermost loop's: a loop around it hears of it only if that one has
-        # no note (`close`).
-        if SLEEP.search(seg) and (self.kind != "loop" or innermost): self.sleeps = True
+        # no note (`close`). A sleep in a loop's own header or `} while` tail is that loop's.
+        if self.kind == "loop":
+            if innermost and SLEEP.search(seg if sleep_seg is None else sleep_seg): self.sleeps = True
+        elif SLEEP.search(seg): self.sleeps = True
         if AWAIT.search(seg): self.awaits = True
         if SCHEDULES.search(seg): self.schedules = True
         if self.name and (self.name in CALL.findall(seg)
@@ -157,6 +166,14 @@ def check(path, report):
         code, comments = split_swift(text)
     except (UnicodeDecodeError, Unfollowable) as e:
         report(path, 0, f"can't follow this file: {e}", fatal=True); return
+    # Only the first branch of an `#if` is read: the others would open their braces again.
+    branches = []
+    for k, line in enumerate(code):
+        word = line.strip().split(" ")[0]
+        if word == "#if": branches.append(False)
+        elif word in ("#elseif", "#else") and branches: branches[-1] = True
+        elif word == "#endif" and branches: branches.pop(); code[k] = ""; continue
+        if any(branches): code[k] = ""
 
     def note(j):
         return re.search(r"//\s*idle:", comments[j]) is not None
@@ -165,7 +182,7 @@ def check(path, report):
         if note(i): return True
         j = i - 1
         while j >= 0:
-            if code[j].strip().startswith("@"):
+            if ATTRIBUTES_ONLY.match(code[j]):
                 if note(j): return True
                 j -= 1; continue
             if code[j].strip() or not comments[j].strip(): return False
@@ -187,22 +204,29 @@ def check(path, report):
         ln = i + 1
         if REPEATS.search(line) and not (noted(i) or noted(statement_start(i))):
             report(path, ln, "repeats: add an `// idle:` note saying what it costs with nobody looking")
-        last_brace = None
+        last_brace, repeat_tail = None, False
         for m in re.finditer(r"([^{}]*)([{}]?)", line):
             seg, brace = m.group(1), m.group(2)
             if not seg and not brace: continue
-            inner = next((g for g in reversed(stack) if g.kind == "loop"), None)
-            for f in stack:
-                if f.kind != "other": f.take(seg, ln, innermost=f is inner)
-            if pending: pending.header.append(seg)
             lm = None
             for lm in LOOP.finditer(seg): pass
             # `} while cond` ends a repeat block: no block follows it.
             if lm and lm.group(1) == "while" and last_brace == "}" and seg[:lm.start()].strip() == "":
                 lm = None
-            # `init(for device:)`: an argument label, not a loop.
-            if lm and re.search(r"[(,]\s*$", seg[:lm.start()]):
+            # `init(for device:)`: an argument label, not a loop. So is one inside a
+            # declaration's parameter list still open on an earlier line.
+            if lm and (re.search(r"[(,]\s*$", seg[:lm.start()])
+                       or (pending and pending.kind == "func" and header_open(pending))):
                 lm = None
+            # What a loop around this one may count as its own sleep: not this loop's header,
+            # nor the condition after a repeat block it already counted.
+            if repeat_tail or (pending and pending.kind == "loop"): sleep_seg = ""
+            elif lm: sleep_seg = seg[:lm.start()]
+            else: sleep_seg = seg
+            inner = next((g for g in reversed(stack) if g.kind == "loop"), None)
+            for f in stack:
+                if f.kind != "other": f.take(seg, ln, innermost=f is inner, sleep_seg=sleep_seg)
+            if pending: pending.header.append(seg)
             if lm: pending = Pending("loop", i, keyword=lm.group(1)); pending.header.append(seg[lm.end():])
             fm = FUNC.search(seg)
             if fm: pending = Pending("func", i, name=fm.group(1)); pending.header.append(seg[fm.end():])
@@ -215,6 +239,8 @@ def check(path, report):
                     f.take("".join(pending.header), pending.line + 1)
                     stack.append(f)
                     pending = None
+                elif not pending and TIMER.search(line):
+                    stack.append(Frame("timer", ln, False))  # a repeating timer's closure
                 else:
                     stack.append(Frame("other", ln, False))
             elif brace == "}":
@@ -223,6 +249,7 @@ def check(path, report):
                 f = stack.pop()
                 if f.kind == "loop" and f.keyword == "repeat":
                     f.take(line[m.end():], ln)  # `} while <cond>` is part of the loop
+                    repeat_tail = True
                 close(f, stack, path, report)
                 # The end of a protocol: a `func` with no body. (A closure closing inside a
                 # header leaves its loop or func waiting, as it should.)
@@ -243,8 +270,14 @@ def close(f, stack, path, report):
             if outer: outer.sleeps = True  # the loop around it answers for it
             else: report(path, f.line, "loop that sleeps: add an `// idle:` note saying how it stops with nobody looking")
     elif f.kind == "func":
-        if f.schedules and f.calls_self and not f.noted:
-            report(path, f.line, f"`{f.name}` schedules itself again: add an `// idle:` note saying what it costs with nobody looking")
+        if f.schedules and f.calls_self:
+            if not f.noted:
+                report(path, f.line, f"`{f.name}` schedules itself again: add an `// idle:` note saying what it costs with nobody looking")
+            for ln in f.anims:
+                report(path, ln, "withAnimation in a function that schedules itself: animations pile up while the view isn't drawn; use a TimelineView")
+    elif f.kind == "timer":
+        for ln in f.anims:
+            report(path, ln, "withAnimation in a repeating timer: animations pile up while the view isn't drawn; use a TimelineView")
 
 
 def main():
