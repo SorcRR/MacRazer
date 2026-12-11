@@ -7,6 +7,15 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Sleep timer and low battery level for the Viper Ultimate, checked on the dongle.** The
+  popover's Power Management row now shows on the Viper Ultimate, on its dongle and its cable.
+  It sets how long the mouse idles before it sleeps (1 to 15 minutes) and the charge at which
+  it flags a low battery (5% to 25%, what OpenRazer's driver accepts). Both use OpenRazer's
+  commands and are read back after each change. On the dongle, docked and undocked, every
+  value tried read back as set, and the mouse went dark at the 1 minute setting. The cable
+  hasn't been tried, nor what the mouse does at the threshold, so a failed change shows an
+  error under the control. `swift run MacRazer idle [seconds]` and `lowbattery [percent]`
+  read and set them from a terminal. They are not part of a profile.
 - **Mouse Dock Chroma lighting.** The Viper Ultimate's charging dock gets its own card in
   the popover, like the Thunderbolt docks: static, breathing, spectrum, off and brightness for
   its light ring. All of them were checked on a real dock. It has no wave, as in OpenRazer.

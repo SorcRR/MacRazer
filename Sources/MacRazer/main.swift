@@ -4,8 +4,9 @@
 import Foundation
 
 // Entry point. No arguments launches the menu bar app; subcommands are CLI diagnostics
-// against real hardware (battery / dpi / poll / rgb / brightness / buttons / info) plus render-*
-// commands that draw UI pages and icons to PNGs for visual inspection without a device.
+// against real hardware (battery / dpi / poll / idle / lowbattery / rgb / brightness /
+// buttons / info) plus render-* commands that draw UI pages and icons to PNGs for visual
+// inspection without a device.
 // Battery reads may time out over the wireless dongle — the known issue from
 // openrazer/openrazer#2583.
 
@@ -351,6 +352,7 @@ case "render-ui":
     if args.contains("held") { controller.setPreviewHeldByAnotherApp() }
     if args.contains("held-at-launch") { controller.setPreviewHeldAtLaunch() }
     if args.contains("bluetooth") { controller.setPreviewBluetooth() }
+    if args.contains("viper") { controller.setPreviewViperUltimate() }
     if args.contains("bluetooth-connected") { controller.setPreviewBluetoothConnected() }
     // `razer-software`: Synapse's helpers are running and a change just failed.
     if args.contains("razer-software") {
@@ -913,6 +915,66 @@ case "poll":
         exit(2)
     }
 
+case "idle":
+    // Seconds before the mouse goes into powersave (OpenRazer's device_idle_time).
+    guard let dev = openDevice() else { exit(1) }
+    defer { dev.close() }
+    if !RazerDevices.supportsIdleTime(pid: dev.productID) {
+        status("Note: the registry doesn't list idle time for \(dev.productName) (0x\(String(dev.productID, radix: 16))): trying it anyway.")
+    }
+    do {
+        let before = try DeviceProbe.readIdleTime(dev)
+        print("Idle time before sleep: \(before.value)s  (args[0..1] = \(before.response.arguments[0..<2].map { String(format: "%02x", $0) }.joined(separator: " ")), status = 0x\(String(before.response.status, radix: 16)))")
+        if let arg = args.dropFirst().first {
+            let range = RazerCommands.idleTimeRange
+            guard let seconds = Int(arg), range.contains(seconds) else {
+                print("Usage: idle [seconds]   (\(range.lowerBound)-\(range.upperBound), e.g. `idle 300` for 5 minutes)")
+                exit(64)
+            }
+            print("Setting idle time to \(seconds)s …")
+            let check = try DeviceProbe.writeIdleTime(dev, seconds: seconds)
+            print("  set status = 0x\(String(check.setResponse.status, radix: 16))")
+            print("Read-back: \(check.readBack.value)s")
+            print(check.confirmed ? "✓ Idle time write confirmed" : "⚠︎ Read-back doesn't match.")
+        } else {
+            print("(pass seconds to set, \(RazerCommands.idleTimeRange.lowerBound)-\(RazerCommands.idleTimeRange.upperBound), e.g. `idle 300`)")
+        }
+    } catch {
+        print("Idle-time command failed: \(error)")
+        printPermissionHintIfDenied(error)
+        exit(2)
+    }
+
+case "lowbattery":
+    // The charge at which the mouse flags a low battery (OpenRazer's charge_low_threshold).
+    guard let dev = openDevice() else { exit(1) }
+    defer { dev.close() }
+    if !RazerDevices.supportsLowBatteryThreshold(pid: dev.productID) {
+        status("Note: the registry doesn't list a low battery threshold for \(dev.productName) (0x\(String(dev.productID, radix: 16))): trying it anyway.")
+    }
+    do {
+        let before = try DeviceProbe.readLowBatteryThreshold(dev)
+        print("Low battery threshold: \(before.value)%  (raw byte = \(before.response.arguments[0]), status = 0x\(String(before.response.status, radix: 16)))")
+        if let arg = args.dropFirst().first {
+            let range = RazerCommands.lowBatteryThresholdRange
+            guard let percent = Int(arg), range.contains(percent) else {
+                print("Usage: lowbattery [percent]   (\(range.lowerBound)-\(range.upperBound), the range OpenRazer's driver takes)")
+                exit(64)
+            }
+            print("Setting low battery threshold to \(percent)% (byte 0x\(String(RazerCommands.lowBatteryThresholdByte(percent: percent), radix: 16))) …")
+            let check = try DeviceProbe.writeLowBatteryThreshold(dev, percent: percent)
+            print("  set status = 0x\(String(check.setResponse.status, radix: 16))")
+            print("Read-back: \(check.readBack.value)%  (raw byte = \(check.readBack.response.arguments[0]))")
+            print(check.confirmed ? "✓ Low battery threshold write confirmed" : "⚠︎ Read-back doesn't match.")
+        } else {
+            print("(pass a percent to set, \(RazerCommands.lowBatteryThresholdRange.lowerBound)-\(RazerCommands.lowBatteryThresholdRange.upperBound), e.g. `lowbattery 15`)")
+        }
+    } catch {
+        print("Low-battery command failed: \(error)")
+        printPermissionHintIfDenied(error)
+        exit(2)
+    }
+
 case "brightness":
     guard let dev = openDevice() else { exit(1) }
     defer { dev.close() }
@@ -1121,6 +1183,6 @@ case "rgb":
 
 default:
     print("Unknown command: \(command)")
-    print("Available: info, discover, devicetest, bluetoothtest, battery, dpi [x] [y], poll [hz], stages [d1,d2,…] [active], rgb <static rrggbb|breathing [rrggbb [rrggbb]]|spectrum|wave [speed]|off>, brightness [pct], login-item [on|off]")
+    print("Available: info, discover, devicetest, bluetoothtest, battery, dpi [x] [y], poll [hz], idle [seconds], lowbattery [percent], stages [d1,d2,…] [active], rgb <static rrggbb|breathing [rrggbb [rrggbb]]|spectrum|wave [speed]|off>, brightness [pct], login-item [on|off]")
     exit(64)
 }

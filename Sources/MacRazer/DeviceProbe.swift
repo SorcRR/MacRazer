@@ -180,6 +180,34 @@ enum DeviceProbe {
                           readBack: try readPollingRate(channel, usesPollingRate2: usesPollingRate2))
     }
 
+    // MARK: - Power
+
+    /// In seconds, as the mouse holds it, in range or not.
+    static func readIdleTime(_ channel: DeviceProbeChannel) throws -> Reading<Int> {
+        let response = try channel.sendWithRetry(RazerCommands.getIdleTime(), attempts: attempts)
+        return Reading(value: RazerCommands.parseIdleTime(response), response: response)
+    }
+
+    /// Sets the idle time and reads it back. The popover writes through here too
+    /// (`MouseController.setSleepTimeout`), so both paths stay one.
+    static func writeIdleTime(_ channel: DeviceProbeChannel, seconds: Int) throws -> WriteCheck<Int> {
+        let set = try channel.sendWithRetry(RazerCommands.setIdleTime(seconds: seconds), attempts: attempts)
+        return WriteCheck(requested: seconds, setResponse: set, readBack: try readIdleTime(channel))
+    }
+
+    /// In percent, as the byte rounds to it.
+    static func readLowBatteryThreshold(_ channel: DeviceProbeChannel) throws -> Reading<Int> {
+        let response = try channel.sendWithRetry(RazerCommands.getLowBatteryThreshold(), attempts: attempts)
+        return Reading(value: RazerCommands.parseLowBatteryThreshold(response), response: response)
+    }
+
+    /// Sets the threshold and reads it back. Every whole percent in
+    /// `RazerCommands.lowBatteryThresholdRange` reads back as itself, so `confirmed` is exact.
+    static func writeLowBatteryThreshold(_ channel: DeviceProbeChannel, percent: Int) throws -> WriteCheck<Int> {
+        let set = try channel.sendWithRetry(RazerCommands.setLowBatteryThreshold(percent: percent), attempts: attempts)
+        return WriteCheck(requested: percent, setResponse: set, readBack: try readLowBatteryThreshold(channel))
+    }
+
     // MARK: - Lighting
 
     /// Asks every LED group for its brightness, and keeps going past refusals.

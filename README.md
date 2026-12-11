@@ -592,6 +592,8 @@ swift run MacRazer info                 # list the mouse's HID interfaces
 swift run MacRazer battery              # read battery %
 swift run MacRazer dpi [x] [y]          # read or set DPI
 swift run MacRazer poll [125|500|1000]  # read or set polling rate
+swift run MacRazer idle [seconds]       # read or set the idle time before sleep (60-900)
+swift run MacRazer lowbattery [percent] # read or set the low battery threshold (5-25)
 swift run MacRazer rgb static ff0000    # static colour (or: spectrum | wave [speed] | off)
 swift run MacRazer rgb breathing ff0000 # breathing (two colours for dual, none for random)
 swift run MacRazer brightness [0-100]   # read or set LED brightness

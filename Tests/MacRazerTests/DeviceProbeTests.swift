@@ -92,6 +92,46 @@ final class DeviceProbeTests: XCTestCase {
         XCTAssertEqual(try DeviceProbe.readPollingRate(mouse).value, 250)
     }
 
+    func testIdleTimeWriteReadsBack() throws {
+        let mouse = FakeMouse()
+        let check = try DeviceProbe.writeIdleTime(mouse, seconds: 300)
+        XCTAssertTrue(check.confirmed)
+        XCTAssertEqual(check.readBack.value, 300)
+        XCTAssertEqual(mouse.calls, [.retried(0x07, 0x03, attempts: 3), .retried(0x07, 0x83, attempts: 3)],
+                       "write first, then read back")
+    }
+
+    func testAnIdleTimeTheMouseChangedIsNotConfirmed() throws {
+        let mouse = FakeMouse()
+        mouse.clamp = { write in
+            write.commandClass == 0x07 && write.commandId == 0x03 ? RazerCommands.setIdleTime(seconds: 120) : write
+        }
+        let check = try DeviceProbe.writeIdleTime(mouse, seconds: 300)
+        XCTAssertEqual(check.setResponse.status, RazerStatus.successful.rawValue)
+        XCTAssertEqual(check.readBack.value, 120)
+        XCTAssertFalse(check.confirmed)
+    }
+
+    func testLowBatteryThresholdWriteReadsBack() throws {
+        let mouse = FakeMouse()
+        let check = try DeviceProbe.writeLowBatteryThreshold(mouse, percent: 15)
+        XCTAssertTrue(check.confirmed)
+        XCTAssertEqual(check.readBack.value, 15)
+        XCTAssertEqual(check.readBack.response.arguments[0], 0x26)
+        XCTAssertEqual(mouse.calls, [.retried(0x07, 0x01, attempts: 3), .retried(0x07, 0x81, attempts: 3)])
+    }
+
+    func testPowerReadsAndRefusalsReachTheCaller() throws {
+        let mouse = FakeMouse()
+        mouse.holds(RazerCommands.setIdleTime(seconds: 600))
+        mouse.holds(RazerCommands.setLowBatteryThreshold(percent: 10))
+        XCTAssertEqual(try DeviceProbe.readIdleTime(mouse).value, 600)
+        XCTAssertEqual(try DeviceProbe.readLowBatteryThreshold(mouse).value, 10)
+        mouse.refuse = { $0.commandClass == 0x07 }
+        XCTAssertThrowsError(try DeviceProbe.writeIdleTime(mouse, seconds: 300))
+        XCTAssertThrowsError(try DeviceProbe.writeLowBatteryThreshold(mouse, percent: 10))
+    }
+
     func testStageWriteReturnsTheTableReadBack() throws {
         let mouse = FakeMouse()
         let write = try DeviceProbe.writeStages(mouse, stages: [400, 800, 1600], activeStage: 1)

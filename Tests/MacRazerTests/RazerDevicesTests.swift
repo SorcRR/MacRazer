@@ -835,6 +835,33 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00DC), RazerDevices.maxDPI(pid: 0x00DB))
     }
 
+    /// OpenRazer lists both Viper Ultimate PIDs for `device_idle_time` and `charge_low_threshold`
+    /// (razermouse_driver.c), with transaction id 0xFF for all four commands, which is the row's
+    /// own id: no override is needed. The flags go only to rows whose PID was checked there.
+    func testViperUltimateTakesIdleTimeAndLowBatteryThreshold() {
+        for pid in [0x007B, 0x007A] {
+            XCTAssertTrue(RazerDevices.supportsIdleTime(pid: pid), String(pid, radix: 16))
+            XCTAssertTrue(RazerDevices.supportsLowBatteryThreshold(pid: pid), String(pid, radix: 16))
+            for (cls, id) in [(UInt8(0x07), UInt8(0x03)), (0x07, 0x83), (0x07, 0x01), (0x07, 0x81)] {
+                XCTAssertEqual(RazerDevices.transactionId(pid: pid, commandClass: cls, commandId: id), 0xFF,
+                               "\(String(pid, radix: 16)) \(cls)/\(id)")
+            }
+        }
+        XCTAssertTrue(RazerDevices.fullySupported(pid: 0x007B), "unchanged: nothing here is a report")
+    }
+
+    func testNoOtherRowClaimsThePowerSettingsYet() {
+        let withIdle = RazerDevices.known.filter(\.supportsIdleTime).map(\.pid).sorted()
+        let withThreshold = RazerDevices.known.filter(\.supportsLowBatteryThreshold).map(\.pid).sorted()
+        XCTAssertEqual(withIdle, [0x007A, 0x007B])
+        XCTAssertEqual(withThreshold, [0x007A, 0x007B])
+        // Bluetooth has its own sleep command, and a mouse OpenRazer doesn't list has neither.
+        for pid in [0x00DC, 0x00BA, 0x0039, 0x0071, 0x9999] {
+            XCTAssertFalse(RazerDevices.supportsIdleTime(pid: pid), String(pid, radix: 16))
+            XCTAssertFalse(RazerDevices.supportsLowBatteryThreshold(pid: pid), String(pid, radix: 16))
+        }
+    }
+
     func testBluetoothBasiliskHyperSpeed() {
         XCTAssertEqual(RazerDevices.connection(pid: 0x00BA), .bluetooth)
         XCTAssertTrue(RazerDevices.hasBattery(pid: 0x00BA))

@@ -432,6 +432,95 @@ enum RazerCommands {
         return (getPollingRate(), parsePollingRate)
     }
 
+    // --- Power: idle time and low battery threshold (class 0x07) ---
+    //
+    // From OpenRazer's razerchromacommon.c (razer_chroma_misc_{get,set}_idle_time and
+    // razer_chroma_misc_{get,set}_low_battery_threshold), which razermouse_driver.c exposes as
+    // the `device_idle_time` and `charge_low_threshold` attributes. Not every mouse has them:
+    // the driver's per-PID switches decide, and `RazerDeviceInfo.supportsIdleTime` /
+    // `supportsLowBatteryThreshold` follow those. Checked on a Viper Ultimate through its
+    // dongle (0x007B), docked and undocked, 2026-12-07: idle time 60, 75, 120 and 900 s and
+    // thresholds 15, 20 and 25% each read back as set, status 0x02. Untested: the wired
+    // Viper Ultimate (0x007A), thresholds above 25% (this code stops at 25%), and what the
+    // mouse does at the threshold.
+
+    /// The seconds before the mouse goes into powersave. razer_chroma_misc_set_idle_time
+    /// clamps to this: "must be between 60sec-900sec".
+    static let idleTimeRange = 60...900
+
+    /// razer_chroma_misc_get_idle_time() -> get_razer_report(0x07, 0x83, 0x02).
+    /// Response args[0..1] are the seconds, big-endian (razer_attr_read_device_idle_time).
+    static func getIdleTime() -> RazerReport {
+        RazerReport(commandClass: 0x07, commandId: 0x83, dataSize: 0x02)
+    }
+
+    /// razer_chroma_misc_set_idle_time(idle_time) -> get_razer_report(0x07, 0x03, 0x02), the
+    /// seconds in args[0..1] big-endian, clamped to `idleTimeRange` as OpenRazer clamps them.
+    static func setIdleTime(seconds: Int) -> RazerReport {
+        var r = RazerReport(commandClass: 0x07, commandId: 0x03, dataSize: 0x02)
+        let clamped = max(idleTimeRange.lowerBound, min(seconds, idleTimeRange.upperBound))
+        r.arguments[0] = UInt8((clamped >> 8) & 0xFF)
+        r.arguments[1] = UInt8(clamped & 0xFF)
+        return r
+    }
+
+    /// The idle time an answer holds, in seconds, whatever it is: a value outside
+    /// `idleTimeRange` is the mouse's own business, and the caller decides whether to show it.
+    static func parseIdleTime(_ resp: RazerReport) -> Int {
+        Int(resp.arguments[0]) << 8 | Int(resp.arguments[1])
+    }
+
+    /// The percentages the low battery threshold can be set to. OpenRazer's set command clamps
+    /// the byte to 0x0C...0x3F, which its comment gives as 5% to 25% ("0x3F = 25%, 0x26 = 15%,
+    /// 0x0C = 5%"). Razer's own software may offer more; nothing here says the mouse takes it.
+    static let lowBatteryThresholdRange = 5...25
+    /// The byte range behind `lowBatteryThresholdRange`, razer_chroma_misc_set_low_battery_threshold.
+    static let lowBatteryThresholdBytes: ClosedRange<UInt8> = 0x0C...0x3F
+
+    /// razer_chroma_misc_get_low_battery_threshold() -> get_razer_report(0x07, 0x81, 0x01).
+    /// Response args[0] is the threshold byte (0-255 scale, like the battery level).
+    ///
+    /// Not 0x82, which is OpenRazer's razer_chroma_misc_get_dock_brightness.
+    static func getLowBatteryThreshold() -> RazerReport {
+        RazerReport(commandClass: 0x07, commandId: 0x81, dataSize: 0x01)
+    }
+
+    /// The byte for a percentage the way OpenRazer's daemon makes it (`floor(percent / 100 *
+    /// 255)`, mamba.py set_low_battery_threshold), then clamped to `lowBatteryThresholdBytes`
+    /// as the driver clamps it: 5 -> 0x0C, 15 -> 0x26, 25 -> 0x3F.
+    static func lowBatteryThresholdByte(percent: Int) -> UInt8 {
+        let byte = percent * 255 / 100
+        return UInt8(max(Int(lowBatteryThresholdBytes.lowerBound), min(byte, Int(lowBatteryThresholdBytes.upperBound))))
+    }
+
+    /// razer_chroma_misc_set_low_battery_threshold(threshold) -> get_razer_report(0x07, 0x01,
+    /// 0x01), the byte in args[0].
+    static func setLowBatteryThreshold(percent: Int) -> RazerReport {
+        var r = RazerReport(commandClass: 0x07, commandId: 0x01, dataSize: 0x01)
+        r.arguments[0] = lowBatteryThresholdByte(percent: percent)
+        return r
+    }
+
+    /// The percentage an answer holds, rounded as the daemon rounds it (mamba.py
+    /// get_low_battery_threshold), whatever the byte is.
+    static func parseLowBatteryThreshold(_ resp: RazerReport) -> Int {
+        batteryPercent(fromRaw: resp.arguments[0])
+    }
+
+    /// Where a slider spanning `range` sits for a value the mouse holds, which may be past
+    /// either end (Razer's own software may set one). The popover shows the held value itself.
+    static func sliderPosition(held: Int, in range: ClosedRange<Int>) -> Double {
+        Double(max(range.lowerBound, min(held, range.upperBound)))
+    }
+
+    /// The chip to highlight: the slider's value while the mouse holds one inside `range`,
+    /// none for a held value past it, which the slider's pinned end would otherwise pass off
+    /// as chosen.
+    static func chipSelection(held: Int?, sliderValue: Double, in range: ClosedRange<Int>) -> Int? {
+        guard let held, range.contains(held) else { return nil }
+        return Int(sliderValue)
+    }
+
     // --- Lighting (extended matrix effect command, class 0x0F / id 0x02) ---
     //
     // Cobra Pro / HyperSpeed drive ALL lighting as one group via led_id ZERO_LED (0x00).
