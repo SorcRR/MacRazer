@@ -125,7 +125,8 @@ expect rough edges until 1.0.
 - **The device test no longer fails green-only lights.** The DeathAdder Essential's light
   has one colour of its own, so it can't turn red. The test still tried, and owners rightly
   said no, which reported a working mouse as broken. On mice like it, the test now only
-  dims the light and asks about that.
+  dims the light and asks about that. A light that is off comes on first, so the dim can
+  be seen.
 - **Windows grow with what's in them again.** Since 0.12.0 a window could keep its old size
   when its content got longer, which cut off the rest. In the device test that could hide a
   question and the buttons below it. The device test's window is also bigger now, so its
