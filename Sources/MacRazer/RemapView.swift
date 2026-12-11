@@ -179,7 +179,7 @@ struct RemapView: View {
 
     /// Why a Naga's side keypad doesn't show up here (`RazerDevices.hasSideKeypad`).
     nonisolated static func sideKeypadExplanation() -> String {
-        "The side keypad's buttons type number keys (1, 2, 3 and on), not mouse "
+        "The numbered side buttons type number keys (1, 2, 3 and on), not mouse "
             + "buttons. macOS can't tell those keys from your keyboard's, so MacRazer can't "
             + "remap them yet."
     }

@@ -63,7 +63,7 @@ final class SideKeypadNoteTests: XCTestCase {
 
     func testTheNoteSaysWhyInPlainWords() {
         let text = RemapView.sideKeypadExplanation()
-        XCTAssertTrue(text.contains("side keypad"))
+        XCTAssertTrue(text.contains("numbered side buttons"))
         XCTAssertTrue(text.contains("number keys"))
         XCTAssertTrue(text.contains("can't remap them yet"))
         XCTAssertFalse(text.contains("\u{2014}"), "no em dash")
