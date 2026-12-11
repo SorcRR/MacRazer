@@ -75,6 +75,9 @@ extension DeviceTestSteps {
     /// plate at 0x40-0x4B and the 6 or 7 button one at 0x50-0x56.
     static let sideKeypadSearch = UInt8(0x40)...0x5F
 
+    /// Unanswered reads at the start of `sideKeypadSearch` before the check stops looking.
+    static let sideKeypadGiveUpAfter = 4
+
     /// The block of an entry that types 1 with no modifier, as every keypad entry 1 read so far.
     static let typesOne: [UInt8] = keyBlock(0x1E)
 
@@ -102,8 +105,17 @@ extension DeviceTestSteps {
                                 beforeWrite: ([SideKeypadLeftover.Entry], UInt8) -> Void) -> (slot: UInt8?, entries: [DeviceReport.SideKeypadEntry]) {
         let active = SideButtonReset.usbActiveSlot(device)
         let slot = SideButtonReset.usbSlot(active)
-        let table = sideKeypadSearch.compactMap { id -> (id: UInt8, block: [UInt8])? in
-            (try? SideButtonReset.usbRead(id: id, slot: slot, on: device)).flatMap { $0 }.map { (id, $0) }
+        var table: [(id: UInt8, block: [UInt8])] = []
+        var misses = 0
+        for id in sideKeypadSearch {
+            guard let block = (try? SideButtonReset.usbRead(id: id, slot: slot, on: device)).flatMap({ $0 }) else {
+                misses += 1
+                // A mouse that answers none of the first few has no table here: don't wait out
+                // every read's retries.
+                if table.isEmpty, misses >= sideKeypadGiveUpAfter { break }
+                continue
+            }
+            table.append((id, block))
         }
         let targets = sideKeypadTargets(table)
         guard !targets.isEmpty else { return (active, []) }

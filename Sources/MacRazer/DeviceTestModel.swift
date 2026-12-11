@@ -819,11 +819,15 @@ final class DeviceTestModel: ObservableObject {
     private var sideKeypadStop = false
     /// The window closed: no more listening, but whatever was written is still put back.
     private var sideKeypadCancelled = false
+    /// Counts keypad runs, so one the window closed on can't touch a later test's report.
+    private var sideKeypadRun = 0
     /// Waits for the mouse to come back on USB, to put back entries a quit left written.
     private var sideKeypadLeftoverWatch: AnyCancellable?
+    /// A put-back from `recoverSideKeypadLeftover` is under way.
+    private var sideKeypadRecovering = false
 
     var offersSideKeypadCheck: Bool {
-        stage == .sideKeypad && !running && report.map(DeviceTestSteps.offersSideKeypadCheck) == true
+        stage == .sideKeypad && !running && !sideKeypadRecovering && report.map(DeviceTestSteps.offersSideKeypadCheck) == true
     }
 
     nonisolated static let sideKeypadNotPutBack = "MacRazer couldn't put side button 1 back yet. It tries again the next time this mouse is plugged in while MacRazer runs. Until then the button may type F16 to F19."
@@ -842,6 +846,7 @@ final class DeviceTestModel: ObservableObject {
         }
         running = true
         sideKeypadCancelled = false
+        sideKeypadRun += 1
         Task { await runSideKeypad(vendorID: report.device.vendorID, pid: report.device.productID) }
     }
 
@@ -862,6 +867,7 @@ final class DeviceTestModel: ObservableObject {
     }
 
     private func runSideKeypad(vendorID: Int, pid: Int) async {
+        let run = sideKeypadRun
         var data = DeviceReport.SideKeypadData()
 
         // Part 1: hold the keypad's own channel. Nothing on the mouse changes.
@@ -871,7 +877,8 @@ final class DeviceTestModel: ObservableObject {
         if seize.holding {
             sideKeypadReachedMac = false
             let tap = KeystrokeCapture { [weak self] event in
-                MainActor.assumeIsolated { if case .keyDown = event { self?.sideKeypadReachedMac = true } }
+                // Only the 1 key, so typing on the keyboard meanwhile doesn't count. Never which key.
+                MainActor.assumeIsolated { if case .keyDown(0x12, _, _, _) = event { self?.sideKeypadReachedMac = true } }
             }
             let tapping = tap.start() == .started
             sideKeypadPhase = .seized
@@ -928,13 +935,18 @@ final class DeviceTestModel: ObservableObject {
             }
         }
 
+        // Something wasn't put back: try again as soon as the mouse is on USB, in this run of the app.
+        if data.restored == false { recoverSideKeypadLeftover() }
         sideKeypadPhase = .idle
-        running = false
-        if report == nil {
-            // The window closed while it ran: the session it held ends now.
-            endSession()
+        guard !sideKeypadCancelled, run == sideKeypadRun, report != nil else {
+            // The window closed while it ran: the session it held ends now, unless a new test owns it.
+            if stage == .intro {
+                running = false
+                endSession()
+            }
             return
         }
+        running = false
         report?.sideKeypad = data
         if data.restored == false { sideKeypadProblem = Self.sideKeypadNotPutBack }
     }
@@ -959,24 +971,33 @@ final class DeviceTestModel: ObservableObject {
 
     /// At launch: MacRazer quit or crashed while the keypad check had entries written. Puts
     /// them back as soon as that mouse is on USB, now or later in this run of the app.
+    /// Also after a check in this run that couldn't put them back. The watch stays until they
+    /// are back: it fires on a connect, a link change, or `running` ending, never on a timer.
     func recoverSideKeypadLeftover() {
-        guard let record = SideKeypadLeftover.record() else { return }
-        sideKeypadLeftoverWatch = controller.$deviceID.combineLatest(controller.$deviceIsBluetooth)
+        guard SideKeypadLeftover.record() != nil, sideKeypadLeftoverWatch == nil else { return }
+        sideKeypadLeftoverWatch = controller.$deviceID.combineLatest(controller.$deviceIsBluetooth, $running)
             .receive(on: RunLoop.main)
-            .sink { [weak self] pid, bluetooth in
-                guard let self, pid == record.productID, !bluetooth, !self.running, !self.sessionOpen else { return }
-                self.sideKeypadLeftoverWatch = nil
-                self.controller.beginDeviceTest()
-                self.sessionOpen = true
-                self.running = true
+            .sink { [weak self] pid, bluetooth, running in
+                guard let self, !self.sideKeypadRecovering, let record = SideKeypadLeftover.record() else { return }
+                guard pid == record.productID, !bluetooth, !running else { return }
+                self.sideKeypadRecovering = true
+                // An open test window already holds the session: borrow it.
+                let opened = !self.sessionOpen
+                if opened {
+                    self.controller.beginDeviceTest()
+                    self.sessionOpen = true
+                }
                 Task {
                     let restored = try? await self.controller.runDeviceTestStep { device in
                         DeviceTestSteps.restoreSideKeypad(device, slot: record.slot, entries: record.entries, standIns: [:])
                     }
-                    if record.entries.allSatisfy({ restored?[$0.id] == true }) { SideKeypadLeftover.clear() }
-                    self.running = false
+                    if record.entries.allSatisfy({ restored?[$0.id] == true }) {
+                        SideKeypadLeftover.clear()
+                        self.sideKeypadLeftoverWatch = nil
+                    }
+                    self.sideKeypadRecovering = false
                     // Unless a test began meanwhile, which then owns the session.
-                    if self.stage == .intro { self.endSession() }
+                    if opened, self.stage == .intro, !self.running { self.endSession() }
                 }
             }
     }

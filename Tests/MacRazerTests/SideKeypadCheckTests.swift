@@ -132,6 +132,32 @@ final class SideKeypadCheckTests: XCTestCase {
         XCTAssertTrue(mouse.writes.isEmpty)
     }
 
+    /// A mouse that doesn't answer button table reads isn't read 32 times over.
+    func testAMouseWithoutATableIsGivenUpOnQuickly() {
+        let mouse = nagaPro()
+        mouse.tables = [:]
+        var reads = 0
+        let counting = CountingMouse(mouse) { reads += 1 }
+        let result = DeviceTestSteps.writeSideKeypad(counting) { _, _ in XCTFail("nothing to write") }
+        XCTAssertTrue(result.entries.isEmpty)
+        XCTAssertEqual(reads, DeviceTestSteps.sideKeypadGiveUpAfter)
+    }
+
+    private final class CountingMouse: RazerTransport {
+        let inner: TableMouse
+        let onRead: () -> Void
+        init(_ inner: TableMouse, onRead: @escaping () -> Void) { self.inner = inner; self.onRead = onRead }
+        var productID: Int { inner.productID }
+        var productName: String { inner.productName }
+        var locationID: Int { inner.locationID }
+        var isBluetooth: Bool { inner.isBluetooth }
+        func sendWithRetry(_ report: RazerReport) throws -> RazerReport {
+            if report.commandClass == 0x02, report.commandId == 0x8C { onRead() }
+            return try inner.sendWithRetry(report)
+        }
+        func close() {}
+    }
+
     func testTheLeftoverSurvivesARelaunch() {
         let name = "MacRazer.SideKeypadCheckTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
