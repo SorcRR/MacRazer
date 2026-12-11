@@ -1167,6 +1167,16 @@ enum DeviceTestSteps {
 
         // Nothing from here to the restore can leave early (every call is `try?`), so the
         // restore always runs once anything has been changed.
+        // With no red to follow (a light with one colour of its own, or the CLI), a light
+        // that is off would show nothing when dimmed, and the owner would rightly say no. It
+        // is turned on first so the dim can be seen. The restore puts it back off.
+        if restoreEffect == nil {
+            var raised = false
+            for (_, led, raw) in lit where raw == 0 {
+                raised = (try? DeviceProbe.writeBrightness(channel, raw: 255, led: led)) != nil || raised
+            }
+            if raised { wait(seconds) }
+        }
         var dimmedAny = false
         for (_, led, _) in lit {
             dimmedAny = (try? DeviceProbe.writeBrightness(channel, raw: 0, led: led)) != nil || dimmedAny

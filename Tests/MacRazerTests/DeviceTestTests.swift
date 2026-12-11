@@ -348,6 +348,29 @@ final class DeviceTestTests: XCTestCase {
         XCTAssertEqual(record.outcome, .passed, "the colour question doesn't apply")
     }
 
+    func testDimOnlyLightingTurnsAnOffLightOnFirst() throws {
+        // A green-only light at brightness 0 can't be seen to dim. It comes on, goes dark,
+        // and ends off again, as the owner had it.
+        let mouse = FakeMouse()
+        mouse.holds(RazerCommands.setBrightness(0, led: Razer.logoLed))
+        mouse.refuse = { $0.commandClass == 0x0F && $0.commandId == 0x84 && $0.arguments[1] != Razer.logoLed }
+        var waits: [Double] = []
+        let record = DeviceTestSteps.lighting(mouse, sweep: sweep(mouse), restoreEffect: nil,
+                                              seconds: 2, wait: { waits.append($0) })
+        XCTAssertEqual(waits, [2, 2], "on, then dark")
+        XCTAssertEqual(record.data?.dimShown, true)
+        XCTAssertEqual(record.data?.restored, true)
+        XCTAssertEqual(try logoBrightness(mouse), 0, "back off")
+    }
+
+    func testALitLightIsNotRaisedBeforeTheDim() throws {
+        let mouse = logoOnlyMouse()
+        var waits: [Double] = []
+        _ = DeviceTestSteps.lighting(mouse, sweep: sweep(mouse), restoreEffect: nil,
+                                     seconds: 2, wait: { waits.append($0) })
+        XCTAssertEqual(waits, [2], "already on: straight to the dim")
+    }
+
     func testAGreenOnlyLightGetsNoRedCheck() {
         // Two 0.12.1 reports on the DeathAdder Essential (2026-12-10, two Macs) saw the dim
         // and not the red, which its one green light can't show.
