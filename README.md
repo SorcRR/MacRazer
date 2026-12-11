@@ -41,6 +41,8 @@ Razer mice that use the same HID protocol family, but those are untested, so tre
   Settings › Appearance. A two-column popover is there too. It's always used while a keyboard
   or mousepad is connected.
 - **Connection sounds** when the mouse connects or disconnects (can be turned off).
+- **Hide the menu bar icon** while no mouse is connected (off by default). Open MacRazer
+  again from Finder or Spotlight to get to Settings.
 - **Button remapping** for the side Back/Forward buttons (software, via a CGEvent tap):
   keyboard shortcuts (presets or a custom recorder), mouse clicks, media keys, Launchpad, or a
   **gesture**: hold the button and move the mouse to run a different action for each
