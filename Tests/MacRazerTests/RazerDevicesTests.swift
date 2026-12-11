@@ -287,9 +287,15 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.connection(pid: 0x00B6), .wired)
         XCTAssertTrue(RazerDevices.canCharge(pid: 0x00B7), "the V3 Pro's dongle now has a cable to charge on")
         // Lighting still to confirm: hidden until a report shows it works and is safe.
-        for pid in [0x0050, 0x0088] {
+        for pid in [0x0040, 0x0050, 0x006B, 0x0088] {
             XCTAssertEqual(RazerDevices.unverified(pid: pid), [.lighting], String(format: "0x%04X", pid))
             XCTAssertFalse(RazerDevices.info(pid: pid)!.hasLighting)
+        }
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x0040), 8200)
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x006B), 7200)
+        for pid in [0x0040, 0x006B] {
+            XCTAssertEqual(RazerDevices.notOnMouse(pid: pid), [.battery], String(format: "0x%04X", pid))
+            XCTAssertEqual(RazerDevices.connection(pid: pid), .wired)
         }
         XCTAssertEqual(RazerDevices.unverified(pid: 0x00EC), [.dpi, .lighting])
         XCTAssertEqual(RazerDevices.connection(pid: 0x00EC), .bluetooth)

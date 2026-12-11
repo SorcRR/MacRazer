@@ -173,6 +173,8 @@ says so.
 | Razer HyperFlux V2 (with the mouse on it) | Battery, DPI, DPI stages, polling; lighting not confirmed yet | anonymous report |
 | Razer Naga Chroma | DPI, polling; lighting not working yet | anonymous report |
 | Razer Naga Hex V2 | DPI, polling; lighting not working yet | foivos92 |
+| Razer Naga 2014 | DPI, polling; lighting not working yet | anonymous report |
+| Razer Abyssus Essential | DPI, polling; lighting not confirmed yet | anonymous report |
 | Razer Mamba Tournament Edition | DPI, polling; lighting not working yet | anonymous report |
 | Razer Naga X | DPI, DPI stages, polling; lighting not working yet | anonymous report |
 | Razer Basilisk Ultimate (wired + wireless) | Battery, DPI, DPI stages, polling; lighting and brightness on the cable (over the dongle it waits on a clear result) | anonymous reports |

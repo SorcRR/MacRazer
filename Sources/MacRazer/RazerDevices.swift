@@ -437,6 +437,18 @@ enum RazerDevices {
         // and unverified, as on the Naga Chroma. The stage table read returns 0x03, so the
         // popover shows no stages. 16000 is the vendor spec; it took 45000 without clamping.
         .init(pid: 0x0050, name: "Razer Naga Hex V2", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Naga 2014 (in-app report on 0.12.1, firmware v1.0, 2026-12-11, no credit given): DPI
+        // and polling passed with 0x1f. It's wired only: the battery read answers with zeros.
+        // Every LED group answers brightness with 0 and ignores writes, as on the Naga Hex V2,
+        // so lighting stays hidden. The stage table read returns 0x03, so the popover shows no
+        // stages. 8200 is the vendor spec.
+        .init(pid: 0x0040, name: "Razer Naga 2014", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 8200, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Abyssus Essential (in-app report on 0.12.1, firmware v1.1, 2026-12-10, no credit
+        // given): DPI and polling passed with 0x1f. No battery (0x05). LOGO and SCROLL take
+        // brightness. The owner saw the dim but left the red unanswered, so lighting stays
+        // hidden until a test shows the colour. The stage table read returns 0x03, so the
+        // popover shows no stages. 7200 is the vendor spec; it took 45000 without clamping.
+        .init(pid: 0x006B, name: "Razer Abyssus Essential", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 7200, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // DeathAdder Essential (two in-app reports, no credit given): wired only, battery 0x05.
         // DPI, the stage table and polling passed with 0x1f (every id answers on the cable);
         // it ships at 125 Hz. Its one light is green only (vendor spec): brightness on LOGO
