@@ -561,7 +561,7 @@ struct DeviceTestView: View {
             reportNote(model.colourOnlyLighting
                        ? "Watch your mouse while this runs. Its lights turn red for three seconds, then go back to MacRazer's current lighting setting."
                        : model.fixedColorLighting
-                       ? "Watch your mouse while this runs. Its lights go dark for three seconds, then come back to your brightness. This mouse has one fixed colour, so there is no colour check."
+                       ? "Watch your mouse while this runs. Its lights go dark for three seconds, then come back to your brightness. If they are off, they come on first. This mouse has one fixed colour, so there is no colour check."
                        : "Watch your mouse while this runs. Its lights go dark for three seconds, then turn red for three seconds. Afterwards they go back to your brightness and to MacRazer's current lighting setting.")
         }
     }
