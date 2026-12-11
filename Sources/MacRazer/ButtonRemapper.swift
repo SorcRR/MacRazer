@@ -441,9 +441,9 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     var hasMultiFunctionTrigger: Bool {
         activeKey != "none" && (activeDeviceID.map(RazerDevices.hasMultiFunctionTrigger(pid:)) ?? false)
     }
-    /// The connected mouse's side keypad types number keys (`RazerDevices.sideKeysTypeNumbers`).
-    var sideKeysTypeNumbers: Bool {
-        activeKey != "none" && (activeDeviceID.map(RazerDevices.sideKeysTypeNumbers(pid:)) ?? false)
+    /// The connected mouse has a side keypad that types number keys (`RazerDevices.hasSideKeypad`).
+    var hasSideKeypad: Bool {
+        activeKey != "none" && (activeDeviceID.map(RazerDevices.hasSideKeypad(pid:)) ?? false)
     }
     var remappingPermissionsGranted: Bool {
         #if DEBUG

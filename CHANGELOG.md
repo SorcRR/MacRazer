@@ -118,6 +118,9 @@ expect rough edges until 1.0.
   place.", or "to hold 1st place" when you're first on the leaderboard.
 
 ### Fixed
+- **Every Naga's Buttons page now says why its side keypad doesn't show up.** The keypad's
+  buttons type number keys, which MacRazer can't tell from your keyboard's, so it can't remap
+  them yet. Only the Naga Trinity said so before, so other Nagas got no answer at all.
 - **Basilisk V3 settings now reach the onboard profile in use.** On a profile other than
   the first, DPI and lighting changes were accepted but the mouse didn't change. MacRazer
   now sends them, and the device test, to the profile the mouse is using. Thanks to Mat for

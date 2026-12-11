@@ -177,9 +177,9 @@ struct RemapView: View {
             + "its clicks. Quit \(pronoun) and try again."
     }
 
-    /// Why a Naga's side keypad doesn't show up here (`RazerDevices.sideKeysTypeNumbers`).
+    /// Why a Naga's side keypad doesn't show up here (`RazerDevices.hasSideKeypad`).
     nonisolated static func sideKeypadExplanation() -> String {
-        "The 7 and 12 button side plates type number keys (1, 2, 3 and on), not mouse "
+        "The numbered side buttons type number keys (1, 2, 3 and on), not mouse "
             + "buttons. macOS can't tell those keys from your keyboard's, so MacRazer can't "
             + "remap them yet."
     }
@@ -245,7 +245,7 @@ struct RemapView: View {
                                    onGesture: { editingGesture = ButtonRemapper.dpiButton })
         }
         if remapper.hasMultiFunctionTrigger { multiFunctionTriggerNote }
-        if remapper.sideKeysTypeNumbers { sideKeypadNote }
+        if remapper.hasSideKeypad { sideKeypadNote }
     }
 
     private func endRecording() {
