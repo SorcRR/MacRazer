@@ -291,6 +291,12 @@ final class RazerDevicesTests: XCTestCase {
             XCTAssertEqual(RazerDevices.unverified(pid: pid), [.lighting], String(format: "0x%04X", pid))
             XCTAssertFalse(RazerDevices.info(pid: pid)!.hasLighting)
         }
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x0040), 8200)
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x006B), 7200)
+        for pid in [0x0040, 0x006B] {
+            XCTAssertEqual(RazerDevices.notOnMouse(pid: pid), [.battery], String(format: "0x%04X", pid))
+            XCTAssertEqual(RazerDevices.connection(pid: pid), .wired)
+        }
         XCTAssertEqual(RazerDevices.unverified(pid: 0x00EC), [.dpi, .lighting])
         XCTAssertEqual(RazerDevices.connection(pid: 0x00EC), .bluetooth)
         // A cable report can't settle the dongle's lighting: only a fully supported row is

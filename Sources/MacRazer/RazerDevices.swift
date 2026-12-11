@@ -444,10 +444,10 @@ enum RazerDevices {
         // stages. 8200 is the vendor spec.
         .init(pid: 0x0040, name: "Razer Naga 2014", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 8200, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Abyssus Essential (in-app report on 0.12.1, firmware v1.1, 2026-12-10, no credit
-        // given): DPI and polling passed with 0x1f. No battery (0x05). LOGO takes brightness
-        // and the owner saw it dim, but left the red unanswered, so lighting stays hidden
-        // until a test shows the colour. The stage table read returns 0x03, so the popover
-        // shows no stages. 7200 is the vendor spec.
+        // given): DPI and polling passed with 0x1f. No battery (0x05). LOGO and SCROLL take
+        // brightness. The owner saw the dim but left the red unanswered, so lighting stays
+        // hidden until a test shows the colour. The stage table read returns 0x03, so the
+        // popover shows no stages. 7200 is the vendor spec; it took 45000 without clamping.
         .init(pid: 0x006B, name: "Razer Abyssus Essential", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 7200, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // DeathAdder Essential (two in-app reports, no credit given): wired only, battery 0x05.
         // DPI, the stage table and polling passed with 0x1f (every id answers on the cable);
