@@ -1340,6 +1340,14 @@ enum RazerDevices {
     static func dpiButtonPrivateKeys(pid: Int) -> DpiButtonPrivateKeys? { info(pid: pid)?.dpiButtonPrivateKeys }
     static func hasMultiFunctionTrigger(pid: Int) -> Bool { info(pid: pid)?.hasMultiFunctionTrigger ?? false }
     static func sideKeysTypeNumbers(pid: Int) -> Bool { info(pid: pid)?.sideKeysTypeNumbers ?? false }
+    /// Whether the Buttons page explains that the side keypad can't be remapped. Every Naga has
+    /// one: a fixed 12 button panel, or a 6, 7 or 12 button plate. Out of the box its buttons
+    /// type number keys, which the event tap can't tell from the keyboard. A Naga V3 owner
+    /// asked why nothing showed up (2026-12-11), on a model without `sideKeysTypeNumbers`,
+    /// which also adds device-test reads and so stays on the one model they were made for.
+    static func hasSideKeypad(pid: Int) -> Bool {
+        sideKeysTypeNumbers(pid: pid) || (info(pid: pid)?.name.hasPrefix("Razer Naga") ?? false)
+    }
     static func supportsSleepTimeout(pid: Int) -> Bool { info(pid: pid)?.supportsSleepTimeout ?? false }
     static func supportsIdleTime(pid: Int) -> Bool { info(pid: pid)?.supportsIdleTime ?? false }
     static func supportsLowBatteryThreshold(pid: Int) -> Bool { info(pid: pid)?.supportsLowBatteryThreshold ?? false }
