@@ -45,7 +45,7 @@ struct AccessoryTestView: View {
                     Text("What happens").font(.system(size: 12, weight: .medium))
                     Text(model.canShowRed
                          ? "Its lights go dark for three seconds, then turn red for three seconds. Then they go back to your brightness and to the lighting you set in MacRazer. You say what you saw."
-                         : "Its lights go dark for three seconds, then come back to your brightness. You say what you saw.")
+                         : "Its lights go dark for three seconds, then come back to your brightness. If they are off, they come on first. You say what you saw.")
                         .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                 }
             }
