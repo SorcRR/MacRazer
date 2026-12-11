@@ -311,6 +311,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         controller.start()
         // Only after a crash in the device test's DPI button check.
         if DpiButtonLeftover.name() != nil { deviceTestWindow.model.recoverLeftoverMode() }
+        // Only after a quit or a crash in the side keypad check, with a button still changed.
+        if SideKeypadLeftover.record() != nil { deviceTestWindow.model.recoverSideKeypadLeftover() }
 
         // Instant plug/unplug detection via IOKit; polling remains the fallback for the
         // wireless-sleep case where the dongle stays present.

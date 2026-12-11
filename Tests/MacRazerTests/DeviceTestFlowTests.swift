@@ -12,11 +12,11 @@ final class DeviceTestFlowTests: XCTestCase {
         var stage = Stage.identify
         var seen = [stage]
         while let next = DeviceTestFlow.next(from: stage) { stage = next; seen.append(stage) }
-        XCTAssertEqual(seen, [.identify, .battery, .dpi, .polling, .lighting, .buttons, .review])
+        XCTAssertEqual(seen, [.identify, .battery, .dpi, .polling, .lighting, .buttons, .sideKeypad, .review])
     }
 
     func testBackUndoesNext() {
-        for stage in [Stage.identify, .battery, .dpi, .polling, .lighting, .buttons] {
+        for stage in [Stage.identify, .battery, .dpi, .polling, .lighting, .buttons, .sideKeypad] {
             let next = DeviceTestFlow.next(from: stage)!
             XCTAssertEqual(DeviceTestFlow.back(from: next, identifyRan: true), stage, "\(stage)")
         }
@@ -36,7 +36,8 @@ final class DeviceTestFlowTests: XCTestCase {
         XCTAssertEqual(DeviceTestFlow.next(from: .bluetooth), .dpiButton)
         XCTAssertEqual(DeviceTestFlow.next(from: .dpiButton), .buttons)
         XCTAssertEqual(DeviceTestFlow.next(from: .bluetooth, skipping: [.dpiButton]), .buttons)
-        XCTAssertEqual(DeviceTestFlow.next(from: .buttons), .review)
+        // The side keypad check is USB only: the Bluetooth test always skips it.
+        XCTAssertEqual(DeviceTestFlow.next(from: .buttons, skipping: [.sideKeypad]), .review)
         XCTAssertNil(DeviceTestFlow.back(from: .bluetooth, identifyRan: false, bluetooth: true))
         XCTAssertEqual(DeviceTestFlow.back(from: .buttons, identifyRan: false, bluetooth: true), .dpiButton)
         XCTAssertEqual(DeviceTestFlow.back(from: .dpiButton, identifyRan: false, bluetooth: true), .bluetooth)
@@ -50,7 +51,7 @@ final class DeviceTestFlowTests: XCTestCase {
     /// A run limited to polling goes Identify, Polling, Review, and back the same way.
     func testAFocusedRunVisitsOnlyItsSteps() {
         let skipping = DeviceTestFlow.skipped(focus: [.polling])
-        XCTAssertEqual(skipping, [.battery, .dpi, .lighting, .buttons])
+        XCTAssertEqual(skipping, [.battery, .dpi, .lighting, .buttons, .sideKeypad])
         var stage = Stage.identify
         var seen = [stage]
         while let next = DeviceTestFlow.next(from: stage, skipping: skipping) { stage = next; seen.append(stage) }

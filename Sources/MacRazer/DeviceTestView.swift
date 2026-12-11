@@ -97,6 +97,7 @@ struct DeviceTestView: View {
         case .polling: polling
         case .lighting: lighting
         case .buttons: buttons
+        case .sideKeypad: sideKeypad
         case .review: review
         }
     }
@@ -345,6 +346,73 @@ struct DeviceTestView: View {
             }
             if !model.dpiButtonRunning, let problem = model.dpiButtonProblem { reportWarning(problem) }
         }
+    }
+
+    private var sideKeypad: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            stepTitle("Side keypad", changes: true)
+            switch model.sideKeypadPhase {
+            case .seized, .listening:
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        pressRow(model.sideKeypadPhase == .seized ? "Press side button 1 once." : "Press side button 1 once more.",
+                                 done: model.sideKeypadHeard)
+                        Text(model.sideKeypadHeard ? "Heard it. One moment…" : "Listening…")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(model.sideKeypadHeard ? Color.razerGreenText : Color.secondary)
+                    }
+                }
+                reportNote(model.sideKeypadPhase == .seized
+                           ? "If a 1 gets typed somewhere, that's fine. It's part of what this finds out."
+                           : "Button 1 types F16 to F19 for a moment. MacRazer puts it back straight after.")
+            case .writing:
+                reportRunning("Changing side button 1 for a moment…")
+            case .restoring:
+                reportRunning("Putting side button 1 back…")
+            case .idle:
+                if let data = model.report?.sideKeypad {
+                    card {
+                        VStack(alignment: .leading, spacing: 8) {
+                            reportRow("Holding the keypad", Self.sideKeypadSeizeSummary(data),
+                                      color: data.seizedHeard == true && data.seizedReachedMac == false ? .razerGreenText : .secondary)
+                            reportRow("Changing the button", Self.sideKeypadWriteSummary(data),
+                                      color: data.standInHeard ? .razerGreenText : .secondary)
+                            if let restored = data.restored {
+                                reportRow("Put back", restored ? "Yes" : "Not yet", color: restored ? .razerGreenText : .batteryMid)
+                            }
+                        }
+                    }
+                } else {
+                    reportNote("This finds out how MacRazer could remap your side keypad. It has two parts, and each asks you to press side button 1 once.")
+                    card {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("1. MacRazer tries to take the keypad for itself. Nothing on the mouse changes.")
+                            Text("2. MacRazer sets side button 1 to a spare key (F16 to F19) in the mouse's memory, listens while you press it, then puts it back and checks.")
+                        }
+                        .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                    }
+                    reportNote("If MacRazer quits before putting it back, it puts it back the next time it runs with this mouse plugged in. Rather not? Press Skip.")
+                }
+            }
+            if model.sideKeypadPhase == .idle, let problem = model.sideKeypadProblem { reportWarning(problem) }
+        }
+    }
+
+    nonisolated static func sideKeypadSeizeSummary(_ data: DeviceReport.SideKeypadData) -> String {
+        guard data.seizedHeard != nil else { return data.seize.isEmpty ? "No keypad channel" : "macOS said no" }
+        switch (data.seizedHeard == true, data.seizedReachedMac) {
+        case (true, false): return "Works"
+        case (true, true): return "Heard, but the key still got through"
+        case (true, nil): return "Heard"
+        case (false, _): return "Nothing heard"
+        }
+    }
+
+    nonisolated static func sideKeypadWriteSummary(_ data: DeviceReport.SideKeypadData) -> String {
+        if data.entries.isEmpty { return "No button typing 1 found" }
+        if !data.listened { return "The mouse didn't take it" }
+        if data.standInHeard { return data.tapSaw.isEmpty ? "Works, macOS didn't see the key" : "Works" }
+        return "No change heard"
     }
 
     private func pressRow(_ text: String, done: Bool) -> some View {
@@ -938,6 +1006,13 @@ struct DeviceTestView: View {
             Button("Skip") { model.next() }.disabled(model.running)
             Button { model.startDpiButtonCheck() } label: { startLabel("Start") }.disabled(!model.offersDpiButtonCheck)
                 .keyboardShortcut(.defaultAction).buttonStyle(RazerProminentButtonStyle())
+        case .sideKeypad where model.sideKeypadPhase == .seized || model.sideKeypadPhase == .listening:
+            // No Return shortcut: the side buttons type keys.
+            Button("Done") { model.finishSideKeypadListening() }
+        case .sideKeypad where model.report?.sideKeypad == nil:
+            Button("Skip") { model.next() }.disabled(model.running)
+            Button { model.startSideKeypadCheck() } label: { startLabel("Start") }.disabled(!model.offersSideKeypadCheck)
+                .buttonStyle(RazerProminentButtonStyle())
         case .buttons:
             // No Return shortcut while keys are recorded: the Return that pressed Next would
             // land in the report as a key, and a side button set to Return would skip ahead.
