@@ -7,6 +7,11 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **A side keypad check in the device test, for Nagas.** It finds out how MacRazer could
+  remap the number keys on a Naga's side. First it tries to take the keypad for itself,
+  which changes nothing on the mouse. Then it sets side button 1 to a spare key (F16 to F19)
+  in the mouse's memory, asks you to press it, and puts it back. If MacRazer quits before
+  putting it back, it does so the next time it runs with that mouse plugged in. You can skip it.
 - **Naga 2014 and Abyssus Essential, on their cables.** Each passed a device test for DPI
   and polling rate. The Naga 2014's lights don't take the commands MacRazer sends yet. The
   Abyssus Essential's light dimmed, but the colour check went unanswered. So lighting stays
