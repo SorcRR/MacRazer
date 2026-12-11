@@ -287,7 +287,7 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.connection(pid: 0x00B6), .wired)
         XCTAssertTrue(RazerDevices.canCharge(pid: 0x00B7), "the V3 Pro's dongle now has a cable to charge on")
         // Lighting still to confirm: hidden until a report shows it works and is safe.
-        for pid in [0x0050, 0x0088] {
+        for pid in [0x0040, 0x0050, 0x006B, 0x0088] {
             XCTAssertEqual(RazerDevices.unverified(pid: pid), [.lighting], String(format: "0x%04X", pid))
             XCTAssertFalse(RazerDevices.info(pid: pid)!.hasLighting)
         }

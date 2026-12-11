@@ -7,6 +7,10 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Naga 2014 and Abyssus Essential, on their cables.** Each passed a device test for DPI
+  and polling rate. The Naga 2014's lights don't take the commands MacRazer sends yet. The
+  Abyssus Essential's light dimmed, but the colour check went unanswered. So lighting stays
+  hidden on both for now. If you own one, run the device test to help.
 - **Sleep timer and low battery level for the Viper Ultimate, checked on the dongle.** The
   popover's Power Management row now shows on the Viper Ultimate, on its dongle and its cable.
   It sets how long the mouse idles before it sleeps (1 to 15 minutes) and the charge at which
