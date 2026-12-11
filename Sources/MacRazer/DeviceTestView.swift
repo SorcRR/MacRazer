@@ -362,6 +362,9 @@ struct DeviceTestView: View {
                             .foregroundStyle(model.sideKeypadHeard ? Color.razerGreenText : Color.secondary)
                     }
                 }
+                if model.sideKeypadMock != nil {
+                    reportWarning("Pretend Naga: press 1 on your keyboard for side button 1.")
+                }
                 reportNote(model.sideKeypadPhase == .seized
                            ? "If a 1 gets typed somewhere, that's fine. It's part of what this finds out."
                            : "Button 1 types F16 to F19 for a moment. MacRazer puts it back straight after.")

@@ -447,6 +447,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
 
     func start() {
         if Self.mockFailingMouse { loadPreviewState(); return }
+        // The pretend Naga: no real mouse is read while it's tried.
+        if SideKeypadMock.fromEnvironment != nil { loadPreviewState(); return }
         if let snapshot = lastBatterySnapshotStore.load() {
             lastBatterySnapshot = snapshot
             batteryPercent = snapshot.percent

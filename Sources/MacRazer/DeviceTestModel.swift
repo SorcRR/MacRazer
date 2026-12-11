@@ -823,6 +823,9 @@ final class DeviceTestModel: ObservableObject {
     private var sideKeypadRun = 0
     /// Waits for the mouse to come back on USB, to put back entries a quit left written.
     private var sideKeypadLeftoverWatch: AnyCancellable?
+    /// Debug builds only: a pretend Naga for trying the check by hand (`SideKeypadMock`).
+    let sideKeypadMock = SideKeypadMock.fromEnvironment
+    private var leftoverDefaults: UserDefaults { sideKeypadMock?.defaults ?? .standard }
     /// A put-back from `recoverSideKeypadLeftover` is under way.
     private var sideKeypadRecovering = false
 
@@ -835,6 +838,13 @@ final class DeviceTestModel: ObservableObject {
     func startSideKeypadCheck() {
         guard offersSideKeypadCheck, let report else { return }
         sideKeypadProblem = nil
+        if sideKeypadMock != nil {
+            running = true
+            sideKeypadCancelled = false
+            sideKeypadRun += 1
+            Task { await runSideKeypad(vendorID: report.device.vendorID, pid: report.device.productID) }
+            return
+        }
         guard Self.inputMonitoringGranted else {
             permissions.grantInputMonitoring()
             sideKeypadProblem = "MacRazer needs Input Monitoring to hear the side buttons. Allow it in System Settings, then reopen MacRazer and run the test again."
@@ -872,8 +882,19 @@ final class DeviceTestModel: ObservableObject {
 
         // Part 1: hold the keypad's own channel. Nothing on the mouse changes.
         sideKeypadHeard = false
+        if let mock = sideKeypadMock {
+            data.seize = mock.seizeResults
+            if mock.seizeWorks {
+                sideKeypadPhase = .seized
+                let monitor = SideKeypadMock.presses { [weak self] in self?.sideKeypadHeard = true }
+                await waitForSideKeypadPress(seconds: 15) { sideKeypadHeard }
+                if let monitor { NSEvent.removeMonitor(monitor) }
+                data.seizedHeard = sideKeypadHeard
+                data.seizedReachedMac = false
+            }
+        }
         let seize = SideKeypadSeize { [weak self] _ in Task { @MainActor in self?.sideKeypadHeard = true } }
-        data.seize = seize.start(vendorID: vendorID, productID: pid)
+        if sideKeypadMock == nil { data.seize = seize.start(vendorID: vendorID, productID: pid) }
         if seize.holding {
             sideKeypadReachedMac = false
             let tap = KeystrokeCapture { [weak self] event in
@@ -892,9 +913,12 @@ final class DeviceTestModel: ObservableObject {
         // Part 2: a stand-in key in the mouse's own table, then put back.
         if !sideKeypadCancelled {
             sideKeypadPhase = .writing
-            let written = try? await controller.runDeviceTestStep { device in
+            // A suite name, not the defaults object, crosses to the io queue.
+            let suite = sideKeypadMock?.defaultsSuite
+            let written = await sideKeypadStep { device in
                 DeviceTestSteps.writeSideKeypad(device) { entries, slot in
-                    SideKeypadLeftover.mark(.init(productID: pid, slot: slot, entries: entries))
+                    SideKeypadLeftover.mark(.init(productID: pid, slot: slot, entries: entries),
+                                            defaults: suite.flatMap(UserDefaults.init(suiteName:)) ?? .standard)
                 }
             }
             data.slot = written?.slot.map(Int.init)
@@ -903,25 +927,38 @@ final class DeviceTestModel: ObservableObject {
                 sideKeypadHeard = false
                 sideKeypadLabels = []
                 sideKeypadTapSaw = []
-                let capture = ButtonCapture { [weak self] label, _ in
-                    Task { @MainActor in self?.sideKeypadSaw(label) }
-                }
-                let tap = KeystrokeCapture { [weak self] event in
-                    MainActor.assumeIsolated {
-                        guard case let .keyDown(code, _, _, _) = event,
-                              let index = DeviceTestSteps.standInKeyCodes.firstIndex(of: code) else { return }
-                        self?.sideKeypadTapSaw.insert(String(format: "07:%02x", DeviceTestSteps.standInKeys[index]))
+                let standIns = Set(data.entries.map(\.standInLabel))
+                let listening: Bool
+                let stopListening: () -> Void
+                if let mock = sideKeypadMock {
+                    // The pretend mouse sends what its table holds, and a stand-in reaches the tap.
+                    let monitor = SideKeypadMock.presses { [weak self] in
+                        guard let self, let label = mock.pressLabel() else { return }
+                        self.sideKeypadSaw(label)
+                        if standIns.contains(label) { self.sideKeypadTapSaw.insert(label) }
                     }
+                    listening = true
+                    stopListening = { if let monitor { NSEvent.removeMonitor(monitor) } }
+                } else {
+                    let capture = ButtonCapture { [weak self] label, _ in
+                        Task { @MainActor in self?.sideKeypadSaw(label) }
+                    }
+                    let tap = KeystrokeCapture { [weak self] event in
+                        MainActor.assumeIsolated {
+                            guard case let .keyDown(code, _, _, _) = event,
+                                  let index = DeviceTestSteps.standInKeyCodes.firstIndex(of: code) else { return }
+                            self?.sideKeypadTapSaw.insert(String(format: "07:%02x", DeviceTestSteps.standInKeys[index]))
+                        }
+                    }
+                    listening = capture.start(vendorID: vendorID, productID: pid)
+                    _ = tap.start()
+                    stopListening = { capture.stop(); tap.stop() }
                 }
-                let listening = capture.start(vendorID: vendorID, productID: pid)
-                _ = tap.start()
                 if listening, !sideKeypadCancelled {
                     sideKeypadPhase = .listening
-                    let standIns = Set(data.entries.map(\.standInLabel))
                     await waitForSideKeypadPress(seconds: 20) { sideKeypadLabels.contains(where: standIns.contains) }
                 }
-                capture.stop()
-                tap.stop()
+                stopListening()
                 data.heard = Array(sideKeypadLabels.prefix(DeviceTestSteps.maxSideKeypadHeard))
                 data.tapSaw = sideKeypadTapSaw.sorted()
             }
@@ -962,11 +999,27 @@ final class DeviceTestModel: ObservableObject {
     private func restoreSideKeypad(slot: UInt8, entries: [DeviceReport.SideKeypadEntry]) async -> [UInt8: Bool]? {
         let originals = entries.map { SideKeypadLeftover.Entry(id: UInt8($0.id), original: $0.original.map(UInt8.init)) }
         let standIns = Dictionary(uniqueKeysWithValues: entries.map { (UInt8($0.id), UInt8($0.standIn)) })
-        let restored = try? await controller.runDeviceTestStep { device in
+        let restored = await sideKeypadStep { device in
             DeviceTestSteps.restoreSideKeypad(device, slot: slot, entries: originals, standIns: standIns)
         }
-        if originals.allSatisfy({ restored?[$0.id] == true }) { SideKeypadLeftover.clear() }
+        if originals.allSatisfy({ restored?[$0.id] == true }) { SideKeypadLeftover.clear(defaults: leftoverDefaults) }
         return restored
+    }
+
+    /// A keypad step on the mouse under test, or on the pretend one. Nil when the mouse
+    /// couldn't be reached.
+    private func sideKeypadStep<T: Sendable>(_ body: @escaping @Sendable (RazerTransport) -> T) async -> T? {
+        if let mock = sideKeypadMock { return await mock.run(body) }
+        return try? await controller.runDeviceTestStep { body($0) }
+    }
+
+    /// Debug builds only: the pretend Naga's keypad screen, with the steps before it done.
+    func loadMockNaga() {
+        guard sideKeypadMock != nil, !running else { return }
+        loadPreview(.sideKeypad, pid: SideKeypadMock.productID, ranSteps: true)
+        listening = false
+        report?.sideKeypad = nil
+        sideKeypadProblem = nil
     }
 
     /// At launch: MacRazer quit or crashed while the keypad check had entries written. Puts
@@ -974,7 +1027,8 @@ final class DeviceTestModel: ObservableObject {
     /// Also after a check in this run that couldn't put them back. The watch stays until they
     /// are back: it fires on a connect, a link change, or `running` ending, never on a timer.
     func recoverSideKeypadLeftover() {
-        guard SideKeypadLeftover.record() != nil, sideKeypadLeftoverWatch == nil else { return }
+        // The pretend Naga's leftover is never put back on a real mouse.
+        guard sideKeypadMock == nil, SideKeypadLeftover.record() != nil, sideKeypadLeftoverWatch == nil else { return }
         sideKeypadLeftoverWatch = controller.$deviceID.combineLatest(controller.$deviceIsBluetooth, $running)
             .receive(on: RunLoop.main)
             .sink { [weak self] pid, bluetooth, running in
