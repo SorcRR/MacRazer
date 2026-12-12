@@ -453,9 +453,10 @@ enum RazerDevices {
         .init(pid: 0x0040, name: "Razer Naga 2014", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 8200, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // DeathAdder 2000 (two in-app reports, 0.12.1 and 0.13.0, firmware v1.2, 2026-12-12, no
         // credit given). It calls itself "Razer DeathAdder"; the full name is OpenRazer's. DPI
-        // and polling passed with 0x1f, and every id answers. Battery, the stage table and every extended lighting command answer 0x05.
-        // OpenRazer drives its logo and scroll wheel lights with the older LED commands, which
-        // nothing here builds, so lighting stays hidden and unverified, as on the Naga Hex V2.
+        // and polling passed with 0x1f, and every id answers. Battery, the stage table and every
+        // extended lighting command answer 0x05. OpenRazer drives its logo and scroll wheel
+        // lights with the older LED commands, which nothing here builds, so lighting stays
+        // hidden and unverified, as on the Naga Hex V2.
         // 2000 is OpenRazer's DPI_MAX; it took 45000 without clamping.
         .init(pid: 0x004F, name: "Razer DeathAdder 2000", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 2000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Abyssus Essential (in-app report on 0.12.1, firmware v1.1, 2026-12-10, no credit
