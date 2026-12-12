@@ -178,6 +178,7 @@ enum DeviceReportOutput {
         let changes = buttonStepChanges(report.buttons.data?.events ?? [])
         if !changes.isEmpty { lines.append("Changed during the button step: " + changes.joined(separator: ", ")) }
         lines += dpiButtonLines(report.dpiButton)
+        lines += sideKeypadLines(report.sideKeypad)
         if withComment, let comment = report.comment, !comment.isEmpty {
             lines.append("\n> " + comment.replacingOccurrences(of: "\n", with: "\n> "))
         }
@@ -207,6 +208,35 @@ enum DeviceReportOutput {
         if driver.linkDropped { parts.append("Bluetooth dropped") }
         if data.restored == false { parts.append("normal mode not confirmed afterwards") }
         return ["DPI buttons, driver mode: " + parts.joined(separator: "; ")]
+    }
+
+    /// Two lines for the side keypad check: how holding the keypad's channel went, and each
+    /// entry's stand-in key. The Worker's report email words them the same way.
+    static func sideKeypadLines(_ data: DeviceReport.SideKeypadData?) -> [String] {
+        guard let data else { return [] }
+        var hold: String
+        if data.seize.isEmpty {
+            hold = "no keyboard channel"
+        } else if let heard = data.seizedHeard {
+            hold = heard ? "heard" : "nothing heard"
+            if let reached = data.seizedReachedMac { hold += reached ? "; the key still reached macOS" : "; kept from macOS" }
+        } else {
+            hold = "macOS said no (" + data.seize.joined(separator: ", ") + ")"
+        }
+        var lines = ["Side keypad, holding it: " + hold]
+        guard !data.entries.isEmpty else { return lines + ["Side keypad, stand-in keys: no entry typing 1"] }
+        var parts = ["slot " + (data.slot.map(String.init) ?? "1 (none named)")]
+        for entry in data.entries {
+            let state: String
+            if !entry.written { state = "refused" }
+            else if !entry.readBack { state = "not read back" }
+            else if data.heard.contains(entry.standInLabel) {
+                state = data.tapSaw.contains(entry.standInLabel) ? "heard, tap saw it" : "heard, tap didn't see it"
+            } else { state = "not heard" }
+            parts.append(String(format: "0x%02X → F%d ", entry.id, 16 + entry.standIn - 0x6B) + state)
+        }
+        parts.append(data.restored == true ? "put back" : "NOT put back")
+        return lines + ["Side keypad, stand-in keys: " + parts.joined(separator: "; ")]
     }
 
     /// How far before a change an input still counts as its cause, in ms. A change is

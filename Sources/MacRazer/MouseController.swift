@@ -445,8 +445,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         #endif
     }()
 
+    /// Debug builds only: a pretend mouse is shown, so the real one is never opened. The
+    /// failing Cobra above, or the pretend Naga of `SideKeypadMock`.
+    static var mockMouse: Bool { mockFailingMouse || SideKeypadMock.fromEnvironment != nil }
+
     func start() {
-        if Self.mockFailingMouse { loadPreviewState(); return }
+        if Self.mockMouse { loadPreviewState(); return }
         if let snapshot = lastBatterySnapshotStore.load() {
             lastBatterySnapshot = snapshot
             batteryPercent = snapshot.percent
@@ -690,7 +694,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
 
     /// Settings (DPI + polling) only — no spinner. Call on the main thread.
     func refreshSettings() {
-        guard !Self.mockFailingMouse else { return }
+        guard !Self.mockMouse else { return }
         guard !settingsReadQueued, !deviceTestActive else { return }
         settingsReadQueued = true
         io.async { [weak self] in
@@ -731,7 +735,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// `immediateOffline` so the disconnect shows at once (bypassing the timeout debounce,
     /// since a USB termination is definitive). Also realigns the poll cadence.
     func forceCheck(immediateOffline: Bool) {
-        if Self.mockFailingMouse { return }
+        if Self.mockMouse { return }
         io.async { [weak self] in
             guard let self else { return }
             // A plug event is the only way a different unit can turn up on an interface we
@@ -859,7 +863,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// decision rule lives — see `BatteryPollStateMachine`), and acts on the verdict.
     private func readBatterySync(immediateOffline: Bool = false) {
         // The mock mouse stays connected: only changes to it fail.
-        if Self.mockFailingMouse { return }
+        if Self.mockMouse { return }
         let readEnded = noteDeviceRead()
         defer { readEnded() }
         let outcome: BatteryPollStateMachine.ReadOutcome
@@ -2891,7 +2895,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
 
     /// Must be called on `io`.
     private func ensureDevice() throws -> any RazerTransport {
-        if Self.mockFailingMouse { throw HIDDevice.HIDError.timeout }
+        if Self.mockMouse { throw HIDDevice.HIDError.timeout }
         if let d = device { return d }
         let d = try openTransport()
         device = d
