@@ -1234,6 +1234,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // Puts the DPI button back to normal mode, so it cycles DPI with MacRazer closed. Only
         // acts when this run may have switched a mouse's DPI button to driver mode.
         controller.restoreDpiDriverModeForQuit()
+        // The same for lights turned off with the display.
+        controller.restoreLightsForQuit()
         controller.flushHistoryToDisk()
     }
 

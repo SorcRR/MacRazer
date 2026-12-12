@@ -239,6 +239,18 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// User preference: turn the mouse's lights off while the display sleeps (persisted, off
+    /// by default). See `DisplaySleepLights`.
+    @Published var lightsOffWithDisplay = UserDefaults.standard.bool(forKey: MouseController.lightsOffWithDisplayKey) {
+        didSet {
+            UserDefaults.standard.set(lightsOffWithDisplay, forKey: Self.lightsOffWithDisplayKey)
+            updateDisplaySleepLights()
+        }
+    }
+    static let lightsOffWithDisplayKey = "lightsOffWithDisplay"
+    /// Turning the lights off woke the display, so that stopped for this run (`DimWakeGuard`).
+    @Published private(set) var lightsOffWakesDisplay = false
+
     private let io = DispatchQueue(label: "com.macrazer.hid")
 
     /// How many user-initiated commands are waiting on `io`.
@@ -454,6 +466,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         }
         wireHistory()
         lowBatteryNotifier.refreshAuthorization()
+        // Started with the display already asleep (an update installed overnight): the first
+        // read turns the lights off again, after the old copy put them back as it quit.
+        screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        updateDisplaySleepLights()
         refreshAll()
         scheduleNextPoll(after: BatteryPollStateMachine.Cadence.settling)
         // The history and curve files are written on a throttle, and a Mac that sleeps and
@@ -533,12 +549,95 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             }
             quietObservers.append((center, token))
         }
-        on(workspace, NSWorkspace.screensDidSleepNotification) { $0.screensAsleep = true }
-        on(workspace, NSWorkspace.screensDidWakeNotification) { $0.screensAsleep = false }
+        on(workspace, NSWorkspace.screensDidSleepNotification) {
+            $0.screensAsleep = true
+            $0.updateDisplaySleepLights()
+        }
+        on(workspace, NSWorkspace.screensDidWakeNotification) {
+            $0.screensAsleep = false
+            $0.displaySleepGuard.displayWoke(at: Date(), secondsSinceInput: UserPresence.secondsSinceInput())
+            $0.update(\.lightsOffWakesDisplay, $0.displaySleepGuard.stopped)
+            $0.updateDisplaySleepLights()
+        }
         on(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.sessionInactive = true }
         on(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionInactive = false }
         on(distributed, Notification.Name("com.apple.screenIsLocked")) { $0.screenLocked = true }
         on(distributed, Notification.Name("com.apple.screenIsUnlocked")) { $0.screenLocked = false }
+    }
+
+    // MARK: - Lights off with the display (#246)
+
+    /// `io` only. Settable so tests use a scratch suite.
+    var displaySleepLights = DisplaySleepLights()
+    /// Main thread.
+    private var displaySleepGuard = DimWakeGuard()
+    /// This run turned the lights off and hasn't put them back, for quitting, which asks from
+    /// the main thread. Under the lock.
+    private var lightsMaybeOff = false
+    private let lightsMaybeOffLock = NSLock()
+    /// How long quitting waits for the lights to come back on.
+    static let lightsRestoreTimeout: TimeInterval = 2
+
+    /// Main thread. The display slept or woke, or the setting changed. Goes straight to the
+    /// open mouse, so the lights come back with the display and not at the next poll. A mouse
+    /// that isn't answering gets them back after its next answered read (`readBatterySync`).
+    private func updateDisplaySleepLights() {
+        let dark = screensAsleep && lightsOffWithDisplay && !displaySleepGuard.stopped
+        // From before the first command goes out, since any of them could wake the display.
+        if dark { displaySleepGuard.dimming(at: Date()) }
+        let body: @Sendable () -> Void = { [weak self] in
+            guard let self else { return }
+            self.displaySleepLights.setWantsDark(dark)
+            self.syncDisplaySleepLights()
+        }
+        // Coming back is worth interrupting a background read for. Going dark isn't.
+        if dark { io.async(execute: body) } else { userCommand(body) }
+    }
+
+    /// `io` only. Only a mouse already open: one that isn't has nothing lit to turn off, and
+    /// opening it here could hold the queue for seconds.
+    private func syncDisplaySleepLights() {
+        guard !deviceTestActiveForIO, let dev = device else { return }
+        let readEnded = noteDeviceRead()
+        defer { readEnded() }
+        let wasDark = displaySleepLights.wantsDark
+        switch displaySleepLights.sync(dev, keys: displaySleepKeys(dev)) {
+        case .nothing: return
+        case .dimmed:
+            lightsMaybeOffLock.withLock { lightsMaybeOff = true }
+        case .restored:
+            lightsMaybeOffLock.withLock { lightsMaybeOff = false }
+        case .failed:
+            // A dim that failed halfway may have turned some off.
+            if wasDark { lightsMaybeOffLock.withLock { lightsMaybeOff = true } }
+            FileHandle.standardError.write(Data(
+                "[MacRazer] lights \(wasDark ? "off" : "on") with the display: the mouse didn't answer\n".utf8))
+        }
+    }
+
+    /// `io` only.
+    private func displaySleepKeys(_ dev: any RazerTransport) -> [String] {
+        DisplaySleepLights.keys(for: historyKey, pid: dev.productID)
+    }
+
+    /// `io` only. A brightness was just set on purpose, so there is nothing to put back.
+    private func forgetDimmedLights(_ dev: any RazerTransport) {
+        displaySleepLights.forget(keys: displaySleepKeys(dev))
+        lightsMaybeOffLock.withLock { lightsMaybeOff = false }
+    }
+
+    /// Called from `applicationWillTerminate`: nothing would turn the lights back on with
+    /// MacRazer closed. Waits at most `lightsRestoreTimeout`. If that isn't enough, the next
+    /// launch restores them.
+    func restoreLightsForQuit() {
+        guard lightsMaybeOffLock.withLock({ lightsMaybeOff }) else { return }
+        let done = DispatchSemaphore(value: 0)
+        userCommand { [weak self] in
+            defer { done.signal() }
+            self?.displaySleepLights.setWantsDark(false)
+            self?.syncDisplaySleepLights()
+        }
+        _ = done.wait(timeout: .now() + Self.lightsRestoreTimeout)
     }
 
     /// Main thread. If the poll stopped for an empty desk and someone is back, read now: a
@@ -931,7 +1030,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         // (`DpiDriverModeBook`), and a mouse gone offline has lost it.
         defer {
             switch verdict {
-            case .reading, .aliveNoBattery: syncDpiDriverMode(.mouseAnswered)
+            case .reading, .aliveNoBattery:
+                syncDpiDriverMode(.mouseAnswered)
+                syncDisplaySleepLights()
             case .offline: dpiDriverModeConnectionLost()
             case .notReady, .pendingOffline: break
             }
@@ -1168,6 +1269,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             // A read on a group the mouse no longer leads with says nothing about its
             // brightness, and would clear a profile that never drifted.
             if RazerDevices.brightnessLed(pid: dev.productID) != brightnessLedRead { bRead = nil }
+        }
+        // Off with the display, or not back on yet: the popover and the active profile go by
+        // the brightness it goes back to, not the 0 it holds meanwhile.
+        if bRead != nil, let held = displaySleepLights.heldBrightness(led: brightnessLedRead, keys: displaySleepKeys(dev)) {
+            bRead = RazerCommands.brightnessPercent(fromRaw: held)
         }
         let b = bRead
         let sleep: Int? = {
@@ -2227,6 +2333,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 let led = RazerDevices.brightnessLed(pid: dev.productID)
                 let raw = RazerCommands.brightnessRaw(fromPercent: pct)
                 try Self.writeBrightness(raw, to: dev)
+                self.forgetDimmedLights(dev)
                 if RazerDevices.verifiesBrightnessWrite(pid: dev.productID) {
                     let read = ActiveSlotChannel.pointed(RazerCommands.getBrightness(led: led),
                                                          at: try Self.lightingSlot(of: dev))
@@ -2470,6 +2577,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             let hasLighting = Self.appliesLighting(profile, deviceHasLighting: RazerDevices.hasLighting(pid: dev.productID))
             let brightOK = !hasLighting || !RazerDevices.hasBrightness(pid: dev.productID)
                 || (try? Self.writeBrightness(RazerCommands.brightnessRaw(fromPercent: brightnessPct), to: dev)) != nil
+            if hasLighting, brightOK { self.forgetDimmedLights(dev) }
             // Built for the mouse it reaches: if that changed since the profile was read, an
             // effect it lacks lands as one it has.
             let (landed, lighting) = Self.lightingCommand(effect, color: color, waveSpeed: speed,
@@ -3119,7 +3227,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         }
         let defaults = UserDefaults.standard
         for prefix in ["learnedDischargeRate-", "buttonMappings-", "customDPI-", "dpiCycleSoftwareAction-",
-                       MouseLightingStore.prefix] {
+                       MouseLightingStore.prefix, DimmedLightsStore.prefix] {
             let srcKey = "\(prefix)\(old)", dstKey = "\(prefix)\(new)"
             if let value = defaults.object(forKey: srcKey), defaults.object(forKey: dstKey) == nil {
                 defaults.set(value, forKey: dstKey)

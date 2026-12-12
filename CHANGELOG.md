@@ -9,6 +9,12 @@ expect rough edges until 1.0.
 ### Added
 - **DeathAdder 2000 on its cable.** DPI and polling rate passed two device tests. Its lights
   don't take the commands MacRazer sends, so lighting stays hidden.
+- **Turn off mouse lights with the display.** A new switch in Settings, under General, off by
+  default. When the display sleeps, the mouse's lights go off. When it wakes, they come back
+  at the brightness they had, each zone at its own. If MacRazer quits or the mouse is
+  unplugged while they're off, they come back the next time the two are together. A wireless
+  mouse that has gone to sleep gets its lights back once it wakes. Works on one-colour lights
+  like the DeathAdder Essential's (#246).
 
 ## [0.13.0] — 2026-12-12
 
