@@ -280,6 +280,72 @@ final class DisplaySleepLightsTests: XCTestCase {
         XCTAssertTrue(MouseController().lightsOffWithDisplay)
     }
 
+    func testAZoneIsRestoredWhenItsReadbackNeverCameOrCameTooSoon() {
+        let mouse = LitMouse(essential, [Razer.logoLed: 130])
+        for dark in [nil, 130] as [UInt8?] {
+            mouse.zones = [Razer.logoLed: 0]
+            DimmedLightsStore(defaults: defaults).save(
+                DimmedLights(slot: 1, zones: [.init(led: Razer.logoLed, raw: 130, dark: dark)]), forDevice: "A")
+            XCTAssertEqual(lights.sync(mouse, keys: ["A"]), .restored)
+            XCTAssertEqual(mouse.zones, [Razer.logoLed: 130])
+        }
+    }
+
+    func testOnlyDueWithSomethingToSend() {
+        XCTAssertFalse(lights.isDue(keys: ["A"]))
+        _ = displaySleeps(LitMouse(essential, [Razer.logoLed: 130]))
+        XCTAssertTrue(lights.isDue(keys: ["A"]))
+        lights.setWantsDark(false)
+        XCTAssertTrue(lights.isDue(keys: ["A"]), "not restored yet")
+        lights.forget(keys: ["A"])
+        XCTAssertFalse(lights.isDue(keys: ["A"]))
+    }
+
+    // MARK: - Through the controller
+
+    private func controller(with mouse: LitMouse, setting: Bool) -> MouseController {
+        let key = MouseController.lightsOffWithDisplayKey
+        let previous = UserDefaults.standard.object(forKey: key)
+        addTeardownBlock { UserDefaults.standard.set(previous, forKey: key) }
+        let controller = MouseController()
+        controller.displaySleepLights = freshLaunch()
+        controller.openForTesting(mouse)
+        controller.lightsOffWithDisplay = setting
+        return controller
+    }
+
+    func testQuittingWhileDarkPutsTheLightsBack() {
+        let mouse = LitMouse(essential, [Razer.logoLed: 130])
+        let controller = controller(with: mouse, setting: true)
+        controller.displayWentDark(true)
+        controller.drainForTesting()
+        XCTAssertEqual(mouse.zones, [Razer.logoLed: 0])
+        controller.restoreLightsForQuit()
+        XCTAssertEqual(mouse.zones, [Razer.logoLed: 130])
+        XCTAssertNil(saved("0098"))
+    }
+
+    func testQuittingRightAfterALateRestoreAndANewDimPutsTheLightsBack() {
+        let mouse = LitMouse(essential, [Razer.logoLed: 130])
+        let controller = controller(with: mouse, setting: true)
+        // Each restore clears the quit flag on the device queue after the next dim set it.
+        for dark in [true, false, true, false, true] { controller.displayWentDark(dark) }
+        controller.drainForTesting()
+        XCTAssertEqual(mouse.zones, [Razer.logoLed: 0])
+        controller.restoreLightsForQuit()
+        XCTAssertEqual(mouse.zones, [Razer.logoLed: 130])
+    }
+
+    func testWithTheSettingOffNothingIsSent() {
+        let mouse = LitMouse(essential, [Razer.logoLed: 130])
+        let controller = controller(with: mouse, setting: false)
+        controller.displayWentDark(true)
+        controller.displayWentDark(false)
+        controller.drainForTesting()
+        controller.restoreLightsForQuit()
+        XCTAssertTrue(mouse.sent.isEmpty)
+    }
+
     // MARK: - A dim that wakes the display
 
     private let start = Date(timeIntervalSince1970: 1_000_000)
@@ -288,7 +354,7 @@ final class DisplaySleepLightsTests: XCTestCase {
         var wakeGuard = DimWakeGuard()
         for stopped in [false, true] {
             wakeGuard.dimming(at: start)
-            wakeGuard.displayWoke(at: start.addingTimeInterval(1), secondsSinceInput: 600)
+            wakeGuard.displayWoke(at: start.addingTimeInterval(1), lastInput: start.addingTimeInterval(-599))
             XCTAssertEqual(wakeGuard.stopped, stopped)
         }
     }
@@ -297,11 +363,11 @@ final class DisplaySleepLightsTests: XCTestCase {
         var wakeGuard = DimWakeGuard()
         for _ in 0..<5 {
             wakeGuard.dimming(at: start)
-            wakeGuard.displayWoke(at: start.addingTimeInterval(2), secondsSinceInput: 0.1)
+            wakeGuard.displayWoke(at: start.addingTimeInterval(2), lastInput: start.addingTimeInterval(1.9))
             wakeGuard.dimming(at: start)
-            wakeGuard.displayWoke(at: start.addingTimeInterval(1), secondsSinceInput: 600) // a lid, once
+            wakeGuard.displayWoke(at: start.addingTimeInterval(1), lastInput: start.addingTimeInterval(-599)) // a lid, once
             wakeGuard.dimming(at: start)
-            wakeGuard.displayWoke(at: start.addingTimeInterval(3600), secondsSinceInput: 4000)
+            wakeGuard.displayWoke(at: start.addingTimeInterval(3600), lastInput: start.addingTimeInterval(-400))
         }
         XCTAssertFalse(wakeGuard.stopped)
     }

@@ -288,6 +288,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// would stop every background read for the life of the process, and the popover would
     /// quietly stop reflecting the mouse.
     var userWorkPendingForTesting: Bool { userWorkPending }
+    /// Takes `dev` as the open mouse.
+    func openForTesting(_ dev: any RazerTransport) { io.sync { device = dev } }
+    /// Waits for everything queued on `io` so far.
+    func drainForTesting() { io.sync {} }
     func runUserCommandForTesting(_ body: @escaping @Sendable () -> Void) { userCommand(body) }
     #endif
 
@@ -535,6 +539,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
 
     private func userIsAway() -> Bool { away().forPoll }
 
+    private func lastRealInput() -> Date { presenceLock.withLock { presence.lastInput } }
+
     /// `io` only: brackets a read of the device, so input the reads themselves produce isn't
     /// taken for a person (`UserPresence`). Returns the call that ends the bracket.
     private func noteDeviceRead() -> () -> Void {
@@ -555,15 +561,15 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         }
         on(workspace, NSWorkspace.screensDidSleepNotification) {
             $0.screensAsleep = true
-            $0.displayDark = true
-            $0.updateDisplaySleepLights()
+            $0.displayWentDark(true)
         }
         on(workspace, NSWorkspace.screensDidWakeNotification) {
             $0.screensAsleep = false
-            $0.displayDark = false
-            $0.displaySleepGuard.displayWoke(at: Date(), secondsSinceInput: UserPresence.secondsSinceInput())
+            // Takes the counters in first. `lastInput` leaves out what our own writes caused.
+            _ = $0.away()
+            $0.displaySleepGuard.displayWoke(at: Date(), lastInput: $0.lastRealInput())
             $0.update(\.lightsOffWakesDisplay, $0.displaySleepGuard.stopped)
-            $0.updateDisplaySleepLights()
+            $0.displayWentDark(false)
         }
         on(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.sessionInactive = true }
         on(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionInactive = false }
@@ -588,6 +594,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// How long quitting waits for the lights to come back on.
     static let lightsRestoreTimeout: TimeInterval = 2
 
+    /// Main thread. The display went to sleep, or woke.
+    func displayWentDark(_ dark: Bool) {
+        displayDark = dark
+        updateDisplaySleepLights()
+    }
+
     /// Main thread. The display slept or woke, or the setting changed. Goes straight to the
     /// open mouse, so the lights come back with the display and not at the next poll. A mouse
     /// that isn't answering gets them back after its next answered read (`readBatterySync`).
@@ -600,9 +612,14 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         }
         let body: @Sendable () -> Void = { [weak self] in
             guard let self else { return }
+            self.displaySleepLights.setWantsDark(dark)
+            // Again here: work queued before this may have cleared it since.
+            if dark { self.lightsMaybeOffLock.withLock { self.lightsMaybeOff = true } }
+            // Nothing to send: no bracket either, or the input that woke the display would be
+            // taken for an echo of it.
+            guard let dev = self.device, self.displaySleepLights.isDue(keys: self.displaySleepKeys(dev)) else { return }
             let readEnded = self.noteDeviceRead()
             defer { readEnded() }
-            self.displaySleepLights.setWantsDark(dark)
             self.syncDisplaySleepLights()
         }
         // Coming back is worth interrupting a background read for. Going dark isn't.
@@ -763,8 +780,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
 
     private func pollTick() {
         if displayDark, !screensAsleep, CGDisplayIsAsleep(CGMainDisplayID()) == 0 {
-            displayDark = false
-            updateDisplaySleepLights()
+            displayWentDark(false)
         }
         let state = away()
         let away = state.forPoll

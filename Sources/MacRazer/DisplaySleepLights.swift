@@ -12,9 +12,17 @@ struct DimmedLights: Codable, Equatable {
         let led: UInt8
         /// The raw 0-255 value, not a percent: raw 4 is 2%, and 2% is raw 5.
         let raw: UInt8
-        /// What the zone read after the write of 0. Only a zone still reading this is
-        /// restored: any other value was set by someone else since.
-        var dark: UInt8 = 0
+        /// What the zone read after the write of 0, or nil if that read never came.
+        var dark: UInt8?
+
+        /// Whether a zone reading `now` still needs its value back. Any other value than the
+        /// dimmed one was set by someone else since. 0 always counts as dimmed: a mouse may
+        /// answer the read after the write before it has applied it.
+        func needsRestoring(now: UInt8) -> Bool {
+            guard now != raw else { return false }
+            guard now != 0, let dark else { return true }
+            return now == dark
+        }
     }
 
     /// The onboard slot the values were read from (`MouseController.lightingSlot`).
@@ -81,6 +89,9 @@ struct DisplaySleepLights {
         return .restored
     }
 
+    /// Whether `sync` may send anything.
+    func isDue(keys: [String]) -> Bool { wantsDark || leftover(keys: keys) != nil }
+
     /// Someone set a brightness since: that is the one to keep.
     func forget(keys: [String]) { keys.forEach(store.remove(forDevice:)) }
 
@@ -113,7 +124,7 @@ struct DisplaySleepLights {
             let led = lights.zones[index].led
             guard try Self.answer(dev, RazerCommands.setBrightness(0, led: led), slot: lights.slot) != nil else { continue }
             landed = true
-            lights.zones[index].dark = try Self.brightness(dev, led: led, slot: lights.slot) ?? 0
+            lights.zones[index].dark = try Self.brightness(dev, led: led, slot: lights.slot)
         }
         // Every zone refused, so nothing is dark and nothing needs restoring.
         guard landed else { store.remove(forDevice: key); return false }
@@ -135,7 +146,7 @@ struct DisplaySleepLights {
     private static func restore(_ lights: DimmedLights, to dev: any RazerTransport) throws {
         let confirmed = RazerDevices.confirmedBrightnessLeds(pid: dev.productID)
         for zone in lights.zones {
-            if let now = try brightness(dev, led: zone.led, slot: lights.slot), now != zone.dark { continue }
+            if let now = try brightness(dev, led: zone.led, slot: lights.slot), !zone.needsRestoring(now: now) { continue }
             let took = try answer(dev, RazerCommands.setBrightness(zone.raw, led: zone.led), slot: lights.slot) != nil
             // As in `MouseController.writeBrightness`: a zone only the effect table lists may refuse.
             if !took, confirmed.contains(zone.led) { throw HIDDevice.HIDError.commandFailed }
@@ -174,10 +185,12 @@ struct DimWakeGuard: Equatable {
 
     mutating func dimming(at date: Date) { dimmedAt = date }
 
-    mutating func displayWoke(at now: Date, secondsSinceInput: TimeInterval) {
+    /// `lastInput` is `UserPresence`'s, without what our own writes caused: macOS may log the
+    /// dim itself as input, and that would pass for a person here every time.
+    mutating func displayWoke(at now: Date, lastInput: Date) {
         guard !stopped, let dimmedAt else { return }
         self.dimmedAt = nil
         let sinceDim = now.timeIntervalSince(dimmedAt)
-        wakes = sinceDim <= Self.window && secondsSinceInput > sinceDim ? wakes + 1 : 0
+        wakes = sinceDim <= Self.window && lastInput < dimmedAt ? wakes + 1 : 0
     }
 }
