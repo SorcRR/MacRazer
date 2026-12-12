@@ -468,7 +468,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         lowBatteryNotifier.refreshAuthorization()
         // Started with the display already asleep (an update installed overnight): the first
         // read turns the lights off again, after the old copy put them back as it quit.
-        screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        displayDark = CGDisplayIsAsleep(CGMainDisplayID()) != 0
         updateDisplaySleepLights()
         refreshAll()
         scheduleNextPoll(after: BatteryPollStateMachine.Cadence.settling)
@@ -551,10 +551,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         }
         on(workspace, NSWorkspace.screensDidSleepNotification) {
             $0.screensAsleep = true
+            $0.displayDark = true
             $0.updateDisplaySleepLights()
         }
         on(workspace, NSWorkspace.screensDidWakeNotification) {
             $0.screensAsleep = false
+            $0.displayDark = false
             $0.displaySleepGuard.displayWoke(at: Date(), secondsSinceInput: UserPresence.secondsSinceInput())
             $0.update(\.lightsOffWakesDisplay, $0.displaySleepGuard.stopped)
             $0.updateDisplaySleepLights()
@@ -571,7 +573,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     var displaySleepLights = DisplaySleepLights()
     /// Main thread.
     private var displaySleepGuard = DimWakeGuard()
-    /// This run turned the lights off and hasn't put them back, for quitting, which asks from
+    /// Main thread. The display is asleep, for the lights. Not `screensAsleep`, which holds the
+    /// poll: this one also starts from the display's own state at launch, and `pollTick`
+    /// clears it if the wake notification came before anyone listened.
+    private var displayDark = false
+    /// This run may have turned the lights off and not put them back, for quitting, which asks from
     /// the main thread. Under the lock.
     private var lightsMaybeOff = false
     private let lightsMaybeOffLock = NSLock()
@@ -582,11 +588,16 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// open mouse, so the lights come back with the display and not at the next poll. A mouse
     /// that isn't answering gets them back after its next answered read (`readBatterySync`).
     private func updateDisplaySleepLights() {
-        let dark = screensAsleep && lightsOffWithDisplay && !displaySleepGuard.stopped
+        let dark = displayDark && lightsOffWithDisplay && !displaySleepGuard.stopped
         // From before the first command goes out, since any of them could wake the display.
-        if dark { displaySleepGuard.dimming(at: Date()) }
+        if dark {
+            displaySleepGuard.dimming(at: Date())
+            lightsMaybeOffLock.withLock { lightsMaybeOff = true }
+        }
         let body: @Sendable () -> Void = { [weak self] in
             guard let self else { return }
+            let readEnded = self.noteDeviceRead()
+            defer { readEnded() }
             self.displaySleepLights.setWantsDark(dark)
             self.syncDisplaySleepLights()
         }
@@ -595,21 +606,16 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     }
 
     /// `io` only. Only a mouse already open: one that isn't has nothing lit to turn off, and
-    /// opening it here could hold the queue for seconds.
+    /// opening it here could hold the queue for seconds. The caller brackets it
+    /// (`noteDeviceRead`): a second bracket inside the poll's would cut that one short.
     private func syncDisplaySleepLights() {
         guard !deviceTestActiveForIO, let dev = device else { return }
-        let readEnded = noteDeviceRead()
-        defer { readEnded() }
         let wasDark = displaySleepLights.wantsDark
         switch displaySleepLights.sync(dev, keys: displaySleepKeys(dev)) {
-        case .nothing: return
-        case .dimmed:
-            lightsMaybeOffLock.withLock { lightsMaybeOff = true }
+        case .nothing, .dimmed: break
         case .restored:
             lightsMaybeOffLock.withLock { lightsMaybeOff = false }
         case .failed:
-            // A dim that failed halfway may have turned some off.
-            if wasDark { lightsMaybeOffLock.withLock { lightsMaybeOff = true } }
             FileHandle.standardError.write(Data(
                 "[MacRazer] lights \(wasDark ? "off" : "on") with the display: the mouse didn't answer\n".utf8))
         }
@@ -752,6 +758,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     }
 
     private func pollTick() {
+        if displayDark, !screensAsleep, CGDisplayIsAsleep(CGMainDisplayID()) == 0 {
+            displayDark = false
+            updateDisplaySleepLights()
+        }
         let state = away()
         let away = state.forPoll
         // Back after a wake that found nobody there: the wake check does this read, with the
@@ -2333,13 +2343,13 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 let led = RazerDevices.brightnessLed(pid: dev.productID)
                 let raw = RazerCommands.brightnessRaw(fromPercent: pct)
                 try Self.writeBrightness(raw, to: dev)
-                self.forgetDimmedLights(dev)
                 if RazerDevices.verifiesBrightnessWrite(pid: dev.productID) {
                     let read = ActiveSlotChannel.pointed(RazerCommands.getBrightness(led: led),
                                                          at: try Self.lightingSlot(of: dev))
                     let readback = try dev.sendWithRetry(read).arguments[2]
                     guard readback == raw else { throw HIDDevice.HIDError.commandFailed }
                 }
+                self.forgetDimmedLights(dev)
                 return true
             }()) != nil
             self.publish {

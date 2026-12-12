@@ -247,6 +247,17 @@ final class DisplaySleepLightsTests: XCTestCase {
         XCTAssertNil(saved("0098"))
     }
 
+    func testNoRecordOutlivesARestoreUnderTheOtherKey() {
+        let mouse = LitMouse(essential, [Razer.logoLed: 130])
+        lights.setWantsDark(true)
+        _ = lights.sync(mouse, keys: ["0098"])
+        _ = lights.sync(mouse, keys: ["SERIAL", "0098"])
+        lights.setWantsDark(false)
+        XCTAssertEqual(lights.sync(mouse, keys: ["SERIAL", "0098"]), .restored)
+        XCTAssertNil(saved("SERIAL"))
+        XCTAssertNil(saved("0098"))
+    }
+
     func testSavedBrightnessMovesWithTheSerial() {
         let old = "test-old-\(UUID())", new = "test-new-\(UUID())"
         let store = DimmedLightsStore()

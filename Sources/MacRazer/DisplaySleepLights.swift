@@ -77,7 +77,7 @@ struct DisplaySleepLights {
         // Kept when it fails, so the next answered read tries again. Whether the setting is
         // still on doesn't matter: these lights are off because of it.
         do { try Self.restore(saved.lights, to: dev) } catch { return .failed }
-        store.remove(forDevice: saved.key)
+        forget(keys: keys)
         return .restored
     }
 
