@@ -6,6 +6,10 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Added
+- **DeathAdder 2000 on its cable.** DPI and polling rate passed two device tests. Its lights
+  don't take the commands MacRazer sends, so lighting stays hidden.
+
 ## [0.13.0] — 2026-12-12
 
 ### Added
