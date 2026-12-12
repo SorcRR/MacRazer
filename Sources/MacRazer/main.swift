@@ -564,7 +564,7 @@ case "render-device-test":
     let stages: [String: DeviceTestModel.Stage] = [
         "intro": .intro, "permission": .permission, "identify": .identify, "battery": .battery,
         "dpi": .dpi, "polling": .polling, "lighting": .lighting, "buttons": .buttons, "review": .review,
-        "dpibutton": .dpiButton,
+        "dpibutton": .dpiButton, "sidekeypad": .sideKeypad,
     ]
     let stage = args.dropFirst().compactMap { stages[$0] }.first ?? .intro
     let controller = MouseController()
@@ -575,7 +575,7 @@ case "render-device-test":
     // `unknown` and `partly` pick the intro: a model off the registry, and the Basilisk V4 Pro,
     // whose polling rate is still unverified. `unlit` and `wiredonly` show the steps for what a
     // mouse doesn't have: the Viper V3 HyperSpeed's lights and the Naga Trinity's battery.
-    let pid = args.contains("dock") ? 0x00A4 : args.contains("unknown") ? 0x9999 : args.contains("partly") ? 0x00E3
+    let pid = stage == .sideKeypad ? 0x008F : args.contains("dock") ? 0x00A4 : args.contains("unknown") ? 0x9999 : args.contains("partly") ? 0x00E3
         : args.contains("unlit") ? 0x00B8 : args.contains("wiredonly") ? 0x0067 : 0x00DB
     model.loadPreview(stage, pid: pid, ranSteps: args.contains("ran"))
     // `several` shows the intro's hint with two devices plugged in: a Mouse Dock and its dongle.
@@ -595,6 +595,15 @@ case "render-device-test":
         let phase = DeviceReport.DpiButtonPhase(events: events, askedAt: 0)
         model.loadPreviewDpiButton(args.contains("done") ? .init(driver: phase, driverWrite: .written, restored: true) : nil,
                                    heard: args.contains("listening") ? phase.presses : nil)
+    }
+    // `sidekeypad` is the Naga Pro's keypad screen before it starts; `listening` during the
+    // write part, `done` after it.
+    if stage == .sideKeypad {
+        let entry = DeviceReport.SideKeypadEntry(id: 0x40, original: Array(DeviceTestSteps.typesOne.map(Int.init)), standIn: 0x6B,
+                                                 written: true, readBack: true, restored: true)
+        model.loadPreviewSideKeypad(args.contains("done") ? .init(seize: ["e00002c1", "e00002c1"], slot: 1, entries: [entry],
+                                                                   heard: ["07:6b"], tapSaw: ["07:6b"], restored: true) : nil,
+                                    listening: args.contains("listening"))
     }
     // `checkup` shows the intro as the check-up ask opens it.
     if args.contains("checkup") { model.checkup = true }

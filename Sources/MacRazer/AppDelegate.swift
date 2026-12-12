@@ -25,7 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private lazy var permissions = PermissionsModel(remapper: remapper, controller: controller)
     private lazy var permissionsWindow = PermissionsWindowController(model: permissions, controller: controller)
     private lazy var deviceTestWindow = DeviceTestWindowController(
-        model: DeviceTestModel(controller: controller, permissions: permissions))
+        // The pretend Naga's reports never reach the Worker.
+        model: DeviceTestModel(controller: controller, permissions: permissions,
+                               reportEndpoint: SideKeypadMock.fromEnvironment == nil ? WorkerEndpoint.deviceReports : nil))
     private lazy var accessoryTestWindow = AccessoryTestWindowController(model: AccessoryTestModel())
     private let updateChecker = UpdateChecker()
     private let launchAtLogin = LaunchAtLogin()
@@ -311,6 +313,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         controller.start()
         // Only after a crash in the device test's DPI button check.
         if DpiButtonLeftover.name() != nil { deviceTestWindow.model.recoverLeftoverMode() }
+        // Only after a quit or a crash in the side keypad check, with a button still changed.
+        if SideKeypadLeftover.record() != nil { deviceTestWindow.model.recoverSideKeypadLeftover() }
+        // Debug builds only: `MACRAZER_MOCK_MOUSE=naga` opens straight on the pretend Naga.
+        if SideKeypadMock.fromEnvironment != nil { present(deviceTestWindow) }
 
         // Instant plug/unplug detection via IOKit; polling remains the fallback for the
         // wireless-sleep case where the dongle stays present.

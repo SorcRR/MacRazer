@@ -88,6 +88,14 @@ final class DeviceReportSenderTests: XCTestCase {
             verdict: nil, comment: "Works on my Mac.\nSide buttons too.", credit: "@someone",
             replyEmail: "person@example.com", exchangesDropped: ["lighting"])
         report.polling.error = "an example error"
+        // Every field, both kinds of entry: one that took the stand-in and came back, one the
+        // mouse didn't take.
+        report.sideKeypad = .init(seize: ["e00002c1", "0"], seizedHeard: true, seizedReachedMac: false, slot: 2,
+                                  entries: [.init(id: 0x40, original: [2, 2, 0, 0x1E, 0, 0, 0], standIn: 0x6B,
+                                                  written: true, readBack: true, restored: true),
+                                            .init(id: 0x50, original: [2, 2, 0, 0x1E, 0, 0, 0], standIn: 0x6C,
+                                                  written: false, readBack: false, restored: true)],
+                                  heard: ["07:6b", "07:1e"], tapSaw: ["07:6b"], restored: true)
         report.verdict = report.currentVerdict()
         return report
     }
