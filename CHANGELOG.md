@@ -6,6 +6,8 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-12-12
+
 ### Added
 - **Naga 2014 and Abyssus Essential, on their cables.** Each passed a device test for DPI
   and polling rate. The Naga 2014's lights don't take the commands MacRazer sends yet. The
@@ -160,6 +162,8 @@ expect rough edges until 1.0.
   the popover in a way that could make MacRazer quit a moment later, if macOS hit an error
   while opening it. Crash reports now also include the last such error, so the cause of a
   crash like this can be found. It's kept on your Mac unless you send a report.
+- **The Mouse Dock Chroma no longer counts as a mouse.** It showed up as one in usage stats, and
+  could open the window that offers the device test for a mouse MacRazer doesn't fully support.
 - **The device test reads the right low-battery threshold.** It asked the mouse with
   command 0x07/0x82, which OpenRazer uses for dock brightness, not the threshold. It now
   uses 0x07/0x81. In reports from older versions, `lowBatteryThreshold` holds that other
