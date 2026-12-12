@@ -1008,16 +1008,24 @@ case "brightness":
             }
         }
         if let arg = args.dropFirst().first, let pct = Int(arg) {
-            // The sweep records a refusal per group and carries on; this write throws on one
-            // instead, because here it is a real failure to report, not a group that simply
-            // doesn't answer.
+            // Every zone the app writes, or the row's one zone on a model without brightness,
+            // which is how to find out whether it takes any. A refusal is a real failure here,
+            // but the other zones are still written, so the first one is thrown at the end.
             let raw = RazerCommands.brightnessRaw(fromPercent: pct)
-            for led in RazerDevices.brightnessLeds(pid: dev.productID) {
+            let leds = RazerDevices.brightnessLeds(pid: dev.productID)
+            var failure: Error?
+            for led in leds.isEmpty ? [RazerDevices.brightnessLed(pid: dev.productID)] : leds {
                 print("SET brightness \(pct)% (raw \(raw)) on led 0x\(String(format: "%02x", led)) …")
-                let check = try DeviceProbe.writeBrightness(dev, raw: raw, led: led)
-                print("  set: \(dump(check.setResponse))")
-                print("  read-back: \(dump(check.readBack.response)) → \(RazerCommands.brightnessPercent(fromRaw: check.readBack.value))%")
+                do {
+                    let check = try DeviceProbe.writeBrightness(dev, raw: raw, led: led)
+                    print("  set: \(dump(check.setResponse))")
+                    print("  read-back: \(dump(check.readBack.response)) → \(RazerCommands.brightnessPercent(fromRaw: check.readBack.value))%")
+                } catch {
+                    print("  refused — \(error)")
+                    failure = failure ?? error
+                }
             }
+            if let failure { throw failure }
         }
     } catch {
         // The sweep above handles its own refusals per LED, so only the optional write can

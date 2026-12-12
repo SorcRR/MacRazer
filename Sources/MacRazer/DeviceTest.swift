@@ -1114,15 +1114,24 @@ enum DeviceTestSteps {
         // check that passed without it.
         let lit = answering + zones
         // Each zone's own effect, read before anything is written. ZERO answering as another
-        // zone counts only when that zone is the one light found: on a mouse with more, it is
-        // one zone's effect, and writing it to ZERO would copy it to all of them.
+        // zone counts only when that zone is the one light found, or every light found holds
+        // that same effect (the Cobra HyperSpeed's logo and underglow): otherwise it is one
+        // zone's effect, and writing it to ZERO would copy it to all of them.
         let litLeds = lit.map(\.1)
+        func everyLightHolds(_ effect: RazerReport) -> Bool {
+            !litLeds.isEmpty && litLeds.allSatisfy { led in
+                guard let reply = try? channel.send(RazerCommands.getEffect(led: led)), reply.arguments[1] == led,
+                      RazerCommands.effectRestore(from: reply, led: led) != nil else { return false }
+                return RazerCommands.effectRestore(from: reply, led: Razer.zeroLed)?.arguments == effect.arguments
+            }
+        }
         func readOwnEffects() -> [UInt8: RazerReport] {
             Dictionary((restoreEffect ?? []).compactMap { fallback -> (UInt8, RazerReport)? in
                 let led = fallback.arguments[1]
                 guard let reply = try? channel.send(RazerCommands.getEffect(led: led)),
-                      reply.arguments[1] == led || litLeds == [reply.arguments[1]],
-                      let own = RazerCommands.effectRestore(from: reply, led: led) else { return nil }
+                      let own = RazerCommands.effectRestore(from: reply, led: led),
+                      reply.arguments[1] == led || litLeds == [reply.arguments[1]] || everyLightHolds(own)
+                else { return nil }
                 return (led, own)
             }, uniquingKeysWith: { first, _ in first })
         }

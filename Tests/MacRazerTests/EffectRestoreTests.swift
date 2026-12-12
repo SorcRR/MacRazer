@@ -119,6 +119,35 @@ final class EffectRestoreTests: XCTestCase {
         XCTAssertLessThan(read ?? .max, firstWrite ?? .min, "read before the red")
     }
 
+    /// The Cobra HyperSpeed: ZERO answers as LOGO, and the underglow is a second light. Its own
+    /// effect comes back when both lights hold it. When they differ, neither is copied to both.
+    func testTwoLightsWithOneEffectGetItBackThroughZero() {
+        let app = RazerCommands.setStatic(led: Razer.zeroLed, rgb: RGB(r: 0x44, g: 0xD6, b: 0x2C))
+        func restored(underglow: [UInt8]) -> [UInt8]? {
+            let mouse = FakeMouse()
+            mouse.holds(RazerCommands.setBrightness(26, led: Razer.logoLed))
+            mouse.holds(RazerCommands.setBrightness(128, led: Razer.underglowLed))
+            mouse.refuse = {
+                $0.commandClass == 0x0F && $0.commandId == 0x84 && ![Razer.logoLed, Razer.underglowLed].contains($0.arguments[1])
+            }
+            let blue: [UInt8] = [1, 0, 0, 1, 0, 0, 255]
+            primeEffect(mouse, led: Razer.logoLed, blue)
+            primeEffect(mouse, led: Razer.underglowLed, underglow)
+            mouse.answers(RazerCommands.getEffect(led: Razer.zeroLed)) { args in
+                args[0] = 0
+                args[1] = Razer.logoLed
+                for (i, b) in blue.enumerated() { args[2 + i] = b }
+            }
+            let record = DeviceTestSteps.lighting(mouse, sweep: DeviceProbe.brightnessSweep(mouse), restoreEffect: [app],
+                                                  zoneGroups: DeviceProbe.zoneGroups(pid: 0x00DB), seconds: 0, wait: { _ in })
+            XCTAssertEqual(record.data?.groups, ["LOGO": 26, "UNDERGLOW": 128])
+            return bytes(lastEffect(mouse, led: Razer.zeroLed))
+        }
+        XCTAssertEqual(restored(underglow: [1, 0, 0, 1, 0, 0, 255]),
+                       bytes(RazerCommands.setStatic(led: Razer.zeroLed, rgb: RGB(r: 0, g: 0, b: 255))), "blue again")
+        XCTAssertEqual(restored(underglow: [1, 0, 0, 1, 255, 255, 255]), bytes(app), "the app's setting")
+    }
+
     func testAnEchoingMouseGetsTheAppsSetting() {
         // An unprimed FakeMouse answers the read with the request itself, like the 0x0A echo.
         let mouse = mouseLitAtLogo()
