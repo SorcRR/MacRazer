@@ -285,6 +285,11 @@ enum RazerDevices {
         // weren't heard: the button table lists them as entries 11 and 12 with a DPI function,
         // so the mouse handles them itself. No DPI button binding until someone checks that
         // the HyperSpeed's keys work here. 30000 as on its dongle.
+        // A second Bluetooth report from Eduard (0.13.0, 2026-12-12) ran the lighting check: every
+        // light dimmed and came back, but only the logo turned red. The scroll wheel and the
+        // light underneath stayed dark. The static colour command names 0x04, the logo
+        // (`BLEProtocol`), so lighting stays hidden until the colour reaches every zone. DPI was
+        // skipped: the mouse held one stage.
         .init(pid: 0x00B1, name: "Razer Cobra Pro (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobraPro, dischargeCurveModelKey: nil),
         // Naga V3 Pro over Bluetooth (in-app report on 0.12.1, 2026-12-10, no credit given). It
         // advertises as "Naga V3 Pro" and has Razer's Bluetooth service. The read-only test
@@ -294,6 +299,9 @@ enum RazerDevices {
         // build had no Bluetooth DPI or lighting checks, so both stay unverified and lighting
         // stays hidden until a Bluetooth test with its checks confirms them. 30000 as on its
         // dongle.
+        // A second report (0.13.0, 2026-12-12, credit Kartas) saw the dim and the red. It doesn't
+        // say whether every zone turned red, and on the Cobra Pro only the logo did, so lighting
+        // stays hidden until that's known. DPI was skipped: the mouse held one stage.
         .init(pid: 0x00E9, name: "Razer Naga V3 Pro (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Plain Cobra per razermouse_driver.c: 0xFF for standard/misc (serial :1509,
         // polling :2011/:2193, DPI :2600/:2781) but 0x1f for every extended-matrix
@@ -443,6 +451,14 @@ enum RazerDevices {
         // so lighting stays hidden. The stage table read returns 0x03, so the popover shows no
         // stages. 8200 is the vendor spec.
         .init(pid: 0x0040, name: "Razer Naga 2014", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 8200, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // DeathAdder 2000 (two in-app reports, 0.12.1 and 0.13.0, firmware v1.2, 2026-12-12, no
+        // credit given). It calls itself "Razer DeathAdder"; the full name is OpenRazer's. DPI
+        // and polling passed with 0x1f, and every id answers. Battery, the stage table and every
+        // extended lighting command answer 0x05. OpenRazer drives its logo and scroll wheel
+        // lights with the older LED commands, which nothing here builds, so lighting stays
+        // hidden and unverified, as on the Naga Hex V2.
+        // 2000 is OpenRazer's DPI_MAX; it took 45000 without clamping.
+        .init(pid: 0x004F, name: "Razer DeathAdder 2000", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 2000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Abyssus Essential (in-app report on 0.12.1, firmware v1.1, 2026-12-10, no credit
         // given): DPI and polling passed with 0x1f. No battery (0x05). LOGO and SCROLL take
         // brightness. The owner saw the dim but left the red unanswered, so lighting stays
