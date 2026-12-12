@@ -294,8 +294,20 @@ final class SideButtonResetTests: XCTestCase {
         XCTAssertTrue(RemapView.competingAppsText(["SteerMouse", "BetterMouse"]).contains("SteerMouse and BetterMouse"))
     }
 
-    func testOnlyTheCobraOverBluetoothIsChecked() {
+    /// A Cobra Pro over Bluetooth whose side buttons were switched off in its own memory, as its
+    /// device test read them (2026-12-12).
+    func testASideButtonSetToNothingIsARemap() {
+        let payload = Data([0x05, 0, 0, 1, 0, 1, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0])
+        let remap = SideButtonReset.remap(id: 0x05, payload: payload)
+        XCTAssertEqual(remap?.current, [0, 0, 0, 0, 0, 0, 0])
+        XCTAssertEqual(remap?.factory, SideButtonReset.mouseBlock(0x05))
+        XCTAssertTrue(SideButtonReset.noticeText([remap].compactMap { $0 }).contains("Forward sends nothing"))
+    }
+
+    func testOnlyTheCobrasOverBluetoothAreChecked() {
         XCTAssertTrue(RazerDevices.detectsOnboardSideButtonRemaps(pid: 0x00DC))
+        XCTAssertTrue(RazerDevices.detectsOnboardSideButtonRemaps(pid: 0x00B1))
+        XCTAssertFalse(RazerDevices.detectsOnboardSideButtonRemaps(pid: 0x00B0))
         XCTAssertFalse(RazerDevices.detectsOnboardSideButtonRemaps(pid: 0x00DB))
         XCTAssertFalse(RazerDevices.detectsOnboardSideButtonRemaps(pid: 0x00BA))
     }

@@ -190,7 +190,8 @@ says so.
 | Razer Basilisk V3 Pro 35K (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous reports |
 | Razer Basilisk V4 HyperSpeed (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous report |
 | Razer Cobra Pro (Bluetooth) | Battery; DPI not tried yet, lighting colour reaches only the logo so far | Eduard |
-| Razer Naga V3 Pro (Bluetooth) | Battery; DPI not tried yet, lighting not confirmed on every zone | Kartas and an anonymous report |
+| Razer Naga Pro (Bluetooth) | Battery, DPI; lighting not confirmed yet | Eduard |
+| Razer Naga V3 Pro (Bluetooth) | Battery; DPI not tried yet, lighting not confirmed on every zone | Kartas and anonymous reports |
 | Razer Pro Click V2 Vertical Edition (wired + wireless) | Battery, DPI, DPI stages, polling, a static color, effects (it has no brightness) | [@k6n7frbrtc-hub](https://github.com/k6n7frbrtc-hub), tekumara and an anonymous report |
 | Razer DeathAdder Essential (2018) | DPI, polling, brightness (its one light is green only) | anonymous report |
 | Razer DeathAdder Essential (White Edition) | DPI, polling, brightness (its one light is white only) | anonymous report |

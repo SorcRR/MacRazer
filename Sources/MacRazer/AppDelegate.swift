@@ -325,7 +325,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             vendorId: Razer.vendorId,
             // Small settle delay on appear so the dongle has re-probed before the first read
             // (avoids a transient 0% right after reconnect).
-            onAppear: { [weak self] _ in
+            onAppear: { [weak self] pids in
+                // A Naga Pro on Bluetooth carries this vendor id too (`isBluetoothModel`).
+                if pids.contains(where: RazerDevices.bluetoothPIDs.contains) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { ctrl.beginBluetoothWakeRecovery() }
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { ctrl.forceCheck(immediateOffline: false) }
                 MainActor.assumeIsolated {
                     self?.relistRazerMice()
@@ -336,6 +340,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                 MainActor.assumeIsolated {
                     self?.relistRazerMice()
                     self?.rescanAccessoriesAfterPlug()
+                }
+                if pids.contains(where: RazerDevices.bluetoothPIDs.contains) {
+                    DispatchQueue.main.async { ctrl.beginBluetoothWakeRecovery(discardBluetoothSession: true) }
+                    // Nothing left to check on USB, unless something else went with it.
+                    if pids.allSatisfy(RazerDevices.bluetoothPIDs.contains) { return }
                 }
                 // Only the connected device's removal is definitive. Matching is vendor-wide,
                 // so unplugging a Razer keyboard (or a different-model mouse) fires this too —

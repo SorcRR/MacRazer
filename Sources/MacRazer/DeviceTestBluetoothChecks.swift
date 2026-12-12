@@ -167,7 +167,8 @@ extension DeviceTestSteps {
 
         // Read before anything is written, so the red decision doesn't depend on the dim.
         let effects = Dictionary(bluetoothEffectLeds.compactMap { led in
-            (try? channel.read(Key(0x10, 0x83, 0x01, led))).map { (led, Array($0)) }
+            // A zone that answers with no bytes isn't there (0x0A on the Naga Pro).
+            (try? channel.read(Key(0x10, 0x83, 0x01, led))).flatMap { $0.isEmpty ? nil : (led, Array($0)) }
         }, uniquingKeysWith: { first, _ in first })
         let colours = effects.values.map(staticColour(fromEffect:))
         // Every lit light must have said its colour: the colour write has no LED byte, and a

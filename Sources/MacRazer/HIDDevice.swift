@@ -214,10 +214,10 @@ final class HIDDevice {
     /// keyboard collection first.
     static func classifyBluetoothMouse(vendorID: Int?, productID: Int?, name: String,
                                        primaryUsageIsMouse: Bool = true) -> BluetoothMouse? {
+        if RazerDevices.isBluetoothModel(vendorID: vendorID, productID: productID) {
+            return BluetoothMouse(name: name, controllablePID: productID)
+        }
         if vendorID == BLEProtocol.vendorId {
-            if let pid = productID, RazerDevices.bluetoothPIDs.contains(pid) {
-                return BluetoothMouse(name: name, controllablePID: pid)
-            }
             let lower = name.lowercased()
             guard HIDDeviceSelection.couldBeMouse(productName: name),
                   primaryUsageIsMouse || razerMouseKeywords.contains(where: { lower.contains($0) }) else { return nil }
