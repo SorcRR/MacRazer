@@ -139,7 +139,8 @@ final class HIDDevice {
     /// (the capture in `HIDDeviceSelectionTests`) and as `HIDDeviceSelection` already assumes
     /// when it ranks devices. Product lines that are never mice are dropped by name on top,
     /// for a keyboard or keypad that still gets through, and so is any accessory MacRazer
-    /// lights (`HIDDeviceSelection.listsAsMouse`).
+    /// lights (`HIDDeviceSelection.listsAsMouse`). A mouse on Bluetooth isn't plugged in, even
+    /// one that keeps the USB vendor id there (the Naga Pro).
     static func razerMice() -> [USBMouse] {
         var seen = Set<Int>()
         return devices(matching: [
@@ -147,6 +148,7 @@ final class HIDDevice {
             kIOHIDPrimaryUsagePageKey as String: kHIDPage_GenericDesktop,
             kIOHIDPrimaryUsageKey as String: kHIDUsage_GD_Mouse,
         ])
+        .filter { !(strProp($0, kIOHIDTransportKey) ?? "").localizedCaseInsensitiveContains("Bluetooth") }
         .map { USBMouse(pid: productID(of: $0), name: productName(of: $0)) }
         .sorted { $0.pid < $1.pid }
         .filter { HIDDeviceSelection.listsAsMouse(pid: $0.pid, productName: $0.name) && seen.insert($0.pid).inserted }
@@ -252,12 +254,12 @@ final class HIDDevice {
         .filter { seen.insert($0.pid).inserted }
     }
 
-    /// A mouse `classifyBluetoothMouse` recognises, but only under Razer's Bluetooth vendor
-    /// ID: a mouse matched by name alone carries another vendor's product ID, which says
+    /// A mouse `classifyBluetoothMouse` recognises, but only under one of Razer's vendor IDs
+    /// (the Naga Pro keeps the USB one on Bluetooth): a mouse matched by name alone carries another vendor's product ID, which says
     /// nothing about the model.
     static func bluetoothProduct(vendorID: Int?, productID: Int?, name: String,
                                  primaryUsageIsMouse: Bool = true) -> BluetoothProduct? {
-        guard vendorID == BLEProtocol.vendorId, let productID,
+        guard let vendorID, [BLEProtocol.vendorId, Razer.vendorId].contains(vendorID), let productID,
               classifyBluetoothMouse(vendorID: vendorID, productID: productID, name: name,
                                      primaryUsageIsMouse: primaryUsageIsMouse) != nil else { return nil }
         return BluetoothProduct(pid: productID, name: name)

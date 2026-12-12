@@ -93,6 +93,9 @@ final class BluetoothLinkTests: XCTestCase {
         XCTAssertFalse(RazerDevices.isBluetoothModel(vendorID: 0x1532, productID: 0x0090), "its dongle")
         XCTAssertFalse(RazerDevices.isBluetoothModel(vendorID: 0x004C, productID: 0x0092), "another maker's")
         XCTAssertFalse(RazerDevices.isBluetoothModel(vendorID: nil, productID: 0x0092))
+        // Listed as a Bluetooth mouse for the counts, not as one plugged in (`razerMice`).
+        XCTAssertEqual(HIDDevice.bluetoothProduct(vendorID: 0x1532, productID: 0x0092, name: "Naga Pro"),
+                       HIDDevice.BluetoothProduct(pid: 0x0092, name: "Naga Pro"))
     }
 
     /// Razer's Bluetooth vendor id is enough, whatever the name: #35's Pro Click V2 Vertical
