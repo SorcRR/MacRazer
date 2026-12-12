@@ -19,6 +19,12 @@ expect rough edges until 1.0.
 - **Cobra Pro over Bluetooth: side buttons that went dead can be reset.** Razer Synapse can
   leave the side buttons switched off in the mouse's own memory. Configure Buttons now spots
   that on the Cobra Pro and offers to put Back and Forward back.
+- **Turn off mouse lights with the display.** A new switch in Settings, under General, off by
+  default. When the display sleeps, the mouse's lights go off. When it wakes, they come back
+  at the brightness they had, each zone at its own. If MacRazer quits or the mouse is
+  unplugged while they're off, they come back the next time the two are together. A wireless
+  mouse that has gone to sleep gets its lights back once it wakes. Works on one-colour lights
+  like the DeathAdder Essential's (#246).
 
 ### Fixed
 - **Bluetooth lighting test.** On mice like the Naga Pro, the test skipped its colour check
