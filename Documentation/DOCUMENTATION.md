@@ -222,6 +222,18 @@ On a connection-state transition (after the first baseline poll), plays a system
 **Pop** on connect, **Submarine** on disconnect (`NSSound`, names are constants). Settings ›
 General can turn them off (`connectionSoundsEnabled`).
 
+### 5.2a Lights off with the display
+`DisplaySleepLights` (#246), opt-in. When the display sleeps,
+each zone in `brightnessLeds` is read, its raw value saved per mouse (`DimmedLightsStore`), and
+only then set to 0. When the display wakes, each goes back to its own value. A zone that reads
+0 or refuses the read is left alone. The saved values stay until a restore lands, so a crash,
+an unplug or a sleeping mouse is put right at the next answered read, even with the setting
+off. Meanwhile `readSettingsSync` reports the saved brightness, so the popover and the active
+profile never see the 0. Setting a brightness or applying a profile drops the saved values.
+Nothing polls for it. If the display wakes within 5 seconds of a dim with no input, twice in a
+row, `DimWakeGuard` stops the dimming for that run: macOS can count writes to the mouse as
+user activity (#142).
+
 ### 5.3 Writes
 `setDPI`, `setPollRate`, `setBrightness`, `setStatic/Breathing/Spectrum/Wave/LightingOff`, each
 dispatches a command on the io queue and re-publishes the new value optimistically. While
@@ -1110,7 +1122,9 @@ come from GitHub Releases.
  Escape and ⌘W close it. Pages:
  - **General**: Start at login, connection sounds (`connectionSoundsEnabled`), battery % in the
  menu bar (hidden for mice without a battery), crash reports (hidden while crash reporting is
- off, §6.9), Ask me to help test my mouse (§6.5).
+ off, §6.9), Ask me to help test my mouse (§6.5), and Turn off mouse lights with the display
+ (`lightsOffWithDisplay`, **off by default**, hidden for a connected mouse with no brightness
+ to set).
  - **Privacy** (only in a build with the Worker): usage stats and deleting what's stored (§6.6).
  - **Appearance**: Theme, Glass effect and Two-column popover (§6.2).
  - **Updates**: Install updates automatically, the version, and Check Now.
@@ -1247,6 +1261,7 @@ that path draws the content but needs an explicit size, since there is no window
 | `HIDDevice.swift` | IOKit HID open/enumerate + request/response send. |
 | `HIDDeviceSelection.swift` | Which device and interface to open; tells mice from keyboards. |
 | `HIDMonitor.swift` | IOKit service notifications for plug/unplug. |
+| `DisplaySleepLights.swift` | Mouse lights off while the display sleeps, and back on after (§5.2a). |
 | `SliderScroll.swift` | Scroll wheel and trackpad scrolling on the popover's sliders. |
 | `RazerAccessories.swift` | Keyboards and mousepads whose lighting MacRazer sets (PID, kind, transaction id, LEDs, effects), their interface pick, Synapse detection. |
 | `AccessoryController.swift` | `Accessories`, the list of plugged-in accessories, and one `AccessoryController` each: its own device and queue, follow-the-mouse, who sets colours while Synapse runs. |
