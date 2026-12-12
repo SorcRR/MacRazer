@@ -12,6 +12,12 @@ expect rough edges until 1.0.
   which changes nothing on the mouse. Then it sets side button 1 to a spare key (F16 to F19)
   in the mouse's memory, asks you to press it, and puts it back. If MacRazer quits before
   putting it back, it does so the next time it runs with that mouse plugged in. You can skip it.
+- **DeathAdder 2000 on its cable.** DPI and polling rate passed two device tests. Its lights
+  don't take the commands MacRazer sends, so lighting stays hidden.
+
+## [0.13.0] — 2026-12-12
+
+### Added
 - **Naga 2014 and Abyssus Essential, on their cables.** Each passed a device test for DPI
   and polling rate. The Naga 2014's lights don't take the commands MacRazer sends yet. The
   Abyssus Essential's light dimmed, but the colour check went unanswered. So lighting stays
@@ -165,6 +171,8 @@ expect rough edges until 1.0.
   the popover in a way that could make MacRazer quit a moment later, if macOS hit an error
   while opening it. Crash reports now also include the last such error, so the cause of a
   crash like this can be found. It's kept on your Mac unless you send a report.
+- **The Mouse Dock Chroma no longer counts as a mouse.** It showed up as one in usage stats, and
+  could open the window that offers the device test for a mouse MacRazer doesn't fully support.
 - **The device test reads the right low-battery threshold.** It asked the mouse with
   command 0x07/0x82, which OpenRazer uses for dock brightness, not the threshold. It now
   uses 0x07/0x81. In reports from older versions, `lowBatteryThreshold` holds that other

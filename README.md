@@ -174,6 +174,7 @@ says so.
 | Razer Naga Chroma | DPI, polling; lighting not working yet | anonymous report |
 | Razer Naga Hex V2 | DPI, polling; lighting not working yet | foivos92 |
 | Razer Naga 2014 | DPI, polling; lighting not working yet | anonymous report |
+| Razer DeathAdder 2000 | DPI, polling; lighting not working yet | anonymous reports |
 | Razer Abyssus Essential | DPI, polling; lighting not confirmed yet | anonymous report |
 | Razer Mamba Tournament Edition | DPI, polling; lighting not working yet | anonymous report |
 | Razer Naga X | DPI, DPI stages, polling; lighting not working yet | anonymous report |
@@ -188,8 +189,8 @@ says so.
 | Razer Basilisk Essential | DPI, polling, lighting, brightness; its DPI button keeps its own stages | anonymous reports |
 | Razer Basilisk V3 Pro 35K (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous reports |
 | Razer Basilisk V4 HyperSpeed (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous report |
-| Razer Cobra Pro (Bluetooth) | Battery; DPI and lighting not tried yet | Eduard |
-| Razer Naga V3 Pro (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous report |
+| Razer Cobra Pro (Bluetooth) | Battery; DPI not tried yet, lighting colour reaches only the logo so far | Eduard |
+| Razer Naga V3 Pro (Bluetooth) | Battery; DPI not tried yet, lighting not confirmed on every zone | Kartas and an anonymous report |
 | Razer Pro Click V2 Vertical Edition (wired + wireless) | Battery, DPI, DPI stages, polling, a static color, effects (it has no brightness) | [@k6n7frbrtc-hub](https://github.com/k6n7frbrtc-hub), tekumara and an anonymous report |
 | Razer DeathAdder Essential (2018) | DPI, polling, brightness (its one light is green only) | anonymous report |
 | Razer DeathAdder Essential (White Edition) | DPI, polling, brightness (its one light is white only) | anonymous report |
