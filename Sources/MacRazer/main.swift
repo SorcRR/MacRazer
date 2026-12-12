@@ -995,7 +995,9 @@ case "brightness":
         // expected on some models (the Basilisk V3 X HyperSpeed lights only its scroll wheel
         // and answers 0x03 for LOGO), so the sweep reports it and carries on: the whole point
         // is to discover which LEDs answer on a model we don't know yet.
-        for answer in DeviceProbe.brightnessSweep(dev) {
+        // Then the zones the app also writes on this model, like the underglow.
+        let zones = DeviceProbe.zoneGroups(pid: dev.productID)
+        for answer in DeviceProbe.brightnessSweep(dev) + DeviceProbe.brightnessSweep(dev, groups: zones) {
             let label = "GET brightness (led \(answer.name)=0x\(String(format: "%02x", answer.led)))"
             switch answer.result {
             case .success(let reading):
@@ -1006,15 +1008,16 @@ case "brightness":
             }
         }
         if let arg = args.dropFirst().first, let pct = Int(arg) {
-            let led = RazerDevices.brightnessLed(pid: dev.productID)
             // The sweep records a refusal per group and carries on; this write throws on one
             // instead, because here it is a real failure to report, not a group that simply
             // doesn't answer.
             let raw = RazerCommands.brightnessRaw(fromPercent: pct)
-            print("SET brightness \(pct)% (raw \(raw)) on led 0x\(String(format: "%02x", led)) …")
-            let check = try DeviceProbe.writeBrightness(dev, raw: raw, led: led)
-            print("  set: \(dump(check.setResponse))")
-            print("  read-back: \(dump(check.readBack.response)) → \(RazerCommands.brightnessPercent(fromRaw: check.readBack.value))%")
+            for led in RazerDevices.brightnessLeds(pid: dev.productID) {
+                print("SET brightness \(pct)% (raw \(raw)) on led 0x\(String(format: "%02x", led)) …")
+                let check = try DeviceProbe.writeBrightness(dev, raw: raw, led: led)
+                print("  set: \(dump(check.setResponse))")
+                print("  read-back: \(dump(check.readBack.response)) → \(RazerCommands.brightnessPercent(fromRaw: check.readBack.value))%")
+            }
         }
     } catch {
         // The sweep above handles its own refusals per LED, so only the optional write can
@@ -1086,7 +1089,7 @@ case "devicetest":
         polling: step { DeviceTestSteps.polling($0, usesPollingRate2: RazerDevices.usesPollingRate2(pid: dev.productID)) },
         lighting: step(slotted: true) {
             DeviceTestSteps.lighting($0, sweep: lightSweep, restoreEffect: nil,
-                                     zoneGroups: DeviceProbe.effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: dev.productID)),
+                                     zoneGroups: DeviceProbe.zoneGroups(pid: dev.productID),
                                      seconds: 2)
         },
         buttons: .init(),
