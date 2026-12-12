@@ -652,13 +652,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
 
         // Every connected mouse gets it: on an unverified one it gathers what's needed to
         // support it, on a verified one it confirms it still works. Enabled whenever a Razer
-        // device is plugged in rather than only once connected, so someone missing Input
-        // Monitoring can still reach the screen that asks for it.
+        // mouse is plugged in or on Bluetooth rather than only once connected, so someone
+        // missing Input Monitoring can still reach the screen that asks for it, and a mouse
+        // MacRazer can't control on Bluetooth can still be tested there.
         let verified = controller.connected && controller.deviceSupported
         let test = NSMenuItem(title: verified ? "Test This Mouse…" : "Help Support This Mouse…",
                               action: #selector(openDeviceTest), keyEquivalent: "")
         test.target = self
         test.isEnabled = controller.connected || DeviceTestModel.razerMousePresent
+            || HIDDevice.bluetoothRazerMouse() != nil
         menu.addItem(test)
 
         let setup = NSMenuItem(title: "Setup & Permissions…", action: #selector(openPermissions), keyEquivalent: "")

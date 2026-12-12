@@ -93,6 +93,10 @@ final class BluetoothLinkTests: XCTestCase {
         XCTAssertFalse(RazerDevices.isBluetoothModel(vendorID: 0x1532, productID: 0x0090), "its dongle")
         XCTAssertFalse(RazerDevices.isBluetoothModel(vendorID: 0x004C, productID: 0x0092), "another maker's")
         XCTAssertFalse(RazerDevices.isBluetoothModel(vendorID: nil, productID: 0x0092))
+        // A model not on record yet, whatever its name, but not a keyboard.
+        XCTAssertEqual(HIDDevice.classifyBluetoothMouse(vendorID: 0x1532, productID: 0x0001, name: "PCV2 Ver"),
+                       HIDDevice.BluetoothMouse(name: "PCV2 Ver", controllablePID: nil))
+        XCTAssertNil(HIDDevice.classifyBluetoothMouse(vendorID: 0x1532, productID: 0x0255, name: "BlackWidow V3 Mini"))
         // Listed as a Bluetooth mouse for the counts, not as one plugged in (`razerMice`).
         XCTAssertEqual(HIDDevice.bluetoothProduct(vendorID: 0x1532, productID: 0x0092, name: "Naga Pro"),
                        HIDDevice.BluetoothProduct(pid: 0x0092, name: "Naga Pro"))

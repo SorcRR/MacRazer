@@ -205,9 +205,9 @@ final class HIDDevice {
 
     /// Whether a Bluetooth HID mouse is a Razer one, and one we can control. Control needs
     /// the exact Bluetooth vendor and product id (a name match could be another model on the
-    /// same service). Razer's Bluetooth vendor id alone is enough to recognise one, whatever
-    /// its name: the Pro Click V2 Vertical Edition calls itself "PCV2 Ver" (#35). Without it,
-    /// the name.
+    /// same service). Either of Razer's vendor ids (`BLEProtocol.razerVendorIds`) is enough to
+    /// recognise one, whatever its name: the Pro Click V2 Vertical Edition calls itself
+    /// "PCV2 Ver" (#35). Without one, the name.
     ///
     /// A Razer keyboard on Bluetooth has the same vendor id and may carry a pointer collection,
     /// so a PID the registry doesn't know also needs a name no keyboard line uses
@@ -219,7 +219,7 @@ final class HIDDevice {
         if RazerDevices.isBluetoothModel(vendorID: vendorID, productID: productID) {
             return BluetoothMouse(name: name, controllablePID: productID)
         }
-        if vendorID == BLEProtocol.vendorId {
+        if let vendorID, BLEProtocol.razerVendorIds.contains(vendorID) {
             let lower = name.lowercased()
             guard HIDDeviceSelection.couldBeMouse(productName: name),
                   primaryUsageIsMouse || razerMouseKeywords.contains(where: { lower.contains($0) }) else { return nil }
@@ -255,11 +255,11 @@ final class HIDDevice {
     }
 
     /// A mouse `classifyBluetoothMouse` recognises, but only under one of Razer's vendor IDs
-    /// (the Naga Pro keeps the USB one on Bluetooth): a mouse matched by name alone carries another vendor's product ID, which says
-    /// nothing about the model.
+    /// (`BLEProtocol.razerVendorIds`): a mouse matched by name alone carries another vendor's
+    /// product ID, which says nothing about the model.
     static func bluetoothProduct(vendorID: Int?, productID: Int?, name: String,
                                  primaryUsageIsMouse: Bool = true) -> BluetoothProduct? {
-        guard let vendorID, [BLEProtocol.vendorId, Razer.vendorId].contains(vendorID), let productID,
+        guard let vendorID, BLEProtocol.razerVendorIds.contains(vendorID), let productID,
               classifyBluetoothMouse(vendorID: vendorID, productID: productID, name: name,
                                      primaryUsageIsMouse: primaryUsageIsMouse) != nil else { return nil }
         return BluetoothProduct(pid: productID, name: name)

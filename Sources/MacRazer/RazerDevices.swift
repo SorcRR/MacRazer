@@ -22,7 +22,7 @@ enum RazerConnection {
     case wired
     case wirelessDongle
     /// Razer's vendor GATT service (`BLEProtocol`). These PIDs come from the Bluetooth
-    /// vendor id 0x068E, not USB's 0x1532.
+    /// vendor id 0x068E, not USB's 0x1532, except on the Naga Pro, which keeps that one.
     case bluetooth
 
     /// The link's chip wording, in the popover and the support prompt.
@@ -1062,7 +1062,7 @@ enum RazerDevices {
     /// count, always with a product id the registry lists for Bluetooth. Only for a device
     /// known to be on Bluetooth: the vendor id no longer says so.
     static func isBluetoothModel(vendorID: Int?, productID: Int?) -> Bool {
-        guard let vendorID, let productID, [BLEProtocol.vendorId, Razer.vendorId].contains(vendorID) else { return false }
+        guard let vendorID, let productID, BLEProtocol.razerVendorIds.contains(vendorID) else { return false }
         return bluetoothPIDs.contains(productID)
     }
 
