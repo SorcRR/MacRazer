@@ -149,7 +149,8 @@ plugged in.)
 Over Bluetooth the mouse is a plain HID pointer (feature report size 1, no control
 interface). Razer's control protocol lives in a separate **vendor GATT service**
 (`52401523-F97C-7F90-0E7F-6C6F4E36DB1C`), reverse-engineered by @ungrav in #32 and confirmed
-on the Cobra HyperSpeed (Bluetooth PID `0x00DC`, vendor `0x068E`).
+on the Cobra HyperSpeed (Bluetooth PID `0x00DC`, vendor `0x068E`). The Naga Pro (`0x0092`)
+keeps the USB vendor id `0x1532` on Bluetooth, so either counts (`BLEProtocol.razerVendorIds`).
 
 - **Framing.** A request is a header `[id, payloadLength, 0, 0, class, command, arg, arg]`
  written to `…1524`, then the payload in 20-byte writes. The reply arrives as notifications
@@ -489,7 +490,8 @@ buttons are handled onboard and never reach macOS.
  side button gets through, the page names any such app that's running
  (`ButtonRemapper.competingTapApps`, from `CGGetEventTapList`, Apple's own processes left out).
 
-**Onboard reset**, `SideButtonReset.swift`. Over Bluetooth (Cobra HyperSpeed) it reads entries
+**Onboard reset**, `SideButtonReset.swift`. Over Bluetooth (Cobra HyperSpeed, and the Cobra Pro,
+where the write is untried) it reads entries
 0x04/0x05 with their factory blocks and writes the factory one back to every profile slot
 that holds the remap. Over USB (Viper Ultimate, `resetsOnboardSideButtonsOverUSB`) the reply
 carries the current block only, so the factory one is taken to be the side button itself, and

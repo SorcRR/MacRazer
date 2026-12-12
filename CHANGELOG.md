@@ -14,12 +14,21 @@ expect rough edges until 1.0.
   putting it back, it does so the next time it runs with that mouse plugged in. You can skip it.
 - **DeathAdder 2000 on its cable.** DPI and polling rate passed two device tests. Its lights
   don't take the commands MacRazer sends, so lighting stays hidden.
+- **Naga Pro over Bluetooth.** Battery and DPI passed a Bluetooth test. Lighting stays hidden
+  until a test shows the colour reaching every light.
+- **Cobra Pro over Bluetooth: side buttons that went dead can be reset.** Razer Synapse can
+  leave the side buttons switched off in the mouse's own memory. Configure Buttons now spots
+  that on the Cobra Pro and offers to put Back and Forward back.
 - **Turn off mouse lights with the display.** A new switch in Settings, under General, off by
   default. When the display sleeps, the mouse's lights go off. When it wakes, they come back
   at the brightness they had, each zone at its own. If MacRazer quits or the mouse is
   unplugged while they're off, they come back the next time the two are together. A wireless
   mouse that has gone to sleep gets its lights back once it wakes. Works on one-colour lights
   like the DeathAdder Essential's (#246).
+
+### Fixed
+- **Bluetooth lighting test.** On mice like the Naga Pro, the test skipped its colour check
+  because of a light the mouse doesn't have. It now runs.
 
 ## [0.13.0] — 2026-12-12
 

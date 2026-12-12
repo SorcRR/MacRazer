@@ -196,6 +196,16 @@ final class BluetoothChecksTests: XCTestCase {
         XCTAssertEqual(record.outcome, .passed, "the dim is all that was shown")
     }
 
+    /// The Naga Pro answers for zone 0x0A with no bytes: there's no such light to leave red.
+    func testLightingPassesOverAZoneThatAnswersEmpty() {
+        let mouse = cobra()
+        mouse.effects[0x0A] = []
+        mouse.brightness[0x0A] = nil
+        let record = DeviceTestSteps.bluetoothLighting(mouse, seconds: 0) { _ in }
+        XCTAssertNil(record.data?.redSkipped)
+        XCTAssertEqual(record.data?.redShown, true)
+    }
+
     /// Zones in different colours: one static colour write can't put both back.
     func testLightingSkipsRedWhenZonesDiffer() {
         let mouse = cobra()

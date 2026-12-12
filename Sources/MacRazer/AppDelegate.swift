@@ -325,7 +325,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             vendorId: Razer.vendorId,
             // Small settle delay on appear so the dongle has re-probed before the first read
             // (avoids a transient 0% right after reconnect).
-            onAppear: { [weak self] _ in
+            onAppear: { [weak self] pids in
+                // A Naga Pro on Bluetooth carries this vendor id too (`isBluetoothModel`).
+                if pids.contains(where: RazerDevices.bluetoothPIDs.contains) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { ctrl.beginBluetoothWakeRecovery() }
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { ctrl.forceCheck(immediateOffline: false) }
                 MainActor.assumeIsolated {
                     self?.relistRazerMice()
@@ -336,6 +340,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                 MainActor.assumeIsolated {
                     self?.relistRazerMice()
                     self?.rescanAccessoriesAfterPlug()
+                }
+                if pids.contains(where: RazerDevices.bluetoothPIDs.contains) {
+                    DispatchQueue.main.async { ctrl.beginBluetoothWakeRecovery(discardBluetoothSession: true) }
+                    // Nothing left to check on USB, unless something else went with it.
+                    if pids.allSatisfy(RazerDevices.bluetoothPIDs.contains) { return }
                 }
                 // Only the connected device's removal is definitive. Matching is vendor-wide,
                 // so unplugging a Razer keyboard (or a different-model mouse) fires this too —
@@ -643,13 +652,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
 
         // Every connected mouse gets it: on an unverified one it gathers what's needed to
         // support it, on a verified one it confirms it still works. Enabled whenever a Razer
-        // device is plugged in rather than only once connected, so someone missing Input
-        // Monitoring can still reach the screen that asks for it.
+        // mouse is plugged in or on Bluetooth rather than only once connected, so someone
+        // missing Input Monitoring can still reach the screen that asks for it, and a mouse
+        // MacRazer can't control on Bluetooth can still be tested there.
         let verified = controller.connected && controller.deviceSupported
         let test = NSMenuItem(title: verified ? "Test This Mouse…" : "Help Support This Mouse…",
                               action: #selector(openDeviceTest), keyEquivalent: "")
         test.target = self
         test.isEnabled = controller.connected || DeviceTestModel.razerMousePresent
+            || HIDDevice.bluetoothRazerMouse() != nil
         menu.addItem(test)
 
         let setup = NSMenuItem(title: "Setup & Permissions…", action: #selector(openPermissions), keyEquivalent: "")

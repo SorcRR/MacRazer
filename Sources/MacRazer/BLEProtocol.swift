@@ -22,8 +22,11 @@ enum BLEProtocol {
     /// unknown. Only the gesture trace subscribes to it (`GestureDebugLog`).
     static let auxiliaryUUID = "52401526-F97C-7F90-0E7F-6C6F4E36DB1C"
     /// Vendor id the mouse reports over Bluetooth (Device Information PnP ID, and the
-    /// IOHID `VendorID`). Not the USB 0x1532.
+    /// IOHID `VendorID`). Not the USB 0x1532, on every mouse seen but the Naga Pro.
     static let vendorId = 0x068E
+    /// The vendor ids a Razer mouse may report over Bluetooth: its own there, or the USB one,
+    /// which the Naga Pro keeps (0x0092, device test report, 2026-12-12).
+    static let razerVendorIds: Set<Int> = [vendorId, Razer.vendorId]
 
     /// Status byte at index 7 of a reply header.
     enum Status: UInt8 {

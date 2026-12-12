@@ -139,7 +139,8 @@ final class HIDDevice {
     /// (the capture in `HIDDeviceSelectionTests`) and as `HIDDeviceSelection` already assumes
     /// when it ranks devices. Product lines that are never mice are dropped by name on top,
     /// for a keyboard or keypad that still gets through, and so is any accessory MacRazer
-    /// lights (`HIDDeviceSelection.listsAsMouse`).
+    /// lights (`HIDDeviceSelection.listsAsMouse`). A mouse on Bluetooth isn't plugged in, even
+    /// one that keeps the USB vendor id there (the Naga Pro).
     static func razerMice() -> [USBMouse] {
         var seen = Set<Int>()
         return devices(matching: [
@@ -147,6 +148,7 @@ final class HIDDevice {
             kIOHIDPrimaryUsagePageKey as String: kHIDPage_GenericDesktop,
             kIOHIDPrimaryUsageKey as String: kHIDUsage_GD_Mouse,
         ])
+        .filter { !(strProp($0, kIOHIDTransportKey) ?? "").localizedCaseInsensitiveContains("Bluetooth") }
         .map { USBMouse(pid: productID(of: $0), name: productName(of: $0)) }
         .sorted { $0.pid < $1.pid }
         .filter { HIDDeviceSelection.listsAsMouse(pid: $0.pid, productName: $0.name) && seen.insert($0.pid).inserted }
@@ -203,9 +205,9 @@ final class HIDDevice {
 
     /// Whether a Bluetooth HID mouse is a Razer one, and one we can control. Control needs
     /// the exact Bluetooth vendor and product id (a name match could be another model on the
-    /// same service). Razer's Bluetooth vendor id alone is enough to recognise one, whatever
-    /// its name: the Pro Click V2 Vertical Edition calls itself "PCV2 Ver" (#35). Without it,
-    /// the name.
+    /// same service). Either of Razer's vendor ids (`BLEProtocol.razerVendorIds`) is enough to
+    /// recognise one, whatever its name: the Pro Click V2 Vertical Edition calls itself
+    /// "PCV2 Ver" (#35). Without one, the name.
     ///
     /// A Razer keyboard on Bluetooth has the same vendor id and may carry a pointer collection,
     /// so a PID the registry doesn't know also needs a name no keyboard line uses
@@ -214,10 +216,10 @@ final class HIDDevice {
     /// keyboard collection first.
     static func classifyBluetoothMouse(vendorID: Int?, productID: Int?, name: String,
                                        primaryUsageIsMouse: Bool = true) -> BluetoothMouse? {
-        if vendorID == BLEProtocol.vendorId {
-            if let pid = productID, RazerDevices.bluetoothPIDs.contains(pid) {
-                return BluetoothMouse(name: name, controllablePID: pid)
-            }
+        if RazerDevices.isBluetoothModel(vendorID: vendorID, productID: productID) {
+            return BluetoothMouse(name: name, controllablePID: productID)
+        }
+        if let vendorID, BLEProtocol.razerVendorIds.contains(vendorID) {
             let lower = name.lowercased()
             guard HIDDeviceSelection.couldBeMouse(productName: name),
                   primaryUsageIsMouse || razerMouseKeywords.contains(where: { lower.contains($0) }) else { return nil }
@@ -252,12 +254,12 @@ final class HIDDevice {
         .filter { seen.insert($0.pid).inserted }
     }
 
-    /// A mouse `classifyBluetoothMouse` recognises, but only under Razer's Bluetooth vendor
-    /// ID: a mouse matched by name alone carries another vendor's product ID, which says
-    /// nothing about the model.
+    /// A mouse `classifyBluetoothMouse` recognises, but only under one of Razer's vendor IDs
+    /// (`BLEProtocol.razerVendorIds`): a mouse matched by name alone carries another vendor's
+    /// product ID, which says nothing about the model.
     static func bluetoothProduct(vendorID: Int?, productID: Int?, name: String,
                                  primaryUsageIsMouse: Bool = true) -> BluetoothProduct? {
-        guard vendorID == BLEProtocol.vendorId, let productID,
+        guard let vendorID, BLEProtocol.razerVendorIds.contains(vendorID), let productID,
               classifyBluetoothMouse(vendorID: vendorID, productID: productID, name: name,
                                      primaryUsageIsMouse: primaryUsageIsMouse) != nil else { return nil }
         return BluetoothProduct(pid: productID, name: name)

@@ -22,7 +22,7 @@ enum RazerConnection {
     case wired
     case wirelessDongle
     /// Razer's vendor GATT service (`BLEProtocol`). These PIDs come from the Bluetooth
-    /// vendor id 0x068E, not USB's 0x1532.
+    /// vendor id 0x068E, not USB's 0x1532, except on the Naga Pro, which keeps that one.
     case bluetooth
 
     /// The link's chip wording, in the popover and the support prompt.
@@ -290,7 +290,12 @@ enum RazerDevices {
         // light underneath stayed dark. The static colour command names 0x04, the logo
         // (`BLEProtocol`), so lighting stays hidden until the colour reaches every zone. DPI was
         // skipped: the mouse held one stage.
-        .init(pid: 0x00B1, name: "Razer Cobra Pro (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobraPro, dischargeCurveModelKey: nil),
+        // Both side buttons read as set to nothing in that report (entries 4 and 5: current all
+        // zeros, factory Back and Forward), and the owner wrote that they were dead on every
+        // link after Synapse had been on the Mac. The entries read in the Cobra HyperSpeed's
+        // layout, so the Buttons page offers the same reset (`SideButtonReset`). The reset's
+        // write is untried on this mouse; it's read back after, and only runs when asked.
+        .init(pid: 0x00B1, name: "Razer Cobra Pro (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobraPro, dischargeCurveModelKey: nil, detectsOnboardSideButtonRemaps: true),
         // Naga V3 Pro over Bluetooth (in-app report on 0.12.1, 2026-12-10, no credit given). It
         // advertises as "Naga V3 Pro" and has Razer's Bluetooth service. The read-only test
         // passed battery (72%, the same as the Bluetooth battery service), and the DPI stages,
@@ -302,7 +307,19 @@ enum RazerDevices {
         // A second report (0.13.0, 2026-12-12, credit Kartas) saw the dim and the red. It doesn't
         // say whether every zone turned red, and on the Cobra Pro only the logo did, so lighting
         // stays hidden until that's known. DPI was skipped: the mouse held one stage.
+        // A third (0.13.0, 2026-12-12, no credit given) held five stages, and DPI was skipped
+        // again: the two bytes after each stage, zero on every other mouse here, read 0x90 0x01
+        // on its first, the same as its 400 DPI. Until someone knows what they mean, MacRazer
+        // doesn't write that table. The red was skipped too, as it ran an effect.
         .init(pid: 0x00E9, name: "Razer Naga V3 Pro (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Naga Pro over Bluetooth (in-app report on 0.13.0, 2026-12-12, credit Eduard). It
+        // advertises as "Naga Pro" and has Razer's Bluetooth service, but under the USB vendor
+        // id 0x1532, not 0x068E (`isBluetoothModel`). Battery passed (100%, the same as the
+        // Bluetooth battery service), and so did DPI: the other stage was selected, read back
+        // and put back. The dim showed. The red was skipped, because zone 0x0A answered with no
+        // bytes; the check now passes over such a zone. Lighting stays hidden until the red is
+        // seen on every zone. 20000 as on its dongle.
+        .init(pid: 0x0092, name: "Razer Naga Pro (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Plain Cobra per razermouse_driver.c: 0xFF for standard/misc (serial :1509,
         // polling :2011/:2193, DPI :2600/:2781) but 0x1f for every extended-matrix
         // command (brightness :4202/:4312, spectrum :4622, static :5085, none :5301).
@@ -1039,6 +1056,16 @@ enum RazerDevices {
     /// Product ids reachable over Bluetooth, which `HIDDevice.bluetoothControlDevice()`
     /// looks for before anything touches CoreBluetooth.
     static var bluetoothPIDs: Set<Int> { Set(known.filter { $0.connection == .bluetooth }.map(\.pid)) }
+
+    /// Whether a Bluetooth device's ids are a model MacRazer can control there. Most carry
+    /// Razer's Bluetooth vendor id (0x068E). The Naga Pro keeps the USB one (0x1532), so both
+    /// count, always with a product id the registry lists for Bluetooth. Only for a device
+    /// known to be on Bluetooth: the vendor id no longer says so.
+    static func isBluetoothModel(vendorID: Int?, productID: Int?) -> Bool {
+        guard let vendorID, let productID, BLEProtocol.razerVendorIds.contains(vendorID) else { return false }
+        return bluetoothPIDs.contains(productID)
+    }
+
     /// Model names that work over Bluetooth, for user-facing text ("Razer Cobra HyperSpeed").
     /// Only fully supported rows: a Bluetooth row with only its battery confirmed isn't one
     /// to send people to Bluetooth for.

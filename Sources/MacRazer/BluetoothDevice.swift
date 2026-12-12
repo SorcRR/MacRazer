@@ -627,7 +627,7 @@ extension BluetoothDevice: CBCentralManagerDelegate, CBPeripheralDelegate {
             // service would get commands sized for the wrong device.
             let b = Array(value)
             let matches = b.count >= 5
-                && Int(b[1]) | Int(b[2]) << 8 == BLEProtocol.vendorId
+                && RazerDevices.isBluetoothModel(vendorID: Int(b[1]) | Int(b[2]) << 8, productID: productID)
                 && Int(b[3]) | Int(b[4]) << 8 == productID
             pnpChecked = matches
             if matches { onStateChange?() }

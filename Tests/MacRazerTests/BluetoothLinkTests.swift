@@ -84,6 +84,24 @@ final class BluetoothLinkTests: XCTestCase {
                        HIDDevice.BluetoothMouse(name: "Cobra HS", controllablePID: nil))
     }
 
+    /// The Naga Pro keeps the USB vendor id on Bluetooth (device test report, 2026-12-12). Only
+    /// a product id listed for Bluetooth counts under it.
+    func testTheUSBVendorIdCountsForAKnownBluetoothModel() {
+        XCTAssertEqual(HIDDevice.classifyBluetoothMouse(vendorID: 0x1532, productID: 0x0092, name: "Naga Pro"),
+                       HIDDevice.BluetoothMouse(name: "Naga Pro", controllablePID: 0x0092))
+        XCTAssertTrue(RazerDevices.isBluetoothModel(vendorID: 0x068E, productID: 0x00DC))
+        XCTAssertFalse(RazerDevices.isBluetoothModel(vendorID: 0x1532, productID: 0x0090), "its dongle")
+        XCTAssertFalse(RazerDevices.isBluetoothModel(vendorID: 0x004C, productID: 0x0092), "another maker's")
+        XCTAssertFalse(RazerDevices.isBluetoothModel(vendorID: nil, productID: 0x0092))
+        // A model not on record yet, whatever its name, but not a keyboard.
+        XCTAssertEqual(HIDDevice.classifyBluetoothMouse(vendorID: 0x1532, productID: 0x0001, name: "PCV2 Ver"),
+                       HIDDevice.BluetoothMouse(name: "PCV2 Ver", controllablePID: nil))
+        XCTAssertNil(HIDDevice.classifyBluetoothMouse(vendorID: 0x1532, productID: 0x0255, name: "BlackWidow V3 Mini"))
+        // Listed as a Bluetooth mouse for the counts, not as one plugged in (`razerMice`).
+        XCTAssertEqual(HIDDevice.bluetoothProduct(vendorID: 0x1532, productID: 0x0092, name: "Naga Pro"),
+                       HIDDevice.BluetoothProduct(pid: 0x0092, name: "Naga Pro"))
+    }
+
     /// Razer's Bluetooth vendor id is enough, whatever the name: #35's Pro Click V2 Vertical
     /// Edition is "PCV2 Ver".
     func testRazersVendorIdIsRecognisedWithoutAName() {
