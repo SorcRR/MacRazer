@@ -161,7 +161,7 @@ keeps the USB vendor id `0x1532` on Bluetooth, so either counts (`BLEProtocol.ra
 - **Commands (verified on the Cobra HyperSpeed):** battery `05 81 00 01` (0-255, same scale
  as USB), serial `01 83 00 00` (the same serial as over the dongle), DPI stages get/set
  `0B 84 01 00` / `0B 04 01 00`, brightness get/set `10 85 01 <led>` / `10 05 01 <led>` (LOGO
- `04` on the Cobra, like USB), static colour `10 04 00 00`.
+ `04` and underglow `0A` on the Cobra, like USB), static colour `10 04 00 00`.
 - **Stage table.** `[activeID, count]` then per stage `[id, x_lo, x_hi, y_lo, y_hi, 0, 0]`,
  ids from 1, little-endian. Replies drop the last reserved byte. There is no direct "set
  DPI", so selecting a DPI rewrites the table with a new active stage, then reads it back.

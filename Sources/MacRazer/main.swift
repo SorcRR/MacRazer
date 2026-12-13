@@ -1009,10 +1009,12 @@ case "brightness":
         }
         if let arg = args.dropFirst().first, let pct = Int(arg) {
             // Every zone the app writes, or the row's one zone on a model without brightness,
-            // which is how to find out whether it takes any. A refusal is a real failure here,
-            // but the other zones are still written, so the first one is thrown at the end.
+            // which is how to find out whether it takes any. All are written, whatever one
+            // says. A confirmed zone that fails is a real failure, thrown at the end; the
+            // others are best effort, as in the app.
             let raw = RazerCommands.brightnessRaw(fromPercent: pct)
             let leds = RazerDevices.brightnessLeds(pid: dev.productID)
+            let confirmed = RazerDevices.confirmedBrightnessLeds(pid: dev.productID)
             var failure: Error?
             for led in leds.isEmpty ? [RazerDevices.brightnessLed(pid: dev.productID)] : leds {
                 print("SET brightness \(pct)% (raw \(raw)) on led 0x\(String(format: "%02x", led)) …")
@@ -1021,8 +1023,8 @@ case "brightness":
                     print("  set: \(dump(check.setResponse))")
                     print("  read-back: \(dump(check.readBack.response)) → \(RazerCommands.brightnessPercent(fromRaw: check.readBack.value))%")
                 } catch {
-                    print("  refused — \(error)")
-                    failure = failure ?? error
+                    print("  failed — \(error)")
+                    if confirmed.contains(led) { failure = failure ?? error }
                 }
             }
             if let failure { throw failure }
@@ -1098,6 +1100,7 @@ case "devicetest":
         lighting: step(slotted: true) {
             DeviceTestSteps.lighting($0, sweep: lightSweep, restoreEffect: nil,
                                      zoneGroups: DeviceProbe.zoneGroups(pid: dev.productID),
+                                     confirmedLeds: RazerDevices.confirmedBrightnessLeds(pid: dev.productID),
                                      seconds: 2)
         },
         buttons: .init(),

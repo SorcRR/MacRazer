@@ -1234,12 +1234,13 @@ final class DeviceTestModel: ObservableObject {
                                        leds: RazerDevices.effectLeds(pid: testedPID))
         // The dim reaches the same zones: the underglow and side strips the sweep doesn't ask.
         let zoneGroups = DeviceProbe.zoneGroups(pid: testedPID)
+        let confirmedLeds = RazerDevices.confirmedBrightnessLeds(pid: testedPID)
         let colourOnly = colourOnlyLighting
         dimmed = nil
         turnedRed = nil
         await run(\.lighting, slotted: true) {
             DeviceTestSteps.lighting($0, sweep: sweep, restoreEffect: restore, red: red,
-                                     zoneGroups: zoneGroups, colourOnly: colourOnly, seconds: 3)
+                                     zoneGroups: zoneGroups, confirmedLeds: confirmedLeds, colourOnly: colourOnly, seconds: 3)
         }
     }
 

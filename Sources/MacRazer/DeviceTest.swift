@@ -1058,16 +1058,17 @@ enum DeviceTestSteps {
     /// (`RazerDeviceInfo.hasBrightness`): no group answers the sweep, so there is nothing to
     /// dim, and the red check runs alone. Without it a sweep nobody answered means no lights,
     /// and nothing is sent.
-    /// `zoneGroups` are the model's effect zones past the sweep's four
-    /// (`DeviceProbe.effectZoneGroups(effectLeds:)`). Once the sweep found a group, each is
-    /// asked for its brightness and, if it answers, dimmed and restored with the rest, though
-    /// only the sweep's groups count toward `restored`. A zero
+    /// `zoneGroups` are the model's zones past the sweep's four (`DeviceProbe.zoneGroups(pid:)`).
+    /// Once the sweep found a group, each is asked for its brightness and, if it answers,
+    /// dimmed and restored with the rest. Of these, only the ones in `confirmedLeds`
+    /// (`RazerDevices.confirmedBrightnessLeds`) count toward `restored`. A zero
     /// answer is left alone: the Lancehead's 0x0A echoes a read back as zero, and a restore to
     /// that would turn a lit underglow off.
     static func lighting(_ channel: DeviceProbeChannel, sweep: [DeviceProbe.LEDAnswer]?,
                          restoreEffect: [RazerReport]?,
                          red: [RazerReport] = [RazerCommands.setStatic(rgb: RGB(r: 255, g: 0, b: 0))],
                          zoneGroups: [(name: String, led: UInt8)] = [],
+                         confirmedLeds: [UInt8] = [],
                          colourOnly: Bool = false,
                          seconds: Double,
                          wait: (Double) -> Void = { Thread.sleep(forTimeInterval: $0) })
@@ -1109,10 +1110,12 @@ enum DeviceTestSteps {
                   reply.arguments[1] == group.led, reply.arguments[2] > 0 else { return nil }
             return (group.name, group.led, reply.arguments[2])
         }
-        // Everything dimmed. Only the sweep's groups decide `restored`: a zone added here
-        // that reads back differently is put back as well as it can be, but can't fail a
-        // check that passed without it.
+        // Everything dimmed. The sweep's groups and the confirmed zones decide `restored`: any
+        // other zone that reads back differently is put back as well as it can be, but can't
+        // fail a check that passed without it.
         let lit = answering + zones
+        let mustComeBack = answering + zones.filter { confirmedLeds.contains($0.1) }
+        let bestEffort = zones.filter { !confirmedLeds.contains($0.1) }
         // Each zone's own effect, read before anything is written. ZERO answering as another
         // zone counts only when that zone is the one light found, or every light found holds
         // that same effect (the Cobra HyperSpeed's logo and underglow): otherwise it is one
@@ -1195,8 +1198,8 @@ enum DeviceTestSteps {
         }
         data.dimShown = dimmedAny
         if dimmedAny { wait(seconds) }
-        var allBack = restoreBrightness(channel, answering)
-        _ = restoreBrightness(channel, zones)
+        var allBack = restoreBrightness(channel, mustComeBack)
+        _ = restoreBrightness(channel, bestEffort)
 
         if let restoreEffect {
             for (_, led, _) in lit { _ = try? DeviceProbe.writeBrightness(channel, raw: 255, led: led) }
@@ -1207,8 +1210,8 @@ enum DeviceTestSteps {
             // there is nothing to put back.
             let effectBack = (!fallbacks && turnedRed.isEmpty)
                 || restoreEffects(channel, restoreEffect, own: ownEffect, turnedRed: turnedRed, fallbacks: fallbacks)
-            allBack = restoreBrightness(channel, answering) && effectBack && allBack
-            _ = restoreBrightness(channel, zones)
+            allBack = restoreBrightness(channel, mustComeBack) && effectBack && allBack
+            _ = restoreBrightness(channel, bestEffort)
         }
         data.restored = allBack
 
