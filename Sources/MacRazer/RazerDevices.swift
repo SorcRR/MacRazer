@@ -243,9 +243,8 @@ enum RazerDevices {
         // OpenRazer uses for the whole Cobra Pro family.
         // The light underneath (0x0A) keeps its own brightness. With only LOGO written it stayed
         // lit at 0% on the cable, dongle and Bluetooth (email with a photo, 2026-12-12, credit
-        // Eduard). Colours reach it through ZERO_LED. Writing 0x0A was checked on the dongle: both
-        // zones took 20% and read it back. Over Bluetooth the zone answers reads (84, a 0.9.0
-        // report); the write there hasn't been tried.
+        // Eduard). Colours reach it through ZERO_LED. Writing 0x0A is
+        // hardware-verified: read back on the dongle, and seen going dark over Bluetooth.
         .init(pid: 0x00DB, name: "Razer Cobra HyperSpeed", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.underglowLed], connection: .wirelessDongle, silhouette: .cobraPro, dischargeCurveModelKey: "cobra-hyperspeed"),
         .init(pid: 0x00DA, name: "Razer Cobra HyperSpeed (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.underglowLed], connection: .wired, silhouette: .cobraPro, dischargeCurveModelKey: "cobra-hyperspeed"),
         // Over Bluetooth (vendor 0x068E). Hardware-verified with this app: battery, serial,

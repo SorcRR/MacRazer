@@ -11,11 +11,13 @@ import Foundation
 extension DeviceTestSteps {
     /// Every key the checks may write. `BluetoothProbe.write` refuses any other.
     /// - the stage table, to select another stage, as the DPI button and the popover do;
-    /// - brightness on the scroll wheel (0x01, the V3 X) and the logo (0x04, the Cobra);
+    /// - brightness on the scroll wheel (0x01, the V3 X), the logo and the underglow (0x04 and
+    ///   0x0A, the Cobra);
     /// - the whole mouse's static colour.
     static let bluetoothWriteKeys: [BLEProtocol.Key] = [
         .dpiStagesSet,
         .brightnessSet(led: Razer.scrollLed), .brightnessSet(led: Razer.logoLed),
+        .brightnessSet(led: Razer.underglowLed),
         .staticColor,
     ]
 
@@ -23,7 +25,9 @@ extension DeviceTestSteps {
     static func mayWrite(_ key: BLEProtocol.Key) -> Bool { bluetoothWriteKeys.contains(key) }
 
     /// The lights the checks dim, by the names the report and the Worker use for them.
-    static let bluetoothDimLeds: [(name: String, led: UInt8)] = [("SCROLL", Razer.scrollLed), ("LOGO", Razer.logoLed)]
+    static let bluetoothDimLeds: [(name: String, led: UInt8)] = [
+        ("SCROLL", Razer.scrollLed), ("LOGO", Razer.logoLed), ("UNDERGLOW", Razer.underglowLed),
+    ]
 
     /// The lights whose effect the red check reads, so none of them is left red: every zone the
     /// read-only test asks about.
