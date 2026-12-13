@@ -61,7 +61,8 @@ final class BluetoothChecksTests: XCTestCase {
             XCTAssertEqual(key.bytes[1] & 0x80, 0, "\(key.bytes) is a get")
         }
         XCTAssertEqual(DeviceTestSteps.bluetoothWriteKeys.map(\.bytes), [
-            [0x0B, 0x04, 0x01, 0x00], [0x10, 0x05, 0x01, 0x01], [0x10, 0x05, 0x01, 0x04], [0x10, 0x04, 0x00, 0x00],
+            [0x0B, 0x04, 0x01, 0x00], [0x10, 0x05, 0x01, 0x01], [0x10, 0x05, 0x01, 0x04],
+            [0x10, 0x05, 0x01, 0x0A], [0x10, 0x04, 0x00, 0x00],
         ])
     }
 
@@ -71,7 +72,7 @@ final class BluetoothChecksTests: XCTestCase {
         XCTAssertFalse(DeviceTestSteps.mayWrite(.powerTimeoutSet))
         XCTAssertFalse(DeviceTestSteps.mayWrite(.dpiButtonSet))
         XCTAssertFalse(DeviceTestSteps.mayWrite(.deviceModeSet))
-        XCTAssertFalse(DeviceTestSteps.mayWrite(.brightnessSet(led: 0x0A)), "not a light the app sets")
+        XCTAssertFalse(DeviceTestSteps.mayWrite(.brightnessSet(led: 0x05)), "not a light the app sets")
     }
 
     // MARK: DPI
@@ -169,7 +170,9 @@ final class BluetoothChecksTests: XCTestCase {
         var waits = 0
         var record = DeviceTestSteps.bluetoothLighting(mouse, seconds: 3) { _ in waits += 1 }
         XCTAssertEqual(waits, 2)
-        XCTAssertEqual(record.data?.groups, ["LOGO": 84], "only the lights the app dims")
+        XCTAssertEqual(record.data?.groups, ["LOGO": 84, "UNDERGLOW": 84])
+        XCTAssertTrue(mouse.writes.contains(BLEProtocol.Key.brightnessSet(led: 0x0A).bytes), "the underglow dims too")
+        XCTAssertEqual(mouse.brightness[0x0A], 84)
         XCTAssertEqual(record.data?.dimShown, true)
         XCTAssertEqual(record.data?.redShown, true)
         XCTAssertNil(record.data?.redSkipped)
@@ -244,11 +247,11 @@ final class BluetoothChecksTests: XCTestCase {
 
     func testLightingWithNoLitLightWritesNothing() {
         let mouse = cobra()
-        mouse.brightness = [0x04: 0, 0x0A: 84]
+        mouse.brightness = [0x04: 0, 0x05: 84, 0x0A: 0]
         let record = DeviceTestSteps.bluetoothLighting(mouse, seconds: 0) { _ in }
         XCTAssertEqual(record.outcome, .skipped)
         XCTAssertNil(record.data)
-        XCTAssertEqual(mouse.writes, [], "0x0A isn't a light the app sets over Bluetooth")
+        XCTAssertEqual(mouse.writes, [], "0x05 isn't a light the app sets over Bluetooth")
     }
 
     func testStaticColourIsReadOnlyFromThatLayout() {
@@ -278,10 +281,13 @@ final class BluetoothChecksTests: XCTestCase {
         dark.response = [0]
         var underglow = logo
         underglow.led = 0x0A
+        var backlight = logo
+        backlight.led = 0x05
         XCTAssertTrue(DeviceTestSteps.offersBluetoothChecks(report(reads: [stages])))
         XCTAssertTrue(DeviceTestSteps.offersBluetoothChecks(report(reads: [logo])))
         XCTAssertFalse(DeviceTestSteps.offersBluetoothChecks(report(reads: [dark])), "nothing lit")
-        XCTAssertFalse(DeviceTestSteps.offersBluetoothChecks(report(reads: [underglow])), "not a light the app sets")
+        XCTAssertTrue(DeviceTestSteps.offersBluetoothChecks(report(reads: [underglow])))
+        XCTAssertFalse(DeviceTestSteps.offersBluetoothChecks(report(reads: [backlight])), "not a light the app sets")
         XCTAssertFalse(DeviceTestSteps.offersBluetoothChecks(report(identify: .notSupported, reads: [stages])))
         var cable = report(reads: [stages])
         cable.device.connection = .cable

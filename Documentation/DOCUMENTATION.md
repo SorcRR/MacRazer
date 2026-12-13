@@ -103,14 +103,15 @@ Built in [`RazerCommands.swift`](../Sources/MacRazer/RazerCommands.swift). VID `
  real fix was the 31 ms wait + targeting the correct interface.
 - **Brightness lives on a different LED group than effects, and which one is per model.**
  Colors/effects are driven on ZERO_LED for every model so far, but brightness is not: the
- Cobra family answers only on `LOGO_LED` (0x04), while the Basilisk V3 X HyperSpeed — whose
+ Cobra family answers on `LOGO_LED` (0x04), while the Basilisk V3 X HyperSpeed — whose
  only lit zone is the scroll wheel — answers only on `SCROLL_LED` (0x01). Every other group
  returns status `0x03` (failure), so a wrong id is not a silent no-op: the brightness slider
  simply stops working. The id is a registry field (`RazerDevices.brightnessLed`, default
  `LOGO_LED`); `swift run MacRazer brightness` sweeps all four groups to find it on a new
- model. Both verified live.
-- **Lighting is one group.** The "4 zones" in marketing aren't independently addressable;
- everything is driven together via ZERO_LED.
+ model. Both verified live. Further zones with a brightness of their own go in
+ `extraBrightnessLeds`: the Cobra HyperSpeed's underglow (0x0A) stayed lit at 0 without it.
+- **Effects on the Cobra HyperSpeed are one group.** A colour sent to ZERO_LED reaches the
+ logo and the underglow. Brightness doesn't: each keeps its own.
 - **Transient garbage on reconnect.** Right after a USB reconnect the battery can read 0x00
  (0%) or 0xFF (100%) before settling. The controller distrusts these (see §5.1).
 - **Two product IDs:** `0x00DA` (wired) and `0x00DB` (wireless dongle).
@@ -160,7 +161,7 @@ keeps the USB vendor id `0x1532` on Bluetooth, so either counts (`BLEProtocol.ra
 - **Commands (verified on the Cobra HyperSpeed):** battery `05 81 00 01` (0-255, same scale
  as USB), serial `01 83 00 00` (the same serial as over the dongle), DPI stages get/set
  `0B 84 01 00` / `0B 04 01 00`, brightness get/set `10 85 01 <led>` / `10 05 01 <led>` (LOGO
- `04` on the Cobra, like USB), static colour `10 04 00 00`.
+ `04` and underglow `0A` on the Cobra, like USB), static colour `10 04 00 00`.
 - **Stage table.** `[activeID, count]` then per stage `[id, x_lo, x_hi, y_lo, y_hi, 0, 0]`,
  ids from 1, little-endian. Replies drop the last reserved byte. There is no direct "set
  DPI", so selecting a DPI rewrites the table with a new active stage, then reads it back.
@@ -1219,7 +1220,7 @@ swift run MacRazer idle [seconds] # read / set the idle time before sleep (60-90
 swift run MacRazer lowbattery [percent] # read / set the low battery threshold (5-25)
 swift run MacRazer rgb static ff0000 # or: spectrum | wave [speed hex, lower is faster] | off
 swift run MacRazer rgb breathing ff0000 # one colour; two for dual, none for random
-swift run MacRazer brightness [0-100] # sweeps LOGO/SCROLL/ZERO/BACKLIGHT LEDs
+swift run MacRazer brightness [0-100] # reads LOGO/SCROLL/ZERO/BACKLIGHT and the zones the app writes; sets those zones
 swift run MacRazer discover # which transaction ids the mouse answers to
 swift run MacRazer devicetest # the device test without its window, as JSON on stdout
 MacRazer.app/Contents/MacOS/MacRazer bluetoothtest # the read-only Bluetooth test, as JSON; needs the bundle's Info.plist, and the app quit

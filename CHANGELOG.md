@@ -27,6 +27,9 @@ expect rough edges until 1.0.
   like the DeathAdder Essential's (#246).
 
 ### Fixed
+- **Cobra HyperSpeed: brightness now reaches the light underneath.** The slider only moved the
+  logo, so the light underneath stayed lit even at 0. Now both follow it, on the cable, the
+  dongle and Bluetooth. Move the slider once after updating to bring them level.
 - **Bluetooth lighting test.** On mice like the Naga Pro, the test skipped its colour check
   because of a light the mouse doesn't have. It now runs.
 

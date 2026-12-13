@@ -147,7 +147,7 @@ final class RazerDevicesTests: XCTestCase {
         for pid in [0x0090, 0x008F, 0x00E8] {
             XCTAssertEqual(RazerDevices.brightnessLeds(pid: pid), naga)
         }
-        XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x00DB), [Razer.logoLed])
+        XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x00A3), [Razer.logoLed])
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x00B9), [Razer.scrollLed])
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x9999), [Razer.logoLed])
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: nil), [Razer.logoLed])
@@ -1222,6 +1222,21 @@ extension RazerDevicesTests {
         }
     }
 
+    /// The Cobra HyperSpeed's underglow keeps its own brightness, on every link. The slider has
+    /// to write it too, and the lighting test to dim it.
+    func testCobraHyperSpeedBrightnessReachesTheUnderglow() throws {
+        for pid in [0x00DB, 0x00DA, 0x00DC] {
+            let label = String(format: "0x%04X", pid)
+            let mouse = RecordingTransport(productID: pid)
+            try MouseController.writeBrightness(0, to: mouse)
+            XCTAssertEqual(mouse.sent.map { $0.arguments[1] }, [Razer.logoLed, Razer.underglowLed], label)
+            XCTAssertEqual(mouse.sent.map { $0.arguments[2] }, [0, 0], label)
+            XCTAssertEqual(DeviceProbe.zoneGroups(pid: pid).map(\.name), ["UNDERGLOW"], label)
+            XCTAssertEqual(RazerDevices.effectLeds(pid: pid), [Razer.zeroLed], "colour reaches it already: " + label)
+        }
+        XCTAssertTrue(DeviceProbe.zoneGroups(pid: 0x00B0).isEmpty, "the sweep asks its scroll wheel already")
+    }
+
     /// Mice outside the effect table keep exactly the zones their row gives.
     func testUnlistedMiceKeepTheirBrightnessZones() {
         for pid in [0x00DB, 0x00AA, 0x0085, 0x00E7, 0x00B9, 0x9999] {
@@ -1232,7 +1247,8 @@ extension RazerDevicesTests {
         let cobra = RecordingTransport(productID: 0x00DB)
         try? MouseController.writeBrightness(0x80, to: cobra)
         XCTAssertEqual(cobra.sent.map { $0.serialized() },
-                       [RazerCommands.setBrightness(0x80, led: Razer.logoLed).serialized()], "one write, as before")
+                       [Razer.logoLed, Razer.underglowLed].map { RazerCommands.setBrightness(0x80, led: $0).serialized() },
+                       "one write per zone of the row")
     }
 
     func testBrightnessWriteReachesEveryZoneInOrder() throws {

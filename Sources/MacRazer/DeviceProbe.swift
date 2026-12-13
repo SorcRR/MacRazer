@@ -90,6 +90,12 @@ enum DeviceProbe {
         effectZoneGroups.filter { effectLeds.contains($0.led) }
     }
 
+    /// The `effectZoneGroups` the lighting test dims on a mouse: its effect zones, and any its
+    /// row gives brightness of its own (the Cobra HyperSpeed's underglow).
+    static func zoneGroups(pid: Int?) -> [(name: String, led: UInt8)] {
+        effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: pid) + RazerDevices.brightnessLeds(pid: pid))
+    }
+
     /// One HID interface a device exposes, as the device test reports it. No location or
     /// serial: nothing here identifies a particular unit or Mac.
     struct Interface: Codable, Equatable {
@@ -216,8 +222,9 @@ enum DeviceProbe {
     /// deterministic, the same answer every time. Retrying turns a sweep on a model where three
     /// groups refuse into nine round trips and most of a second of pure backoff, in a probe
     /// whose whole job is to report which group answered.
-    static func brightnessSweep(_ channel: DeviceProbeChannel) -> [LEDAnswer] {
-        ledGroups.map { group in
+    static func brightnessSweep(_ channel: DeviceProbeChannel,
+                                groups: [(name: String, led: UInt8)] = ledGroups) -> [LEDAnswer] {
+        groups.map { group in
             let result = Result {
                 let response = try channel.send(RazerCommands.getBrightness(led: group.led))
                 return Reading(value: response.arguments[2], response: response)

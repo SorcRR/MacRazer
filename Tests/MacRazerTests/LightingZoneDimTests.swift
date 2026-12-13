@@ -23,11 +23,12 @@ final class LightingZoneDimTests: XCTestCase {
         mouse.sent.filter { $0.commandClass == 0x0F && $0.commandId == 0x04 && $0.arguments[1] == led }.map { $0.arguments[2] }
     }
 
-    private func run(_ mouse: FakeMouse, zoneGroups: [(name: String, led: UInt8)], colourOnly: Bool = false)
+    private func run(_ mouse: FakeMouse, zoneGroups: [(name: String, led: UInt8)], confirmedLeds: [UInt8] = [],
+                     colourOnly: Bool = false)
         -> DeviceReport.StepRecord<DeviceReport.LightingData> {
         let app = RazerCommands.setStatic(led: Razer.logoLed, rgb: RGB(r: 0x44, g: 0xD6, b: 0x2C))
         return DeviceTestSteps.lighting(mouse, sweep: DeviceProbe.brightnessSweep(mouse), restoreEffect: [app],
-                                        zoneGroups: zoneGroups, colourOnly: colourOnly, seconds: 0, wait: { _ in })
+                                        zoneGroups: zoneGroups, confirmedLeds: confirmedLeds, colourOnly: colourOnly, seconds: 0, wait: { _ in })
     }
 
     func testAnUnderglowThatAnswersIsDimmedAndPutBack() {
@@ -57,8 +58,8 @@ final class LightingZoneDimTests: XCTestCase {
         XCTAssertEqual(brightnessWrites(mouse, led: Razer.underglowLed), [])
     }
 
-    func testAZoneThatKeepsItsBrightnessCantFailTheStep() {
-        // 0x0A answers 180, but every write lands as 255: the restore never reads back 180.
+    /// 0x0A answers 180, but every write lands as 255: the restore never reads back 180.
+    private func mouseWhoseUnderglowGoesTo255() -> FakeMouse {
         let mouse = mouse(underglowAt: 180)
         mouse.clamp = { report in
             guard report.commandClass == 0x0F, report.commandId == 0x04, report.arguments[1] == Razer.underglowLed else { return report }
@@ -66,12 +67,23 @@ final class LightingZoneDimTests: XCTestCase {
             kept.arguments[2] = 255
             return kept
         }
-        let record = run(mouse, zoneGroups: underglow)
+        return mouse
+    }
+
+    func testAZoneThatKeepsItsBrightnessCantFailTheStep() {
+        let record = run(mouseWhoseUnderglowGoesTo255(), zoneGroups: underglow)
         XCTAssertEqual(record.data?.groups["UNDERGLOW"], 180)
         XCTAssertEqual(record.data?.restored, true, "as it would be without the zone")
         var answered = record
         DeviceTestSteps.answered(dimmed: true, turnedRed: true, &answered)
         XCTAssertEqual(answered.outcome, .passed)
+    }
+
+    func testAConfirmedZoneHasToComeBack() {
+        // The Cobra HyperSpeed's row confirms its underglow.
+        let confirmed = RazerDevices.confirmedBrightnessLeds(pid: 0x00DB)
+        XCTAssertEqual(run(mouseWhoseUnderglowGoesTo255(), zoneGroups: underglow, confirmedLeds: confirmed).data?.restored, false)
+        XCTAssertEqual(run(mouse(underglowAt: 180), zoneGroups: underglow, confirmedLeds: confirmed).data?.restored, true)
     }
 
     func testAnAnswerForAnotherZoneIsNotThisOnes() {
