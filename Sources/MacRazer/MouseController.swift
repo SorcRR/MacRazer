@@ -1522,6 +1522,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                       RazerDevices.supportsStageEditing(pid: bluetooth.productID) else { throw HIDDevice.HIDError.notSupported }
                 var table = try bluetooth.readDpiStages()
                 guard table.values.indices.contains(index) else { throw HIDDevice.HIDError.badResponse }
+                // Bytes the app doesn't understand sit next to each stage: it can't change one.
+                guard !table.usesTrailingBytes else { throw HIDDevice.HIDError.notSupported }
                 table.values[index] = dpiValue
                 self.noteOwnDpiChange()
                 defer { self.noteOwnDpiChange() }

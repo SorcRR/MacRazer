@@ -137,9 +137,10 @@ final class BluetoothDevice: NSObject, RazerTransport, @unchecked Sendable {
     private func send(_ report: RazerReport) throws -> RazerReport {
         // Selecting a DPI rewrites the whole stage table, so start from the mouse's current
         // one: a cached copy could be older than a change made on the mouse or elsewhere,
-        // and writing it back would quietly revert that.
-        let isDPISelect = report.commandClass == 0x04 && report.commandId == 0x05
-        let current = isDPISelect ? try readStages() : nil
+        // and writing it back would quietly revert that. Writing new stages needs it too, to
+        // see whether the mouse keeps more in its table than the app understands.
+        let writesStages = report.commandClass == 0x04 && (report.commandId == 0x05 || report.commandId == 0x06)
+        let current = writesStages ? try readStages() : nil
         guard let request = BLEProtocol.request(for: report, stages: current) else {
             throw HIDDevice.HIDError.notSupported
         }
@@ -162,7 +163,10 @@ final class BluetoothDevice: NSObject, RazerTransport, @unchecked Sendable {
         try RazerRetry.run(attempts: HIDDevice.defaultAttempts) { try readStages() }
     }
 
+    /// `stages` comes from `readDpiStages`. Throws `notSupported` for a table the mouse didn't
+    /// send whole.
     func setDpiStages(_ stages: BLEProtocol.DPIStageTable) throws {
+        guard !stages.missesTrailingByte else { throw HIDDevice.HIDError.notSupported }
         let request = BLEProtocol.Request(key: .dpiStagesSet, payload: stages.encoded(), reply: .ack)
         try RazerRetry.run(attempts: HIDDevice.defaultAttempts) {
             _ = try exchange(request)

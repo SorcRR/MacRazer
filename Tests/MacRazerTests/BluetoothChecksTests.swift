@@ -13,6 +13,7 @@ final class BluetoothChecksTests: XCTestCase {
         var brightness: [UInt8: UInt8] = [:]
         var effects: [UInt8: [UInt8]] = [:]
         var refuseWrites = false
+        var sendsWholeTable = false
         private(set) var writes: [[UInt8]] = []
 
         func read(_ key: BLEProtocol.Key) throws -> Data {
@@ -20,7 +21,7 @@ final class BluetoothChecksTests: XCTestCase {
             switch (b[0], b[1]) {
             case (0x0B, 0x84):
                 guard let stages else { throw HIDDevice.HIDError.notSupported }
-                return Data(stages.dropLast())
+                return Data(sendsWholeTable ? stages : stages.dropLast())
             case (0x10, 0x85):
                 guard let value = brightness[b[3]] else { throw HIDDevice.HIDError.commandFailed }
                 return Data([value])
@@ -101,6 +102,19 @@ final class BluetoothChecksTests: XCTestCase {
         XCTAssertEqual(record.outcome, .skipped)
         XCTAssertEqual(mouse.writes, [])
         XCTAssertNotNil(record.data?.stages, "what it read is still reported")
+    }
+
+    /// Trailing bytes go back as they came. Without the last of them, nothing is written.
+    func testDPIKeepsTrailingBytesOrLeavesTheTableAlone() {
+        let mouse = cobra()
+        mouse.stages = [0x01, 0x02, 0x01, 0x90, 0x01, 0x90, 0x01, 0x90, 0x01, 0x02, 0x20, 0x03, 0x20, 0x03, 0x20, 0x03]
+        let before = mouse.stages
+        XCTAssertEqual(DeviceTestSteps.bluetoothDPI(mouse).outcome, .skipped, "the last byte didn't come")
+        XCTAssertEqual(mouse.writes, [])
+        mouse.sendsWholeTable = true
+        XCTAssertEqual(DeviceTestSteps.bluetoothDPI(mouse).outcome, .passed)
+        XCTAssertEqual(mouse.writes.count, 2)
+        XCTAssertEqual(mouse.stages, before)
     }
 
     func testDPIWithOneStageHasNothingToSelect() {
