@@ -42,6 +42,8 @@ final class BluetoothDevice: NSObject, RazerTransport, @unchecked Sendable {
 
     // `io` only (the caller's queue).
     private var nextID: UInt8 = 0x30
+    /// The last stage table read can't be written back (`DPIStageTable.missesTrailingByte`).
+    private(set) var stagesAreReadOnly = false
 
     /// One request in flight: the frames still to write and the reply being assembled.
     /// An exchange sent once (`lenientExchange`) collects its reply in `trace` instead.
@@ -145,6 +147,9 @@ final class BluetoothDevice: NSObject, RazerTransport, @unchecked Sendable {
             throw HIDDevice.HIDError.notSupported
         }
         let payload = try exchange(request)
+        if request.reply == .dpiStages {
+            stagesAreReadOnly = try BLEProtocol.DPIStageTable(decoding: Array(payload)).missesTrailingByte
+        }
         if request.key == .dpiStagesSet {
             // A write acknowledgement only says the frames arrived. Read the table back
             // and compare, the way the CLI confirms a DPI write over USB.

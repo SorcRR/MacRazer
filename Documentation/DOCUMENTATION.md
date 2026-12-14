@@ -166,7 +166,7 @@ Bluetooth, so either counts (`BLEProtocol.razerVendorIds`).
 - **Stage table.** `[activeID, count]` then per stage `[id, x_lo, x_hi, y_lo, y_hi, a, b]`,
  ids from 1, little-endian. Replies drop the last byte. `a` and `b` are zero on most mice. On
  some the first stage's repeat its DPI, and what they mean isn't known, so a write sends them
- back as they came. If the mouse uses them and its reply lacks the last one, the table isn't
+ back as they came, like a Y unlike X and the mouse's own stage ids. If the mouse uses them and its reply lacks the last one, the table isn't
  written at all. There is no direct "set
  DPI", so selecting a DPI rewrites the table with a new active stage, then reads it back.
 - **Device mode** (`BLEProtocol.DeviceMode`): read `01 82 00 00`, set `01 02 00 00` with the

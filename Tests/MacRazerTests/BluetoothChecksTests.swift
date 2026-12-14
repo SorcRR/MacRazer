@@ -94,10 +94,22 @@ final class BluetoothChecksTests: XCTestCase {
         XCTAssertEqual(mouse.writes.count, 2)
     }
 
-    /// A table the app's encoding would change (here a Y unlike X) is never written.
+    /// A Y unlike X and the mouse's own numbering go back as they came.
+    func testDPIKeepsASeparateYAndItsNumbering() {
+        let mouse = cobra()
+        mouse.stages = [0x03, 0x02, 0x03, 0x90, 0x01, 0x20, 0x03, 0, 0, 0x05, 0x20, 0x03, 0x40, 0x06, 0, 0]
+        let before = mouse.stages
+        let record = DeviceTestSteps.bluetoothDPI(mouse)
+        XCTAssertEqual(record.outcome, .passed)
+        XCTAssertEqual(record.data?.test, 800)
+        XCTAssertEqual(mouse.writes.count, 2)
+        XCTAssertEqual(mouse.stages, before)
+    }
+
+    /// A table the app's encoding would change (here one with more after its stages) is never written.
     func testDPILeavesATableItCantWriteBackAlone() {
         let mouse = cobra()
-        mouse.stages?[3] = 0x20
+        mouse.stages? += [0x01, 0x02]
         let record = DeviceTestSteps.bluetoothDPI(mouse)
         XCTAssertEqual(record.outcome, .skipped)
         XCTAssertEqual(mouse.writes, [])

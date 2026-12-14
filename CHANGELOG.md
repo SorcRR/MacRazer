@@ -33,8 +33,9 @@ expect rough edges until 1.0.
 
 ### Fixed
 - **Switching DPI over Bluetooth keeps everything the mouse stores with its stages.** Some mice
-  keep two extra bytes with each DPI stage, and MacRazer used to set them to zero. They now go
-  back unchanged. If the mouse doesn't send all of them, MacRazer leaves its stages alone.
+  keep two extra bytes with each DPI stage, and MacRazer used to set them to zero. It also
+  set a stage's vertical DPI to its horizontal one. Both now go back unchanged. If the mouse
+  doesn't send all of those bytes, MacRazer locks its stages and says why.
 - **Cobra HyperSpeed: brightness now reaches the light underneath.** The slider only moved the
   logo, so the light underneath stayed lit even at 0. Now both follow it, on the cable, the
   dongle and Bluetooth. Move the slider once after updating to bring them level.

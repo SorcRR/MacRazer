@@ -126,6 +126,16 @@ final class BLEProtocolTests: XCTestCase {
         XCTAssertEqual(select?.payload, expected)
     }
 
+    /// A separate Y and the mouse's own numbering survive a selection. A new DPI sets X and Y.
+    func testSelectingAStageKeepsItsYAndNumbering() throws {
+        let raw: [UInt8] = [0x03, 0x02, 0x03, 0x90, 0x01, 0x20, 0x03, 0, 0, 0x05, 0x20, 0x03, 0x40, 0x06, 0, 0]
+        var table = try BLEProtocol.DPIStageTable(decoding: raw)
+        let select = BLEProtocol.request(for: RazerCommands.setDPI(x: 800, y: 800), stages: table)
+        XCTAssertEqual(select?.payload, [0x05] + raw.dropFirst())
+        table.setStage(0, to: 1600)
+        XCTAssertEqual(table.encoded(), [0x03, 0x02, 0x03, 0x40, 0x06, 0x40, 0x06, 0, 0] + raw.suffix(7))
+    }
+
     /// The reply lacks its last byte, and the others say it isn't zero: nothing is written.
     func testATableMissingATrailingByteIsNeverWritten() throws {
         let table = try BLEProtocol.DPIStageTable(decoding: trailingBytes.dropLast())

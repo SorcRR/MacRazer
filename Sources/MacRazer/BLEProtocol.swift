@@ -599,47 +599,47 @@ enum BLEProtocol {
     /// `a` and `b` are zero on most mice. On some they aren't (a Naga V3 Pro, the Basilisk V4
     /// Pro, the Orochi V2 and the Basilisk X HyperSpeed, device test reports, 2026-12): the first
     /// stage's repeat its DPI. Nobody knows what they mean, so they go back as they came.
+    ///
+    /// Each stage is kept as the mouse sent it, so selecting one writes back the same table,
+    /// a separate Y and the mouse's own numbering included, with only the active id changed.
     struct DPIStageTable: Equatable, Sendable {
         /// 0-based index into `values`.
         var active: Int
-        var values: [Int]
-        /// `a` and `b` of every stage, in order. All zeros for a table the app made itself.
-        private(set) var trailing: [UInt8]
+        /// Seven bytes a stage.
+        private var stages: [[UInt8]]
         /// The mouse uses the trailing bytes and left the last one off its reply. What it was
         /// is unknown, so the table can't be written back.
         private(set) var missesTrailingByte = false
 
+        /// Every stage's X.
+        var values: [Int] { stages.map { Int($0[1]) | (Int($0[2]) << 8) } }
+
         /// The stages hold something the app doesn't understand, so it can select one of them
         /// but not change them.
-        var usesTrailingBytes: Bool { trailing.contains { $0 != 0 } }
+        var usesTrailingBytes: Bool { stages.contains { $0[5] != 0 || $0[6] != 0 } }
 
         init(active: Int, values: [Int]) {
             self.active = active
-            self.values = values
-            trailing = [UInt8](repeating: 0, count: values.count * 2)
+            stages = values.indices.map { [UInt8($0 + 1), 0, 0, 0, 0, 0, 0] }
+            for (i, value) in values.enumerated() { setStage(i, to: value) }
         }
 
         init(decoding bytes: [UInt8]) throws {
             guard bytes.count >= 2 else { throw HIDDevice.HIDError.badResponse }
             let count = Int(bytes[1])
-            guard (1...RazerCommands.maxDPIStages).contains(count) else { throw HIDDevice.HIDError.badResponse }
-            var ids: [UInt8] = []
-            var values: [Int] = []
-            for i in 0..<count {
-                let base = 2 + i * 7
-                guard bytes.count >= base + 5 else { throw HIDDevice.HIDError.badResponse }
-                ids.append(bytes[base])
-                values.append(Int(bytes[base + 1]) | (Int(bytes[base + 2]) << 8))
-            }
-            guard let active = ids.firstIndex(of: bytes[0]) else { throw HIDDevice.HIDError.badResponse }
-            self.init(active: active, values: values)
-            let end = 2 + count * 7
-            for i in 0..<count {
-                for j in 0..<2 where bytes.count > 2 + i * 7 + 5 + j {
-                    trailing[i * 2 + j] = bytes[2 + i * 7 + 5 + j]
-                }
-            }
-            missesTrailingByte = usesTrailingBytes && bytes.count < end
+            guard (1...RazerCommands.maxDPIStages).contains(count),
+                  bytes.count >= 2 + count * 7 - 2 else { throw HIDDevice.HIDError.badResponse }
+            let body = Array(bytes.dropFirst(2)) + [0, 0]
+            stages = (0..<count).map { Array(body[$0 * 7..<$0 * 7 + 7]) }
+            guard let active = stages.firstIndex(where: { $0[0] == bytes[0] }) else { throw HIDDevice.HIDError.badResponse }
+            self.active = active
+            missesTrailingByte = usesTrailingBytes && bytes.count < 2 + count * 7
+        }
+
+        /// Gives one stage a new DPI, X and Y alike.
+        mutating func setStage(_ index: Int, to value: Int) {
+            let v = UInt16(max(100, min(value, 45000)))
+            stages[index].replaceSubrange(1..<5, with: [UInt8(v & 0xFF), UInt8(v >> 8), UInt8(v & 0xFF), UInt8(v >> 8)])
         }
 
         /// The same table with another stage selected. The stages themselves don't change.
@@ -653,18 +653,12 @@ enum BLEProtocol {
         /// the last, as the DPI button steps through them. The stages themselves don't change.
         /// Nil when there is only one stage, and nothing to step to.
         func nextStage() -> DPIStageTable? {
-            guard values.count > 1 else { return nil }
-            return selecting((active + 1) % values.count)
+            guard stages.count > 1 else { return nil }
+            return selecting((active + 1) % stages.count)
         }
 
         func encoded() -> [UInt8] {
-            var bytes: [UInt8] = [UInt8(active + 1), UInt8(values.count)]
-            for (i, value) in values.enumerated() {
-                let v = UInt16(max(100, min(value, 45000)))
-                bytes += [UInt8(i + 1), UInt8(v & 0xFF), UInt8(v >> 8), UInt8(v & 0xFF), UInt8(v >> 8),
-                          trailing[i * 2], trailing[i * 2 + 1]]
-            }
-            return bytes
+            [stages[active][0], UInt8(stages.count)] + stages.flatMap { $0 }
         }
     }
 }
