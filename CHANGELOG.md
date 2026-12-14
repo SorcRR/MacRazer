@@ -27,14 +27,14 @@ expect rough edges until 1.0.
   like the DeathAdder Essential's (#246).
 
 ### Fixed
-- **Basilisk V4 HyperSpeed on its dongle: no more polling rate picker.** The dongle refuses to
-  change the rate, so the picker did nothing. Applying a profile there also no longer fails
-  because of it. The cable still has the picker.
 - **Cobra HyperSpeed: brightness now reaches the light underneath.** The slider only moved the
   logo, so the light underneath stayed lit even at 0. Now both follow it, on the cable, the
   dongle and Bluetooth. Move the slider once after updating to bring them level.
 - **Bluetooth lighting test.** On mice like the Naga Pro, the test skipped its colour check
   because of a light the mouse doesn't have. It now runs.
+- **Basilisk V4 HyperSpeed on its dongle: no more polling rate picker.** The dongle refuses to
+  change the rate, so the picker did nothing. Applying a profile there also no longer fails
+  because of it. The cable still has the picker.
 
 ## [0.13.0] — 2026-12-12
 
