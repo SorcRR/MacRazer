@@ -168,8 +168,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     // effects other than static, and switches DPI only between the mouse's own stages
     // (`BLEProtocol`). A profile sets all of those, so applying one there would half-fail.
     // The HyperPolling models take the newer polling command (`usesPollingRate2`).
-    /// Not over Bluetooth, which has no polling command, nor on a link known to keep its rate
-    /// whatever it's sent (`RazerDevices.ignoresPollingWrites`).
+    /// Not over Bluetooth, which has no polling command, nor on a link known to refuse a
+    /// new rate or keep its own (`RazerDevices.ignoresPollingWrites`).
     var supportsPollRate: Bool {
         !deviceIsBluetooth && !(deviceID.map(RazerDevices.ignoresPollingWrites(pid:)) ?? false)
     }

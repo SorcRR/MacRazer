@@ -203,9 +203,9 @@ struct RazerDeviceInfo {
     /// through (the Basilisk Essential). The chips still show the table, but the popover
     /// doesn't offer to edit it, since an edit wouldn't change what the button does.
     var buttonIgnoresStageTable = false
-    /// True on a link whose reports show it acknowledging a polling write and keeping its old
-    /// rate. The popover hides the picker there and a profile doesn't write the rate. The
-    /// device test still tries it, so a report can lift this. No row sets it right now.
+    /// True on a link whose reports show it refusing a polling write, or acknowledging one and
+    /// keeping its old rate. The popover hides the picker there and a profile doesn't write the
+    /// rate. The device test still tries it, so a report can lift this.
     var ignoresPollingWrites = false
     /// True for a mouse whose light has one colour of its own (the DeathAdder Essential's is
     /// green): only brightness changes it, so the popover hides colours and effects.
@@ -678,9 +678,10 @@ enum RazerDevices {
         // polling_rate2, so the dongle may simply fix the rate. One report: polling stays
         // unverified until another dongle says the same.
         // Two more 0.12.1 reports (2026-12-08, firmware v1.0, two Macs, one with no Razer
-        // software) got the same 0x05. Three dongles now say it, so the picker could be hidden.
-        // That waits on the V4 HyperSpeed rework, which gives this row its own polling command.
-        .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true),
+        // software) got the same 0x05, and so did two on 0.13.0 (2026-12-13). Five reports agree, so
+        // the picker is hidden and a profile leaves the rate alone (`ignoresPollingWrites`). The
+        // test still tries it, so polling stays unverified.
+        .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, ignoresPollingWrites: true),
         // Basilisk V4 Pro over the dongle (in-app report, no credit given): battery, DPI and
         // stages, static color and brightness passed with 0x1f. LOGO and SCROLL answer
         // brightness, ZERO and BACKLIGHT return 0x03. The classic polling command answers

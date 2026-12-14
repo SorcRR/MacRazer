@@ -481,6 +481,14 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.support(pid: 0x0039), .full)
     }
 
+    /// Five reports of the Basilisk V4 HyperSpeed's dongle refusing polling_rate2. Its cable
+    /// takes it.
+    func testBasiliskV4HyperSpeedDongleHasNoPollingPicker() {
+        XCTAssertTrue(RazerDevices.ignoresPollingWrites(pid: 0x00EA))
+        XCTAssertFalse(RazerDevices.ignoresPollingWrites(pid: 0x00EB))
+        XCTAssertEqual(RazerDevices.known.filter(\.ignoresPollingWrites).map(\.pid), [0x00EA])
+    }
+
     /// A read-only Bluetooth test on 0.12.1 confirmed the battery. DPI and lighting wait for a
     /// Bluetooth test with its checks. Its dongle and cable have confirmed everything.
     func testNagaV3ProBluetooth() {
