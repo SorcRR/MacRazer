@@ -55,7 +55,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// back to after another rate is chosen. OpenRazer doesn't list 250, so it isn't offered
     /// on a mouse never seen at it.
     @Published private(set) var offersQuarterPollRate = false
-    @Published private(set) var brightness: Int = 100 // percent
+    /// Percent. The brightest light's on a mouse whose lights are set apart (`separateLights`).
+    @Published private(set) var brightness: Int = 100
+    /// Each light's percent by LED group, on models in `RazerDevices.separateLights`. Only the
+    /// lights that answered the last read.
+    @Published private(set) var lightLevels: [UInt8: Int] = [:]
     /// Lighting state is controller-owned like DPI/brightness: published on successful
     /// device writes only. There's no lighting readback command, so this is the app's
     /// single source of truth for what the mouse is showing — the picker, the swatches,
@@ -187,6 +191,14 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     var lightHasFixedColor: Bool { deviceID.map(RazerDevices.fixedColor(pid:)) ?? false }
     /// False where the light takes effects but has no brightness (`RazerDeviceInfo.hasBrightness`).
     var lightHasBrightness: Bool { deviceID.map(RazerDevices.hasBrightness(pid:)) ?? true }
+    /// The lights that can each have a brightness of their own, in the Lights page's order.
+    /// Empty on a model nobody has seen holding different levels, and until two have answered.
+    var separateLights: [SeparateLight] {
+        let lights = (deviceID.flatMap { RazerDevices.separateLights[$0] } ?? []).compactMap { light in
+            lightLevels[light.led].map { SeparateLight(led: light.led, place: light.place, level: $0) }
+        }
+        return lights.count > 1 ? lights : []
+    }
     var supportsFreeDPI: Bool { !deviceIsBluetooth }
     /// False over Bluetooth on a model whose DPI nobody has set there (`writesDPI`): the
     /// stage chips show the mouse's stages but don't switch them.
@@ -651,6 +663,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     private func forgetDimmedLights(_ dev: any RazerTransport) {
         displaySleepLights.forget(keys: displaySleepKeys(dev))
         lightsMaybeOffLock.withLock { lightsMaybeOff = false }
+    }
+
+    /// `io` only. One light's brightness was just set on purpose. The quit flag stays up: the
+    /// others may still have theirs to get back.
+    private func forgetDimmedLight(_ led: UInt8, _ dev: any RazerTransport) {
+        displaySleepLights.forget(led: led, keys: displaySleepKeys(dev))
     }
 
     /// Called from `applicationWillTerminate`: nothing would turn the lights back on with
@@ -1282,6 +1300,22 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         var bRead = RazerDevices.hasBrightness(pid: dev.productID)
             ? read(ActiveSlotChannel.pointed(RazerCommands.getBrightness(led: brightnessLedRead), at: lightSlot)) { RazerCommands.brightnessPercent(fromRaw: $0.arguments[2]) }
             : nil
+        // Each light's own level, where they can differ. `brightnessLed` was just read.
+        var levelsRead: [UInt8: Int] = [:]
+        if let lights = RazerDevices.separateLights[dev.productID] {
+            levelsRead[brightnessLedRead] = bRead
+            for led in lights.map(\.led) where led != brightnessLedRead {
+                levelsRead[led] = read(ActiveSlotChannel.pointed(RazerCommands.getBrightness(led: led), at: lightSlot)) {
+                    $0.arguments[1] == led ? RazerCommands.brightnessPercent(fromRaw: $0.arguments[2]) : nil
+                } ?? nil
+            }
+            // Cut short, by a dead link or a waiting tap: one light's level would pass for the
+            // whole mouse's, and clear a profile that never drifted. The next read has them all.
+            if levelsRead.count < lights.count, linkDead || self.userWorkPending {
+                levelsRead = [:]
+                bRead = nil
+            }
+        }
         // On a dock, ask the mouse on it again when nothing is known yet (it was silent when
         // the dock opened), or when this read no longer matches what it said: an answer
         // where it had no lights, or a refusal where it had. A different mouse may be there
@@ -1305,7 +1339,13 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         if bRead != nil, let held = displaySleepLights.heldBrightness(led: brightnessLedRead, keys: displaySleepKeys(dev)) {
             bRead = RazerCommands.brightnessPercent(fromRaw: held)
         }
-        let b = bRead
+        for led in levelsRead.keys {
+            if let held = displaySleepLights.heldBrightness(led: led, keys: displaySleepKeys(dev)) {
+                levelsRead[led] = RazerCommands.brightnessPercent(fromRaw: held)
+            }
+        }
+        let levels = levelsRead
+        let b = levels.values.max() ?? bRead
         let sleep: Int? = {
             // Over USB the idle time, as the mouse holds it even outside OpenRazer's 60-900 s
             // (like the low battery threshold): the controls stay usable, and the popover
@@ -1330,6 +1370,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 if p == 250 { self.update(\.offersQuarterPollRate, true) }
             }
             if let b { self.update(\.brightness, b) }
+            if !levels.isEmpty { self.update(\.lightLevels, levels) }
             if !stages.isEmpty { self.update(\.dpiStages, stages) }
             self.update(\.activeDpiStage, activeDpiStage)
             if let sleep { self.update(\.sleepTimeout, sleep) }
@@ -1343,7 +1384,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                let active = self.profiles.first(where: { $0.id == id }) {
                 let dpiDrifted = d.map { $0 != active.dpi } ?? false
                 let pollDrifted = p.map { $0 != active.pollRate } ?? false
-                let brightnessDrifted = self.deviceHasLighting && (b.map { $0 != active.brightness } ?? false)
+                let brightnessDrifted = self.deviceHasLighting && (levels.isEmpty ? b.map { $0 != active.brightness } ?? false
+                                         : levels.contains { $0.value != active.level(of: $0.key) })
                 if dpiDrifted || pollDrifted || brightnessDrifted {
                     self.clearActiveProfileIfNeeded()
                 }
@@ -2340,12 +2382,13 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// Sets brightness on every lit zone the model has (`RazerDevices.brightnessLeds`).
     /// Throws on the first confirmed zone that refuses, so a half-dimmed mouse counts as a
     /// failed write. Zones that come only from the effect table are best effort, like the
-    /// effect writes to them: a refusal there doesn't fail the slider.
-    static func writeBrightness(_ raw: UInt8, to dev: any RazerTransport) throws {
+    /// effect writes to them: a refusal there doesn't fail the slider. A zone in `separate`
+    /// gets its own value instead of `raw`.
+    static func writeBrightness(_ raw: UInt8, separate: [UInt8: UInt8] = [:], to dev: any RazerTransport) throws {
         let confirmed = RazerDevices.confirmedBrightnessLeds(pid: dev.productID)
         let slot = try lightingSlot(of: dev)
         for led in RazerDevices.brightnessLeds(pid: dev.productID) {
-            let report = ActiveSlotChannel.pointed(RazerCommands.setBrightness(raw, led: led), at: slot)
+            let report = ActiveSlotChannel.pointed(RazerCommands.setBrightness(separate[led] ?? raw, led: led), at: slot)
             if confirmed.contains(led) {
                 _ = try dev.sendWithRetry(report)
             } else {
@@ -2354,11 +2397,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// Every light at one level, whatever each had.
     func setBrightness(_ percent: Int) {
         let pct = max(0, min(percent, 100))
         userCommand { [weak self] in
             guard let self else { return }
-            let ok = (try? {
+            let pid: Int? = try? {
                 let dev = try self.ensureDevice()
                 let led = RazerDevices.brightnessLed(pid: dev.productID)
                 let raw = RazerCommands.brightnessRaw(fromPercent: pct)
@@ -2370,14 +2414,48 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                     guard readback == raw else { throw HIDDevice.HIDError.commandFailed }
                 }
                 self.forgetDimmedLights(dev)
+                return dev.productID
+            }()
+            self.publish {
+                guard let pid else { self.lastWriteFailure = Date(); return }
+                self.brightness = pct; self.clearActiveProfileIfNeeded()
+                self.lightLevels = Self.levels(pid: pid) { _ in pct }
+                self.lightingChanges &+= 1
+            }
+        }
+    }
+
+    /// One light's brightness, leaving the others as they are. Only on a model whose lights
+    /// are known to hold their own (`RazerDevices.separateLights`).
+    func setBrightness(_ percent: Int, led: UInt8) {
+        let pct = max(0, min(percent, 100))
+        userCommand { [weak self] in
+            guard let self else { return }
+            let ok = (try? {
+                let dev = try self.ensureDevice()
+                // The mouse may have been swapped since the page was drawn.
+                guard RazerDevices.separateLights[dev.productID]?.contains(where: { $0.led == led }) == true else {
+                    throw HIDDevice.HIDError.notSupported
+                }
+                let raw = RazerCommands.brightnessRaw(fromPercent: pct)
+                _ = try dev.sendWithRetry(ActiveSlotChannel.pointed(RazerCommands.setBrightness(raw, led: led),
+                                                                    at: try Self.lightingSlot(of: dev)))
+                self.forgetDimmedLight(led, dev)
                 return true
             }()) != nil
             self.publish {
                 guard ok else { self.lastWriteFailure = Date(); return }
-                self.brightness = pct; self.clearActiveProfileIfNeeded()
+                self.lightLevels[led] = pct
+                self.update(\.brightness, self.lightLevels.values.max() ?? pct)
+                self.clearActiveProfileIfNeeded()
                 self.lightingChanges &+= 1
             }
         }
+    }
+
+    /// `level` for each light of a model with separate ones; empty for any other.
+    private static func levels(pid: Int, _ level: (UInt8) -> Int) -> [UInt8: Int] {
+        Dictionary(uniqueKeysWithValues: (RazerDevices.separateLights[pid] ?? []).map { ($0.led, level($0.led)) })
     }
 
     /// Sets the lighting effect (using the current `lightingColor` for static and breathing).
@@ -2531,7 +2609,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                                     buttonMappings: remapper.mappings,
                                     // The stage table the DPI button cycles is config too.
                                     dpiStages: dpiStages.isEmpty ? nil : dpiStages,
-                                    waveSpeed: deviceHasLighting && supported(effect) == .wave ? waveSpeed : nil)
+                                    waveSpeed: deviceHasLighting && supported(effect) == .wave ? waveSpeed : nil,
+                                    lightLevels: separateLights.differ
+                                        ? Dictionary(uniqueKeysWithValues: separateLights.map { (Int($0.led), $0.level) })
+                                        : nil)
         profiles.append(profile)
         ProfileStore.save(profiles, forDevice: key)
         activeProfileID = profile.id
@@ -2605,8 +2686,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             // Lighting commands only count on models that have lighting — the Atheris
             // (correctly) refuses them, and that must not block its profiles from applying.
             let hasLighting = Self.appliesLighting(profile, deviceHasLighting: RazerDevices.hasLighting(pid: dev.productID))
+            let levels = Self.levels(pid: dev.productID, profile.level(of:))
             let brightOK = !hasLighting || !RazerDevices.hasBrightness(pid: dev.productID)
-                || (try? Self.writeBrightness(RazerCommands.brightnessRaw(fromPercent: brightnessPct), to: dev)) != nil
+                || (try? Self.writeBrightness(RazerCommands.brightnessRaw(fromPercent: brightnessPct),
+                                              separate: levels.mapValues(RazerCommands.brightnessRaw(fromPercent:)),
+                                              to: dev)) != nil
             if hasLighting, brightOK { self.forgetDimmedLights(dev) }
             // Built for the mouse it reaches: if that changed since the profile was read, an
             // effect it lacks lands as one it has.
@@ -2625,7 +2709,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 }
                 if let landedDPI { self.dpi = landedDPI }
                 if pollOK { self.pollRate = hz }
-                if hasLighting && brightOK { self.brightness = brightnessPct }
+                if hasLighting && brightOK {
+                    self.brightness = levels.values.max() ?? brightnessPct
+                    self.lightLevels = levels
+                }
                 // The contains-check covers a profile deleted while the writes were in
                 // flight — marking it active would persist a dangling id.
                 if allOK, self.profiles.contains(where: { $0.id == profile.id }) {
@@ -2767,6 +2854,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         dpiStages = [400, 800, 1600, 3200, 6400]
         activeDpiStage = 3
         dpi = 3200
+    }
+
+    /// For `render-ui`'s `lights` (level) and `mixed`.
+    func setPreviewSeparateLights(_ levels: [UInt8: Int]) {
+        lightLevels = levels
+        brightness = levels.values.max() ?? brightness
     }
 
     /// For the `render-remap side-buttons` preview: the Cobra over Bluetooth with its side

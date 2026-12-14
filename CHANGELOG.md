@@ -25,6 +25,11 @@ expect rough edges until 1.0.
   unplugged while they're off, they come back the next time the two are together. A wireless
   mouse that has gone to sleep gets its lights back once it wakes. Works on one-colour lights
   like the DeathAdder Essential's (#246).
+- **Cobra HyperSpeed: set each light separately.** A button next to the brightness slider
+  opens a Lights page, with a slider for the logo and one for the light underneath, and a
+  drawing that shows which is which. The main slider still sets both. While they differ, the
+  Lighting row says "Mixed", and Match all on the Lights page brings them level. A profile
+  remembers each light. Other mice get the button once a test shows their lights can differ.
 
 ### Fixed
 - **Cobra HyperSpeed: brightness now reaches the light underneath.** The slider only moved the

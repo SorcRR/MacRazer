@@ -55,7 +55,7 @@ struct MouseProfile: Codable, Identifiable, Equatable {
     var name: String
     var dpi: Int
     var pollRate: Int
-    var brightness: Int // percent
+    var brightness: Int // percent; the brightest light's when `lightLevels` is set
     /// Raw value of `LightingEffect` — stored as a string so one unrecognized value can't
     /// fail the whole profiles array's decode. Read through `lightingEffect`.
     var effect: String
@@ -71,9 +71,16 @@ struct MouseProfile: Codable, Identifiable, Equatable {
     /// The wave's speed byte (`WaveSpeed`). Optional for the same reason: older profiles
     /// apply at whatever speed the slider has.
     var waveSpeed: UInt8?
+    /// Each light's percent by LED group, when they were set apart (`SeparateLight`). Nil, as
+    /// in older profiles, puts every light at `brightness`.
+    var lightLevels: [Int: Int]?
+
+    /// What the profile sets `led` to.
+    func level(of led: UInt8) -> Int { max(0, min(lightLevels?[Int(led)] ?? brightness, 100)) }
 
     init(name: String, dpi: Int, pollRate: Int, brightness: Int, effect: String, color: RGB,
-         buttonMappings: [Int: RemapAction], dpiStages: [Int]? = nil, waveSpeed: UInt8? = nil) {
+         buttonMappings: [Int: RemapAction], dpiStages: [Int]? = nil, waveSpeed: UInt8? = nil,
+         lightLevels: [Int: Int]? = nil) {
         self.id = UUID()
         self.name = name
         self.dpi = dpi
@@ -84,6 +91,7 @@ struct MouseProfile: Codable, Identifiable, Equatable {
         self.buttonMappings = buttonMappings
         self.dpiStages = dpiStages
         self.waveSpeed = waveSpeed
+        self.lightLevels = lightLevels
     }
 
     /// One-line summary shown under a profile's name in the manage page. `effect` is empty

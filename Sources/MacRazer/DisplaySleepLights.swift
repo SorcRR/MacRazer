@@ -95,6 +95,15 @@ struct DisplaySleepLights {
     /// Someone set a brightness since: that is the one to keep.
     func forget(keys: [String]) { keys.forEach(store.remove(forDevice:)) }
 
+    /// Someone set one light since: only that one keeps what it has now. The others still go
+    /// back to theirs.
+    func forget(led: UInt8, keys: [String]) {
+        guard let (key, saved) = leftover(keys: keys) else { return }
+        var lights = saved
+        lights.zones.removeAll { $0.led == led }
+        if lights.zones.isEmpty { forget(keys: keys) } else { store.save(lights, forDevice: key) }
+    }
+
     /// What `led` goes back to while its lights are off, for showing in place of the 0 read.
     func heldBrightness(led: UInt8, keys: [String]) -> UInt8? {
         leftover(keys: keys)?.lights.zones.first { $0.led == led }?.raw
