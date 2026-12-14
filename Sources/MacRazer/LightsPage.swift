@@ -108,10 +108,10 @@ struct LightsPage: View {
                     .foregroundStyle(.secondary)
             }
             .accessibilityHidden(true)
-            BrightnessSlider(value: Binding(get: { value(light) }, set: { values[light.led] = $0 })) {
+            BrightnessSlider(value: Binding(get: { value(light) }, set: { values[light.led] = $0 }),
+                             label: "\(light.place.title) brightness") {
                 onSet(light.led, $0)
             }
-            .accessibilityLabel("\(light.place.title) brightness")
         }
     }
 }

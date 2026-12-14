@@ -103,7 +103,8 @@ struct RazerDeviceInfo {
     /// should be swept with `swift run MacRazer brightness` rather than inheriting this.
     var brightnessLed: UInt8 = Razer.logoLed
     /// Further lit zones that take their own brightness, written after `brightnessLed` so
-    /// the slider moves the whole mouse. Reads and the write check use `brightnessLed` alone.
+    /// the slider moves the whole mouse. Reads and the write check use `brightnessLed` alone, except on
+    /// models in `separateLights`, where every light is read.
     /// The Nagas light the logo, scroll wheel and side panel, and all three answer.
     var extraBrightnessLeds: [UInt8] = []
     let connection: RazerConnection
