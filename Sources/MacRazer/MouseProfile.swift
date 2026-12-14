@@ -88,8 +88,10 @@ struct MouseProfile: Codable, Identifiable, Equatable {
 
     /// One-line summary shown under a profile's name in the manage page. `effect` is empty
     /// for profiles saved on mice without lighting — don't show a lighting mode they can't have.
-    var summary: String {
-        effect.isEmpty ? "\(dpi) DPI · \(pollRate) Hz" : "\(dpi) DPI · \(pollRate) Hz · \(effect)"
+    /// `showsPollRate` is false on a link that can't change its polling rate.
+    func summary(showsPollRate: Bool = true) -> String {
+        (["\(dpi) DPI"] + (showsPollRate ? ["\(pollRate) Hz"] : []) + (effect.isEmpty ? [] : [effect]))
+            .joined(separator: " · ")
     }
 }
 

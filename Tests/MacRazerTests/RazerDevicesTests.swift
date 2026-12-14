@@ -929,10 +929,11 @@ final class RazerDevicesTests: XCTestCase {
         // show a lighting mode the mouse can't have.
         var p = MouseProfile(name: "A", dpi: 1600, pollRate: 1000, brightness: 100,
                              effect: "", color: RGB(r: 0, g: 0, b: 0), buttonMappings: [:])
-        XCTAssertEqual(p.summary, "1600 DPI · 1000 Hz")
+        XCTAssertEqual(p.summary(), "1600 DPI · 1000 Hz")
+        XCTAssertEqual(p.summary(showsPollRate: false), "1600 DPI")
         XCTAssertEqual(p.lightingEffect, .off, "empty effect degrades to off on apply")
         p.effect = LightingEffect.wave.rawValue
-        XCTAssertEqual(p.summary, "1600 DPI · 1000 Hz · Wave")
+        XCTAssertEqual(p.summary(), "1600 DPI · 1000 Hz · Wave")
     }
 
     func testLightingEffectRawValuesAreFrozen() {

@@ -2601,7 +2601,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             // applied on if they changed in between.
             let hz = min(savedHz, RazerDevices.maxPollingRate(pid: dev.productID))
             // Not sent where the rate never lands: it would only count as a failed apply.
-            let pollOK = RazerDevices.ignoresPollingWrites(pid: dev.productID) || Self.sendPollingRate(hz, to: dev)
+            let skipsPoll = RazerDevices.ignoresPollingWrites(pid: dev.productID)
+            let pollLanded = !skipsPoll && Self.sendPollingRate(hz, to: dev)
+            let pollOK = skipsPoll || pollLanded
             // Lighting commands only count on models that have lighting — the Atheris
             // (correctly) refuses them, and that must not block its profiles from applying.
             let hasLighting = Self.appliesLighting(profile, deviceHasLighting: RazerDevices.hasLighting(pid: dev.productID))
@@ -2615,7 +2617,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                                                           leds: RazerDevices.effectLeds(pid: dev.productID))
             let lightOK = !hasLighting || (try? Self.writeLighting(lighting, to: dev)) != nil
             let allOK = stagesOK && dpiOK && pollOK && brightOK && lightOK
-            let anyOK = dpiOK || pollOK || (hasLighting && (brightOK || lightOK))
+            let anyOK = dpiOK || pollLanded || (hasLighting && (brightOK || lightOK))
                 || (sendsStages && stagesOK)
             self.publish {
                 if let token { self.pendingEffect.finish(token) }
@@ -2624,7 +2626,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                     self.activeDpiStage = stages.firstIndex(of: Int(dpi)) ?? 0
                 }
                 if let landedDPI { self.dpi = landedDPI }
-                if pollOK { self.pollRate = hz }
+                if pollLanded { self.pollRate = hz }
                 if hasLighting && brightOK { self.brightness = brightnessPct }
                 // The contains-check covers a profile deleted while the writes were in
                 // flight — marking it active would persist a dangling id.
