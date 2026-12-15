@@ -326,7 +326,8 @@ struct DeviceReport: Codable, Equatable {
         /// The LED id, for the lighting reads that take one.
         var led: UInt8?
         var answer: CapabilityAnswer
-        /// The first `DeviceTestSteps.capabilityResponseBytes` argument bytes of an answer.
+        /// The first `DeviceTestSteps.capabilityResponseBytes` argument bytes of an answer, or
+        /// the whole DPI stage table over Bluetooth (`DeviceTestSteps.stageTableBytes`).
         var response: [UInt8]?
     }
 
@@ -657,6 +658,12 @@ enum DeviceTestSteps {
     /// How many argument bytes each answer keeps: enough for a zone's whole effect body
     /// (args 2-11, its colours included), more than the steps' 8.
     static let capabilityResponseBytes = 12
+    /// How many bytes the DPI stage table keeps over Bluetooth: all of it. Two, then seven a
+    /// stage, and a few more to show a table that holds more than its stages. Some mice keep
+    /// bytes after each stage nobody understands yet (`BLEProtocol.DPIStageTable`), and leave
+    /// the last one off, so every stage and the length count. The Worker refuses a longer
+    /// answer than its `MAX_CAPABILITY_RESPONSE`: raise and deploy that first.
+    static let stageTableBytes = 2 + RazerCommands.maxDPIStages * 7 + 3
 
     /// `readCapabilities` with the ids Identify chose, or nil when no id answered: every read
     /// would only time out. Shared by the app and the CLI so their reports can't differ.
@@ -838,7 +845,9 @@ enum DeviceTestSteps {
             var read = DeviceReport.CapabilityRead(name: name, commandClass: b[0], commandId: b[1],
                                                    led: b[0] == 0x10 ? b[3] : nil, answer: .noAnswer)
             guard timeouts < 3 else { return read }
-            (read.answer, read.response) = bluetoothAnswer(channel, key, timeouts: &timeouts)
+            (read.answer, read.response) = bluetoothAnswer(
+                channel, key, keeping: key == .dpiStagesGet ? stageTableBytes : capabilityResponseBytes,
+                timeouts: &timeouts)
             return read
         }
         var data = DeviceReport.CapabilitiesData(reads: reads)
@@ -865,12 +874,13 @@ enum DeviceTestSteps {
         return data
     }
 
-    private static func bluetoothAnswer(_ channel: BluetoothReadChannel, _ key: BLEProtocol.Key, timeouts: inout Int)
+    private static func bluetoothAnswer(_ channel: BluetoothReadChannel, _ key: BLEProtocol.Key,
+                                        keeping bytes: Int = capabilityResponseBytes, timeouts: inout Int)
         -> (DeviceReport.CapabilityAnswer, [UInt8]?) {
         do {
             let payload = try channel.read(key)
             timeouts = 0
-            return (.answered, Array(payload.prefix(capabilityResponseBytes)))
+            return (.answered, Array(payload.prefix(bytes)))
         } catch HIDDevice.HIDError.commandFailed {
             timeouts = 0
             return (.failed, nil)
