@@ -52,6 +52,9 @@ expect rough edges until 1.0.
   change the rate, so the picker did nothing. Applying a profile there also no longer fails
   because of it. The cable still has the picker. A profile saved on the dongle no longer stores
   a polling rate, so using it on the cable leaves the rate alone.
+- **Reports no longer say they weren't sent when they were.** Passing a report on can take the
+  server close to ten seconds, and MacRazer stopped waiting after ten. It now waits up to 30.
+  This covers device, issue and crash reports, and holiday feedback.
 
 ## [0.13.0] — 2026-12-12
 

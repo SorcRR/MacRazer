@@ -134,12 +134,19 @@ final class DeviceReportSenderTests: XCTestCase {
         let request = DeviceReportSender.request(Self.fullReport(), to: endpoint)
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
-        XCTAssertEqual(request.timeoutInterval, 10)
+        XCTAssertEqual(request.timeoutInterval, DeviceReportSender.timeout)
         let body = try XCTUnwrap(request.httpBody)
         let decoded = try JSONDecoder().decode(DeviceReport.self, from: body)
         XCTAssertEqual(decoded.replyEmail, "person@example.com", "Send is the one way out that carries it")
         XCTAssertEqual(decoded, Self.fullReport())
         XCTAssertFalse(String(decoding: body, as: UTF8.self).contains("\n  "), "compact, not pretty")
+    }
+
+    /// The session's cap on a whole request beats the request's own, longer wait.
+    func testTheSessionLetsAReportWaitItsFullTime() {
+        let session = WorkerSession.shared.configuration
+        XCTAssertGreaterThanOrEqual(session.timeoutIntervalForResource, DeviceReportSender.timeout)
+        XCTAssertEqual(session.timeoutIntervalForRequest, 10, "everything else still gives up quickly")
     }
 
     func testTheRequestAlwaysFitsTheWorkersCap() throws {

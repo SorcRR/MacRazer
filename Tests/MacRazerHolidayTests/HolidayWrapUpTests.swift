@@ -297,6 +297,7 @@ final class HolidayWrapUpTests: XCTestCase {
         XCTAssertNotEqual(w.step, .sent)
         XCTAssertEqual(sent?.url?.absoluteString, "https://reports.example/v1/holiday-feedback")
         XCTAssertEqual(sent?.httpMethod, "POST")
+        XCTAssertEqual(sent?.timeoutInterval, 30, "as long as a report, which the server also emails")
 
         status = 429
         await w.sendFeedback()

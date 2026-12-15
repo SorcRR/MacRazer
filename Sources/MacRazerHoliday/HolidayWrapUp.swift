@@ -254,6 +254,9 @@ public final class HolidayWrapUp: ObservableObject {
         guard canSend, let base, let send, let body = body() else { return }
         sendState = .sending
         var request = URLRequest(url: base.appendingPathComponent("v1/holiday-feedback"))
+        // The Worker emails it like a report, and that can be slow: as long as
+        // `DeviceReportSender.timeout`, which this module can't see.
+        request.timeoutInterval = 30
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = body
