@@ -41,6 +41,8 @@ expect rough edges until 1.0.
   dongle and Bluetooth. Move the slider once after updating to bring them level.
 - **Bluetooth lighting test.** On mice like the Naga Pro, the test skipped its colour check
   because of a light the mouse doesn't have. It now runs.
+- **Bluetooth test reports include all of the mouse's DPI stages.** They were cut off after the
+  first, which hid why the DPI check was skipped on some mice.
 - **Basilisk V4 HyperSpeed on its dongle: no more polling rate picker.** The dongle refuses to
   change the rate, so the picker did nothing. Applying a profile there also no longer fails
   because of it. The cable still has the picker. A profile saved on the dongle no longer stores
