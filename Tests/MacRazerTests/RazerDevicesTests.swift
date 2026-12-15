@@ -579,6 +579,14 @@ final class RazerDevicesTests: XCTestCase {
                        "the cable is sent to the Bluetooth test, whose checks can confirm both")
     }
 
+    /// Five reports of the Basilisk V4 HyperSpeed's dongle refusing polling_rate2. Its cable
+    /// takes it.
+    func testBasiliskV4HyperSpeedDongleHasNoPollingPicker() {
+        XCTAssertTrue(RazerDevices.ignoresPollingWrites(pid: 0x00EA))
+        XCTAssertFalse(RazerDevices.ignoresPollingWrites(pid: 0x00EB))
+        XCTAssertEqual(RazerDevices.known.filter(\.ignoresPollingWrites).map(\.pid), [0x00EA])
+    }
+
     /// The Viper V3 HyperSpeed has no lighting and a 26K sensor. Its firmware echoes DPI writes
     /// far above that, so only the registry keeps the slider honest.
     func testViperV3HyperSpeedCapabilities() {
@@ -952,10 +960,11 @@ final class RazerDevicesTests: XCTestCase {
         // show a lighting mode the mouse can't have.
         var p = MouseProfile(name: "A", dpi: 1600, pollRate: 1000, brightness: 100,
                              effect: "", color: RGB(r: 0, g: 0, b: 0), buttonMappings: [:])
-        XCTAssertEqual(p.summary, "1600 DPI · 1000 Hz")
+        XCTAssertEqual(p.summary(), "1600 DPI · 1000 Hz")
+        XCTAssertEqual(p.summary(showsPollRate: false), "1600 DPI")
         XCTAssertEqual(p.lightingEffect, .off, "empty effect degrades to off on apply")
         p.effect = LightingEffect.wave.rawValue
-        XCTAssertEqual(p.summary, "1600 DPI · 1000 Hz · Wave")
+        XCTAssertEqual(p.summary(), "1600 DPI · 1000 Hz · Wave")
     }
 
     func testLightingEffectRawValuesAreFrozen() {

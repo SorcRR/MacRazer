@@ -101,7 +101,7 @@ struct ProfilesView: View {
                 } else {
                     Text(profile.name).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
                 }
-                Text(profile.summary).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                Text(profile.summary(showsPollRate: controller.supportsPollRate)).font(.system(size: 10.5)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
 
