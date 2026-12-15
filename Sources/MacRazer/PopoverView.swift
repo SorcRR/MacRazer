@@ -1337,7 +1337,13 @@ struct PopoverView: View {
             // Errors first: a write the mouse didn't keep must show even in Edit mode.
             if !controller.supportsDPIWrites {
                 // A disabled chip shows no tooltip, so the reason is spelled out here.
-                Text("Switch stages with the mouse's DPI button. Changing them over Bluetooth isn't tested on this mouse yet.")
+                // With its DPI button in MacRazer's hands, a short press does another action
+                // (`DpiDriverModeNeed.stagesLocked`), so the button isn't named.
+                Text(controller.dpiStagesReadOnly && controller.dpiDriverMode == .engaged
+                     ? "This mouse stores its stages in a way MacRazer can't write over Bluetooth yet."
+                     : controller.dpiStagesReadOnly
+                     ? "Switch stages with the mouse's DPI button. This mouse stores its stages in a way MacRazer can't write over Bluetooth yet."
+                     : "Switch stages with the mouse's DPI button. Changing them over Bluetooth isn't tested on this mouse yet.")
                     .font(.system(size: 10.5)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let dpiStageError {

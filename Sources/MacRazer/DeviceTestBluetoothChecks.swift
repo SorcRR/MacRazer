@@ -57,8 +57,8 @@ extension DeviceTestSteps {
 
     /// Selects the next DPI stage, reads the table back, and selects the original stage again.
     /// The stages themselves never change. Only a table that the app's encoding writes back
-    /// byte for byte is touched: one with a different X and Y, its own stage numbering, or
-    /// values out of range would come back changed, so it's left alone and the step skipped.
+    /// byte for byte is touched. One with a trailing byte the mouse didn't send, or more bytes
+    /// than its stages take, is left alone and the step skipped.
     /// `stagesAnswered` is false when the read-only test asked for the stage table and got no
     /// answer: the mouse isn't asked again, and the step is not supported.
     static func bluetoothDPI(_ channel: BluetoothWriteChannel, stagesAnswered: Bool = true)
@@ -119,8 +119,10 @@ extension DeviceTestSteps {
     }
 
     /// The table, encoded as the app writes it, is the bytes the mouse sent. The mouse leaves
-    /// the last stage's final reserved byte off its replies (`BLEProtocol.DPIStageTable`).
+    /// the last stage's final byte off its replies (`BLEProtocol.DPIStageTable`), which is only
+    /// known to be zero when the other trailing bytes are.
     static func writesBack(_ table: BLEProtocol.DPIStageTable, raw: [UInt8]) -> Bool {
+        guard !table.missesTrailingByte else { return false }
         let encoded = table.encoded()
         return raw == encoded || raw == Array(encoded.dropLast())
     }

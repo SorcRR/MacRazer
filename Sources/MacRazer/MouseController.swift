@@ -85,6 +85,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     @Published private(set) var dpiStages: [Int] = [] // the mouse's configured DPI presets
     @Published private(set) var activeDpiStage: Int?
     @Published private(set) var dpiStagesError: String?
+    /// The Bluetooth mouse's stage table can't be written back (`BluetoothDevice.stagesAreReadOnly`).
+    @Published private(set) var dpiStagesReadOnly = false
     @Published private(set) var isUpdatingDpiStages = false
     @Published private(set) var sleepTimeout: Int?
     @Published private(set) var sleepTimeoutError: String?
@@ -188,9 +190,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// False where the light takes effects but has no brightness (`RazerDeviceInfo.hasBrightness`).
     var lightHasBrightness: Bool { deviceID.map(RazerDevices.hasBrightness(pid:)) ?? true }
     var supportsFreeDPI: Bool { !deviceIsBluetooth }
-    /// False over Bluetooth on a model whose DPI nobody has set there (`writesDPI`): the
+    /// False over Bluetooth on a model whose DPI nobody has set there (`writesDPI`), or on a
+    /// mouse whose stage table can't be written back: the
     /// stage chips show the mouse's stages but don't switch them.
-    var supportsDPIWrites: Bool { deviceID.map(RazerDevices.writesDPI(pid:)) ?? true }
+    var supportsDPIWrites: Bool {
+        !(deviceIsBluetooth && dpiStagesReadOnly) && (deviceID.map(RazerDevices.writesDPI(pid:)) ?? true)
+    }
     /// One stage's DPI can be changed from the popover: the Bluetooth stage table on models
     /// that have it, or the USB one on a model with verified DPI.
     var supportsDpiStageEditing: Bool {
@@ -1259,6 +1264,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let oneByteDPI = RazerDevices.usesOneByteDPI(pid: dev.productID)
         let stagesReport = oneByteDPI ? nil : read(ActiveSlotChannel.pointed(RazerCommands.getDPIStages(), at: dpiSlot)) { $0 }
         let stages = stagesReport.map { RazerCommands.parseDPIStages($0) } ?? []
+        let stagesReadOnly = (dev as? BluetoothDevice)?.stagesAreReadOnly ?? false
         // Over Bluetooth the current DPI *is* the active stage: both reads are the same
         // stage-table request (`BLEProtocol`), so take it from the one already made.
         let activeDpiStage: Int? = dev.isBluetooth
@@ -1330,7 +1336,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 if p == 250 { self.update(\.offersQuarterPollRate, true) }
             }
             if let b { self.update(\.brightness, b) }
-            if !stages.isEmpty { self.update(\.dpiStages, stages) }
+            if !stages.isEmpty {
+                self.update(\.dpiStages, stages)
+                self.update(\.dpiStagesReadOnly, stagesReadOnly)
+            }
             self.update(\.activeDpiStage, activeDpiStage)
             if let sleep { self.update(\.sleepTimeout, sleep) }
             if let lowBattery { self.update(\.lowBatteryThreshold, lowBattery) }
@@ -1522,7 +1531,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                       RazerDevices.supportsStageEditing(pid: bluetooth.productID) else { throw HIDDevice.HIDError.notSupported }
                 var table = try bluetooth.readDpiStages()
                 guard table.values.indices.contains(index) else { throw HIDDevice.HIDError.badResponse }
-                table.values[index] = dpiValue
+                // Bytes the app doesn't understand sit next to each stage: it can't change one.
+                guard !table.usesTrailingBytes else { throw HIDDevice.HIDError.notSupported }
+                table.setStage(index, to: dpiValue)
                 self.noteOwnDpiChange()
                 defer { self.noteOwnDpiChange() }
                 try bluetooth.setDpiStages(table)
@@ -3191,6 +3202,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             // and go into its profiles.
             if RazerDevices.usesOneByteDPI(pid: pid) {
                 self.update(\.dpiStages, [])
+                self.update(\.dpiStagesReadOnly, false)
                 self.update(\.activeDpiStage, nil)
             }
             // What this mouse was last set to, if anything: shown, not sent (see
