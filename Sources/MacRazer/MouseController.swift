@@ -58,7 +58,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// Percent. The brightest light's on a mouse whose lights are set apart (`separateLights`).
     @Published private(set) var brightness: Int = 100
     /// Each light's percent by LED group, on models in `RazerDevices.separateLights`. Only the
-    /// lights that answered the last read.
+    /// lights that have answered since this mouse was opened. One that refuses a later read
+    /// keeps its last level, so the Lights page doesn't close over a single refusal.
     @Published private(set) var lightLevels: [UInt8: Int] = [:]
     /// Lighting state is controller-owned like DPI/brightness: published on successful
     /// device writes only. There's no lighting readback command, so this is the app's
@@ -300,8 +301,14 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// would stop every background read for the life of the process, and the popover would
     /// quietly stop reflecting the mouse.
     var userWorkPendingForTesting: Bool { userWorkPending }
-    /// Takes `dev` as the open mouse.
-    func openForTesting(_ dev: any RazerTransport) { io.sync { device = dev } }
+    /// Takes `dev` as the open mouse. With `key`, as the one shown too, so profiles work.
+    func openForTesting(_ dev: any RazerTransport, key: String? = nil) {
+        io.sync { device = dev }
+        guard let key else { return }
+        deviceID = dev.productID
+        deviceKey = key
+        deviceHasLighting = RazerDevices.hasLighting(pid: dev.productID)
+    }
     /// Waits for everything queued on `io` so far.
     func drainForTesting() { io.sync {} }
     func runUserCommandForTesting(_ body: @escaping @Sendable () -> Void) { userCommand(body) }
@@ -1369,8 +1376,13 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 self.update(\.pollRate, p)
                 if p == 250 { self.update(\.offersQuarterPollRate, true) }
             }
-            if let b { self.update(\.brightness, b) }
-            if !levels.isEmpty { self.update(\.lightLevels, levels) }
+            if levels.isEmpty {
+                if let b { self.update(\.brightness, b) }
+            } else {
+                let known = self.lightLevels.merging(levels) { _, read in read }
+                self.update(\.lightLevels, known)
+                self.update(\.brightness, known.values.max() ?? self.brightness)
+            }
             if !stages.isEmpty { self.update(\.dpiStages, stages) }
             self.update(\.activeDpiStage, activeDpiStage)
             if let sleep { self.update(\.sleepTimeout, sleep) }
@@ -3274,6 +3286,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         publish {
             self.update(\.deviceIsBluetooth, bluetooth)
             self.update(\.deviceID, pid)
+            // Another mouse's levels say nothing about this one's lights.
+            if self.deviceKey != key { self.update(\.lightLevels, [:]) }
             self.update(\.deviceKey, key)
             self.update(\.deviceName, name)
             self.update(\.deviceSupported, RazerDevices.fullySupported(pid: pid))

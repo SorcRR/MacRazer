@@ -42,8 +42,7 @@ struct LightsPage: View {
     let onSet: (UInt8, Int) -> Void
     let onMatchAll: (Int) -> Void
 
-    /// Slider positions by LED group, from a drag until the mouse takes the level.
-    @State private var values: [UInt8: Double] = [:]
+    @State private var sliders = LightSliders()
 
     var body: some View {
         VStack(spacing: 10) {
@@ -68,15 +67,11 @@ struct LightsPage: View {
             .disabled(!enabled)
         }
         .padding(16)
-        // Only a light whose level changed: one light's write landing mustn't pull back the
-        // slider of another being dragged.
-        .onChangeCompat(of: lights) { old, new in
-            for light in new where !old.contains(light) { values[light.led] = nil }
-        }
-        .onChangeCompat(of: failedWrite) { _, _ in values = [:] }
+        .onChangeCompat(of: lights) { old, new in sliders.levelsChanged(from: old, to: new) }
+        .onChangeCompat(of: failedWrite) { _, _ in sliders.reset() }
     }
 
-    private func value(_ light: SeparateLight) -> Double { values[light.led] ?? Double(light.level) }
+    private func value(_ light: SeparateLight) -> Double { sliders.value(of: light) }
 
     private var matchAllButton: some View {
         Button { onMatchAll(lights.brightest) } label: {
@@ -108,9 +103,9 @@ struct LightsPage: View {
                     .foregroundStyle(.secondary)
             }
             .accessibilityHidden(true)
-            BrightnessSlider(value: Binding(get: { value(light) }, set: { values[light.led] = $0 }),
+            BrightnessSlider(value: Binding(get: { value(light) }, set: { sliders.move(light.led, to: $0) }),
                              label: "\(light.place.title) brightness") {
-                onSet(light.led, $0)
+                if sliders.letGo(light, at: $0) { onSet(light.led, $0) }
             }
         }
     }

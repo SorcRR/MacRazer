@@ -93,6 +93,8 @@ struct PopoverView: View {
     @State private var newProfileName = ""
     @State private var dpiValue: Double = 1600
     @State private var brightnessValue: Double = 100
+    /// The main slider sent a level the mouse hasn't confirmed yet.
+    @State private var brightnessWaiting = false
     /// Local mirror of `controller.lightingColor` — only because `ColorPickerPage` needs a
     /// `Binding<Color>`. The controller's published value is the source of truth (lighting
     /// state is device-confirmed there); this follows it via `onChange`.
@@ -427,6 +429,7 @@ struct PopoverView: View {
             lookForRazerSoftwareIfFailing()
             if controller.dpi != 0 { dpiValue = Double(controller.dpi) }
             brightnessValue = Double(controller.brightness)
+            brightnessWaiting = false
             syncSleepTimeoutValue()
             syncLowBatteryThresholdValue()
             loadCustomDPI()
@@ -436,7 +439,10 @@ struct PopoverView: View {
         .onChangeCompat(of: controller.lightingColor) { _, new in color = new.swiftUIColor }
         .onChangeCompat(of: controller.waveSpeed) { _, new in waveSpeedValue = WaveSpeed.fraction(fromByte: new) }
         .onChangeCompat(of: controller.dpi) { _, new in if new != 0 { dpiValue = Double(new) } }
-        .onChangeCompat(of: controller.brightness) { _, new in brightnessValue = Double(new) }
+        .onChangeCompat(of: controller.brightness) { _, new in
+            brightnessValue = Double(new)
+            brightnessWaiting = false
+        }
         // A failed device write leaves the controller's values unchanged, so no value-driven
         // onChange fires — snap the optimistic slider state back to reality explicitly.
         .onChangeCompat(of: controller.connected) { _, _ in lookForRazerSoftwareIfFailing() }
@@ -444,6 +450,7 @@ struct PopoverView: View {
             lookForRazerSoftwareIfFailing()
             if controller.dpi != 0 { dpiValue = Double(controller.dpi) }
             brightnessValue = Double(controller.brightness)
+            brightnessWaiting = false
             syncSleepTimeoutValue()
             syncLowBatteryThresholdValue()
             waveSpeedValue = WaveSpeed.fraction(fromByte: controller.waveSpeed)
@@ -1771,7 +1778,9 @@ struct PopoverView: View {
                 HStack(spacing: 8) {
                     BrightnessSlider(value: $brightnessValue) { percent in
                         // Let go where it was: a click on the knob shouldn't level the lights.
-                        if lights.differ, percent == controller.brightness { return }
+                        // Moved back there while another level is on its way, it has to be sent.
+                        if lights.differ, percent == controller.brightness, !brightnessWaiting { return }
+                        brightnessWaiting = percent != controller.brightness
                         controller.setBrightness(percent)
                     }
                     if !lights.isEmpty {

@@ -123,10 +123,11 @@ struct DisplaySleepLights {
     }
 
     /// False when there was nothing to turn off. `saved` is a leftover not restored yet: its
-    /// values are the real ones, so they're kept rather than read again as 0.
+    /// values are the real ones, so they're kept rather than read again as 0. Only a light it
+    /// doesn't have, set on its own since (`forget(led:)`), is read.
     private func dim(_ dev: any RazerTransport, key: String, saved: DimmedLights?) throws -> Bool {
         guard RazerDevices.hasLighting(pid: dev.productID) else { return false }
-        guard var lights = try saved ?? Self.read(dev) else { return false }
+        guard var lights = try saved.map({ try Self.addingMissing(to: $0, from: dev) }) ?? Self.read(dev) else { return false }
         store.save(lights, forDevice: key)
         var landed = false
         for index in lights.zones.indices {
@@ -146,10 +147,21 @@ struct DisplaySleepLights {
         let leds = RazerDevices.brightnessLeds(pid: dev.productID)
         guard !leds.isEmpty else { return nil }
         let slot = try MouseController.lightingSlot(of: dev)
-        let zones = try leds.compactMap { led in
+        let zones = try litZones(dev, leds, slot: slot)
+        return zones.isEmpty ? nil : DimmedLights(slot: slot, zones: zones)
+    }
+
+    private static func addingMissing(to saved: DimmedLights, from dev: any RazerTransport) throws -> DimmedLights {
+        let missing = RazerDevices.brightnessLeds(pid: dev.productID).filter { led in !saved.zones.contains { $0.led == led } }
+        var lights = saved
+        lights.zones += try litZones(dev, missing, slot: saved.slot)
+        return lights
+    }
+
+    private static func litZones(_ dev: any RazerTransport, _ leds: [UInt8], slot: UInt8) throws -> [DimmedLights.Zone] {
+        try leds.compactMap { led in
             try brightness(dev, led: led, slot: slot).flatMap { $0 > 0 ? DimmedLights.Zone(led: led, raw: $0) : nil }
         }
-        return zones.isEmpty ? nil : DimmedLights(slot: slot, zones: zones)
     }
 
     private static func restore(_ lights: DimmedLights, to dev: any RazerTransport) throws {

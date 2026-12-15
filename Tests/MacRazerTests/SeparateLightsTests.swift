@@ -15,6 +15,8 @@ final class SeparateLightsTests: XCTestCase {
         var zones: [UInt8: UInt8]
         var failing: Set<UInt8> = []
         var silentFor: Set<UInt8> = []
+        /// Takes every other write too, as a profile needs. Reads of anything else are refused.
+        var takesEverything = false
 
         init(_ productID: Int, _ zones: [UInt8: UInt8]) {
             self.productID = productID
@@ -23,6 +25,11 @@ final class SeparateLightsTests: XCTestCase {
 
         func sendWithRetry(_ report: RazerReport) throws -> RazerReport {
             let led = report.arguments[1]
+            if takesEverything, report.commandClass != 0x0F || report.commandId == 0x02, report.commandId & 0x80 == 0 {
+                var reply = report
+                reply.status = RazerStatus.successful.rawValue
+                return reply
+            }
             guard report.commandClass == 0x0F, report.commandId & 0x7F == 0x04 else { throw HIDDevice.HIDError.notSupported }
             if silentFor.contains(led) { throw HIDDevice.HIDError.timeout }
             guard let held = zones[led], !failing.contains(led) else { throw HIDDevice.HIDError.commandFailed }
@@ -42,10 +49,10 @@ final class SeparateLightsTests: XCTestCase {
     override func setUp() async throws { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
     override func tearDown() async throws { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
 
-    private func controller(_ mouse: LitMouse) -> MouseController {
+    private func controller(_ mouse: LitMouse, key: String? = nil) -> MouseController {
         let controller = MouseController()
         controller.displaySleepLights = DisplaySleepLights(store: DimmedLightsStore(defaults: defaults))
-        controller.openForTesting(mouse)
+        controller.openForTesting(mouse, key: key)
         return controller
     }
 
@@ -111,6 +118,20 @@ final class SeparateLightsTests: XCTestCase {
         XCTAssertEqual(controller.lightLevels, [logo: 30])
         XCTAssertEqual(controller.brightness, 30)
         XCTAssertTrue(controller.separateLights.isEmpty, "one light: no button")
+    }
+
+    func testALightThatRefusesOnceKeepsItsLevel() {
+        let mouse = LitMouse(cobra, [logo: raw(30), under: raw(80)])
+        let controller = controller(mouse, key: "TEST-LIGHTS")
+        controller.refreshSettings()
+        settle(controller)
+        mouse.failing = [under]
+        mouse.zones[logo] = raw(20)
+        controller.refreshSettings()
+        settle(controller)
+        XCTAssertEqual(controller.lightLevels, [logo: 20, under: 80])
+        XCTAssertEqual(controller.brightness, 80)
+        XCTAssertEqual(controller.separateLights.count, 2, "the Lights page stays open")
     }
 
     func testAMouseWithOneLevelForAllHasNoSeparateLights() {
@@ -193,6 +214,25 @@ final class SeparateLightsTests: XCTestCase {
         XCTAssertFalse(lights.isDue(keys: ["A"]))
     }
 
+    func testALightSetBeforeTheOthersCameBackGoesOffWithTheNextDisplaySleep() {
+        let mouse = LitMouse(cobra, [logo: 60, under: 200])
+        var lights = DisplaySleepLights(store: DimmedLightsStore(defaults: defaults))
+        lights.setWantsDark(true)
+        XCTAssertEqual(lights.sync(mouse, keys: ["A"]), .dimmed)
+        mouse.silentFor = [logo, under]
+        lights.setWantsDark(false)
+        XCTAssertEqual(lights.sync(mouse, keys: ["A"]), .failed)
+        mouse.silentFor = []
+        mouse.zones[logo] = 100
+        lights.forget(led: logo, keys: ["A"])
+        lights.setWantsDark(true)
+        XCTAssertEqual(lights.sync(mouse, keys: ["A"]), .dimmed)
+        XCTAssertEqual(mouse.zones, [logo: 0, under: 0])
+        lights.setWantsDark(false)
+        XCTAssertEqual(lights.sync(mouse, keys: ["A"]), .restored)
+        XCTAssertEqual(mouse.zones, [logo: 100, under: 200])
+    }
+
     func testForgettingTheLastLightLeavesNothingDue() {
         let lights = DisplaySleepLights(store: DimmedLightsStore(defaults: defaults))
         DimmedLightsStore(defaults: defaults).save(DimmedLights(slot: 1, zones: [.init(led: logo, raw: 60)]), forDevice: "A")
@@ -200,7 +240,90 @@ final class SeparateLightsTests: XCTestCase {
         XCTAssertFalse(lights.isDue(keys: ["A"]))
     }
 
+    // MARK: The page's sliders
+
+    private func lights(_ logoLevel: Int, _ underLevel: Int) -> [SeparateLight] {
+        [.init(led: logo, place: .logo, level: logoLevel), .init(led: under, place: .underneath, level: underLevel)]
+    }
+
+    func testAClickOnTheKnobSendsNothing() {
+        var sliders = LightSliders()
+        sliders.move(logo, to: 30)
+        XCTAssertFalse(sliders.letGo(lights(30, 80)[0], at: 30))
+        XCTAssertTrue(sliders.letGo(lights(30, 80)[0], at: 50))
+    }
+
+    func testMovedBackWhileAWriteIsOnItsWayIsSent() {
+        var sliders = LightSliders()
+        XCTAssertTrue(sliders.letGo(lights(30, 80)[0], at: 50))
+        XCTAssertTrue(sliders.letGo(lights(30, 80)[0], at: 30))
+    }
+
+    func testAnEarlierWriteLandingLeavesANewerMove() {
+        var sliders = LightSliders()
+        for percent in [35, 40] {
+            sliders.move(logo, to: Double(percent))
+            XCTAssertTrue(sliders.letGo(lights(30, 80)[0], at: percent))
+        }
+        sliders.levelsChanged(from: lights(30, 80), to: lights(35, 80))
+        XCTAssertEqual(sliders.value(of: lights(35, 80)[0]), 40)
+        // Dragged on before the second lands.
+        sliders.move(logo, to: 60)
+        sliders.levelsChanged(from: lights(35, 80), to: lights(40, 80))
+        XCTAssertEqual(sliders.value(of: lights(40, 80)[0]), 60)
+        XCTAssertTrue(sliders.letGo(lights(40, 80)[0], at: 60))
+        sliders.levelsChanged(from: lights(40, 80), to: lights(60, 80))
+        XCTAssertEqual(sliders, LightSliders(), "nothing left waiting")
+    }
+
+    func testALevelSetElsewhereMovesOnlyItsOwnSlider() {
+        var sliders = LightSliders()
+        sliders.move(logo, to: 50)
+        sliders.move(under, to: 10)
+        sliders.levelsChanged(from: lights(30, 80), to: lights(30, 70))
+        XCTAssertEqual(sliders.value(of: lights(30, 70)[0]), 50)
+        XCTAssertEqual(sliders.value(of: lights(30, 70)[1]), 70)
+    }
+
     // MARK: Profiles
+
+    func testAProfileSavedAppliedAndReadAgainKeepsEachLightAndStaysActive() throws {
+        let key = "TEST-SEPARATE-LIGHTS"
+        ProfileStore.removeStorage(forDevice: key)
+        let mouse = LitMouse(cobra, [logo: raw(30), under: raw(80)])
+        mouse.takesEverything = true
+        let controller = controller(mouse, key: key)
+        defer {
+            ProfileStore.removeStorage(forDevice: key)
+            UserDefaults.standard.removeObject(forKey: MouseLightingStore.prefix + key)
+        }
+        let remapper = ButtonRemapper(defaults: defaults, actionEmitter: { _ in })
+        controller.refreshSettings()
+        settle(controller)
+        controller.setDPI(1600)
+        settle(controller)
+        controller.saveCurrentAsProfile(name: "Mixed", remapper: remapper)
+        let saved = try XCTUnwrap(controller.profiles.last)
+        XCTAssertEqual(saved.lightLevels, [Int(logo): 30, Int(under): 80])
+
+        controller.setBrightness(50)
+        settle(controller)
+        XCTAssertNil(controller.activeProfileID)
+        controller.applyProfile(saved, remapper: remapper)
+        settle(controller)
+        XCTAssertFalse(controller.profileApplyFailed)
+        XCTAssertEqual(mouse.zones, [logo: raw(30), under: raw(80)])
+        XCTAssertEqual(controller.lightLevels, [logo: 30, under: 80])
+        controller.refreshSettings()
+        settle(controller)
+        XCTAssertEqual(controller.activeProfileID, saved.id, "what it set isn't drift")
+
+        // The dimmer light alone, so the brightest still matches.
+        mouse.zones[logo] = raw(10)
+        controller.refreshSettings()
+        settle(controller)
+        XCTAssertNil(controller.activeProfileID)
+    }
 
     private func profile(levels: [Int: Int]?) -> MouseProfile {
         MouseProfile(name: "A", dpi: 1600, pollRate: 1000, brightness: 80, effect: "Static",
