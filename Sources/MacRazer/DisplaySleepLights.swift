@@ -95,6 +95,15 @@ struct DisplaySleepLights {
     /// Someone set a brightness since: that is the one to keep.
     func forget(keys: [String]) { keys.forEach(store.remove(forDevice:)) }
 
+    /// Someone set one light since: only that one keeps what it has now. The others still go
+    /// back to theirs.
+    func forget(led: UInt8, keys: [String]) {
+        guard let (key, saved) = leftover(keys: keys) else { return }
+        var lights = saved
+        lights.zones.removeAll { $0.led == led }
+        if lights.zones.isEmpty { forget(keys: keys) } else { store.save(lights, forDevice: key) }
+    }
+
     /// What `led` goes back to while its lights are off, for showing in place of the 0 read.
     func heldBrightness(led: UInt8, keys: [String]) -> UInt8? {
         leftover(keys: keys)?.lights.zones.first { $0.led == led }?.raw
@@ -114,10 +123,11 @@ struct DisplaySleepLights {
     }
 
     /// False when there was nothing to turn off. `saved` is a leftover not restored yet: its
-    /// values are the real ones, so they're kept rather than read again as 0.
+    /// values are the real ones, so they're kept rather than read again as 0. Only a light it
+    /// doesn't have, set on its own since (`forget(led:)`), is read.
     private func dim(_ dev: any RazerTransport, key: String, saved: DimmedLights?) throws -> Bool {
         guard RazerDevices.hasLighting(pid: dev.productID) else { return false }
-        guard var lights = try saved ?? Self.read(dev) else { return false }
+        guard var lights = try saved.map({ try Self.addingMissing(to: $0, from: dev) }) ?? Self.read(dev) else { return false }
         store.save(lights, forDevice: key)
         var landed = false
         for index in lights.zones.indices {
@@ -137,16 +147,38 @@ struct DisplaySleepLights {
         let leds = RazerDevices.brightnessLeds(pid: dev.productID)
         guard !leds.isEmpty else { return nil }
         let slot = try MouseController.lightingSlot(of: dev)
-        let zones = try leds.compactMap { led in
+        let zones = try litZones(dev, leds, slot: slot)
+        return zones.isEmpty ? nil : DimmedLights(slot: slot, zones: zones)
+    }
+
+    private static func addingMissing(to saved: DimmedLights, from dev: any RazerTransport) throws -> DimmedLights {
+        let missing = RazerDevices.brightnessLeds(pid: dev.productID).filter { led in !saved.zones.contains { $0.led == led } }
+        var lights = saved
+        lights.zones += try litZones(dev, missing, slot: saved.slot)
+        return lights
+    }
+
+    private static func litZones(_ dev: any RazerTransport, _ leds: [UInt8], slot: UInt8) throws -> [DimmedLights.Zone] {
+        try leds.compactMap { led in
             try brightness(dev, led: led, slot: slot).flatMap { $0 > 0 ? DimmedLights.Zone(led: led, raw: $0) : nil }
         }
-        return zones.isEmpty ? nil : DimmedLights(slot: slot, zones: zones)
     }
 
     private static func restore(_ lights: DimmedLights, to dev: any RazerTransport) throws {
         let confirmed = RazerDevices.confirmedBrightnessLeds(pid: dev.productID)
+        var due: [(led: UInt8, raw: UInt8)] = []
         for zone in lights.zones {
             if let now = try brightness(dev, led: zone.led, slot: lights.slot), !zone.needsRestoring(now: now) { continue }
+            due.append((zone.led, zone.raw))
+        }
+        guard !due.isEmpty else { return }
+        // The rest of a mouse with separate lights goes along at the level it has: one left out
+        // of a change made while the mouse moves stays dark (`MouseController.setBrightness(_:led:)`).
+        let together = (RazerDevices.separateLights[dev.productID] ?? []).map(\.led)
+        for led in together where !due.contains(where: { $0.led == led }) {
+            if let now = try brightness(dev, led: led, slot: lights.slot) { due.append((led, now)) }
+        }
+        for zone in due {
             let took = try answer(dev, RazerCommands.setBrightness(zone.raw, led: zone.led), slot: lights.slot) != nil
             // As in `MouseController.writeBrightness`: a zone only the effect table lists may refuse.
             if !took, confirmed.contains(zone.led) { throw HIDDevice.HIDError.commandFailed }

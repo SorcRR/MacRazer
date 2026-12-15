@@ -415,6 +415,28 @@ case "render-ui":
     defer { clearRenderRemapSuite() }
     let popoverRemapper = renderRemapper()
     popoverRemapper.loadPreviewState()
+    // `lights` (and `mixed`, at different levels) has the Cobra's two lights read, so the main
+    // page gets the button. `lights-page` draws the page it opens, and `naga` with it a
+    // three-light mouse, which no supported model offers yet.
+    if args.contains("lights") || args.contains("mixed") {
+        controller.setPreviewSeparateLights([Razer.logoLed: args.contains("mixed") ? 30 : 80, Razer.underglowLed: 80])
+    }
+    if args.contains("lights-page") {
+        let mixed = args.contains("mixed")
+        let lights: [SeparateLight] = args.contains("naga")
+            ? [.init(led: Razer.logoLed, place: .logo, level: mixed ? 30 : 80),
+               .init(led: Razer.scrollLed, place: .scrollWheel, level: 80),
+               .init(led: Razer.backlightLed, place: .sidePanel, level: mixed ? 55 : 80)]
+            : [.init(led: Razer.logoLed, place: .logo, level: mixed ? 30 : 80),
+               .init(led: Razer.underglowLed, place: .underneath, level: 80)]
+        let glow: AccessoryIcon.Glow = args.contains("wave") ? .rainbow : args.contains("unlit") ? .unlit
+            : .color(controller.lightingColor.swiftUIColor)
+        writeHostedPNG(LightsPage(lights: lights, glow: glow, enabled: !args.contains("offline"), failedWrite: nil,
+                                  onBack: {}, onSet: { _, _ in }, onMatchAll: { _ in })
+                        .frame(width: PopoverLayout.oneColumnWidth),
+                       look: renderLook(args), to: path)
+        break
+    }
     let rootView: AnyView = args.contains("color")
         ? AnyView(ColorPickerPage(color: .constant(.blue),
                                   device: accessoryPIDs.isEmpty ? nil

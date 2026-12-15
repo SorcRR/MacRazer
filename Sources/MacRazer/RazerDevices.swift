@@ -103,7 +103,8 @@ struct RazerDeviceInfo {
     /// should be swept with `swift run MacRazer brightness` rather than inheriting this.
     var brightnessLed: UInt8 = Razer.logoLed
     /// Further lit zones that take their own brightness, written after `brightnessLed` so
-    /// the slider moves the whole mouse. Reads and the write check use `brightnessLed` alone.
+    /// the slider moves the whole mouse. Reads and the write check use `brightnessLed` alone, except on
+    /// models in `separateLights`, where every light is read.
     /// The Nagas light the logo, scroll wheel and side panel, and all three answer.
     var extraBrightnessLeds: [UInt8] = []
     let connection: RazerConnection
@@ -1514,6 +1515,24 @@ enum RazerDevices {
         }
         return leds
     }
+
+    /// Models whose lights have each been seen holding a different brightness, so the popover
+    /// offers the Lights page (`LightsPage`). In the page's order. Not worked out from the
+    /// confirmed zones: every mouse here with several has only ever been set to one level for
+    /// all, and a zone can answer without being a light of its own. Each group must be one of
+    /// the row's confirmed zones, and all of them must be listed, or the main slider would set
+    /// a light the page doesn't show.
+    ///
+    /// Cobra HyperSpeed: seen with the logo at 1% and the light underneath at 50%. Both take
+    /// writes over the dongle and Bluetooth; the cable takes the dongle's commands.
+    static let separateLights: [Int: [(led: UInt8, place: LightPlace)]] = [
+        0x00DB: cobraHyperSpeedLights,
+        0x00DA: cobraHyperSpeedLights,
+        0x00DC: cobraHyperSpeedLights,
+    ]
+    private static let cobraHyperSpeedLights: [(led: UInt8, place: LightPlace)] = [
+        (Razer.logoLed, .logo), (Razer.underglowLed, .underneath),
+    ]
 
     /// The LED groups an effect goes to, one write each, for mice that acknowledge an
     /// effect on ZERO_LED without showing it. Device test reports showed this on the

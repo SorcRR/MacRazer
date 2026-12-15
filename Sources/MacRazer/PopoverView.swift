@@ -84,7 +84,7 @@ struct PopoverView: View {
     /// For `render-ui stages`: open with the DPI card in Edit mode.
     var previewEditingStages = false
 
-    enum Page { case main, color, buttons, usage, profiles, whatsNew, leaderboard }
+    enum Page { case main, color, lights, buttons, usage, profiles, whatsNew, leaderboard }
     @State private var page: Page = .main
     /// The popover is on screen. Its hosting controller outlives each showing, so views here
     /// stay mounted while it's closed; anything periodic has to check this.
@@ -93,6 +93,8 @@ struct PopoverView: View {
     @State private var newProfileName = ""
     @State private var dpiValue: Double = 1600
     @State private var brightnessValue: Double = 100
+    /// The main slider sent a level the mouse hasn't confirmed yet.
+    @State private var brightnessWaiting = false
     /// Local mirror of `controller.lightingColor` — only because `ColorPickerPage` needs a
     /// `Binding<Color>`. The controller's published value is the source of truth (lighting
     /// state is device-confirmed there); this follows it via `onChange`.
@@ -182,6 +184,7 @@ struct PopoverView: View {
             switch page {
             case .main: mainPage.transition(.move(edge: .leading))
             case .color: colorPage.transition(.move(edge: .trailing))
+            case .lights: lightsPage.transition(.move(edge: .trailing))
             case .buttons: buttonsPage.transition(.move(edge: .trailing))
             case .usage: usagePage.transition(.move(edge: .trailing))
             case .profiles: profilesPage.transition(.move(edge: .trailing))
@@ -214,6 +217,10 @@ struct PopoverView: View {
         // nothing left to set.
         .onChangeCompat(of: accessories.available.map(\.id)) { _, ids in
             if page == .color, case .accessory(let id) = colorTarget, !ids.contains(id) { page = .main }
+        }
+        // Another mouse took this one's place, or only one light answers now.
+        .onChangeCompat(of: controller.separateLights.isEmpty) { _, none in
+            if page == .lights, none { page = .main }
         }
         // Like the mouse's colour on the main page: the wheel shows what the accessory runs,
         // after a failed write or a Follow mouse change too.
@@ -265,6 +272,17 @@ struct PopoverView: View {
             .frame(width: twoColumns ? popoverWidth : PopoverLayout.oneColumnWidth)
             .frame(maxWidth: .infinity)
             Spacer(minLength: 0)
+        }
+    }
+
+    private var lightsPage: some View {
+        ScrollView {
+            LightsPage(lights: controller.separateLights, glow: lightGlow, enabled: controller.connected,
+                       failedWrite: controller.lastWriteFailure, onBack: { page = .main },
+                       onSet: { controller.setBrightness($1, led: $0) },
+                       onMatchAll: { controller.setBrightness($0) })
+                .frame(width: subPageWidth)
+                .frame(maxWidth: .infinity)
         }
     }
 
@@ -411,6 +429,7 @@ struct PopoverView: View {
             lookForRazerSoftwareIfFailing()
             if controller.dpi != 0 { dpiValue = Double(controller.dpi) }
             brightnessValue = Double(controller.brightness)
+            brightnessWaiting = false
             syncSleepTimeoutValue()
             syncLowBatteryThresholdValue()
             loadCustomDPI()
@@ -420,7 +439,10 @@ struct PopoverView: View {
         .onChangeCompat(of: controller.lightingColor) { _, new in color = new.swiftUIColor }
         .onChangeCompat(of: controller.waveSpeed) { _, new in waveSpeedValue = WaveSpeed.fraction(fromByte: new) }
         .onChangeCompat(of: controller.dpi) { _, new in if new != 0 { dpiValue = Double(new) } }
-        .onChangeCompat(of: controller.brightness) { _, new in brightnessValue = Double(new) }
+        .onChangeCompat(of: controller.brightness) { _, new in
+            brightnessValue = Double(new)
+            brightnessWaiting = false
+        }
         // A failed device write leaves the controller's values unchanged, so no value-driven
         // onChange fires — snap the optimistic slider state back to reality explicitly.
         .onChangeCompat(of: controller.connected) { _, _ in lookForRazerSoftwareIfFailing() }
@@ -428,6 +450,7 @@ struct PopoverView: View {
             lookForRazerSoftwareIfFailing()
             if controller.dpi != 0 { dpiValue = Double(controller.dpi) }
             brightnessValue = Double(controller.brightness)
+            brightnessWaiting = false
             syncSleepTimeoutValue()
             syncLowBatteryThresholdValue()
             waveSpeedValue = WaveSpeed.fraction(fromByte: controller.waveSpeed)
@@ -1757,7 +1780,25 @@ struct PopoverView: View {
     private var lightingContent: some View {
         VStack(alignment: .leading, spacing: 8) {
             if controller.lightHasBrightness {
-                BrightnessSlider(value: $brightnessValue) { controller.setBrightness($0) }
+                let lights = controller.separateLights
+                HStack(spacing: 8) {
+                    BrightnessSlider(value: $brightnessValue) { percent in
+                        // Let go where it was: a click on the knob shouldn't level the lights.
+                        // Moved back there while another level is on its way, it has to be sent.
+                        if lights.differ, percent == controller.brightness, !brightnessWaiting { return }
+                        brightnessWaiting = percent != controller.brightness
+                        controller.setBrightness(percent)
+                    }
+                    if !lights.isEmpty {
+                        SeparateLightsButton(differ: lights.differ) { page = .lights }
+                    }
+                }
+                if lights.differ {
+                    Text("Your lights are at different levels. Moving this slider sets them all to the same one.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             // Bound straight to the controller: setEffect publishes only on a successful
             // device write, so a failed change snaps the picker back by itself — no local
@@ -1805,14 +1846,17 @@ struct PopoverView: View {
     }
 
     /// What the collapsed Lighting row says: the effect and brightness, or just the brightness
-    /// where effects can't be read (Bluetooth), or "Off".
+    /// where effects can't be read (Bluetooth), or "Off". "Mixed" stands in for the brightness
+    /// while the lights differ, except during a drag, which is about to level them.
     private var lightingSummary: String {
         // 0% draws nothing whatever the effect, the same rule `showsLightingBatteryHint` uses.
         if Int(brightnessValue) == 0 { return "Off" }
-        if !controller.supportsLightingEffects { return "\(Int(brightnessValue))%" }
+        let mixed = controller.separateLights.differ && Int(brightnessValue) == controller.brightness
+        let level = mixed ? "Mixed" : "\(Int(brightnessValue))%"
+        if !controller.supportsLightingEffects { return level }
         if controller.effect == .off { return "Off" }
         if !controller.lightHasBrightness { return controller.effect.rawValue }
-        return "\(controller.effect.rawValue) · \(Int(brightnessValue))%"
+        return "\(controller.effect.rawValue) · \(level)"
     }
 
     /// Reads the local slider value, not `controller.brightness`, so the hint tracks the
@@ -1876,7 +1920,11 @@ struct PopoverView: View {
     /// What the mouse's light shows, for an accessory following it. Over Bluetooth the
     /// effect can't be set, so it's the colour.
     private var mouseGlow: AccessoryIcon.Glow {
-        if Int(brightnessValue) == 0 { return .unlit }
+        Int(brightnessValue) == 0 ? .unlit : lightGlow
+    }
+
+    /// The same whatever the brightness, for the Lights page, which draws each light at its own.
+    private var lightGlow: AccessoryIcon.Glow {
         if !controller.supportsLightingEffects { return .color(controller.lightingColor.swiftUIColor) }
         return AccessoryIcon.Glow(effect: controller.effect, color: controller.lightingColor.swiftUIColor)
     }

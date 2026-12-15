@@ -319,7 +319,7 @@ any Razer mouse); the registry adds what has been verified about the model. Unkn
  is up. A new window only has to conform to be counted.
 
 ### 6.2 Popover, `PopoverView.swift`
-A **380 pt** wide navigable container (760 pt in two columns), as tall as its content, with a main page and sub-pages (colour, Buttons,
+A **380 pt** wide navigable container (760 pt in two columns), as tall as its content, with a main page and sub-pages (colour, Lights, Buttons,
 Usage, Profiles, What's new) and a push/pop slide animation; each page is a `ScrollView` (so
 long content scrolls without resizing the popover):
 
@@ -448,6 +448,24 @@ long content scrolls without resizing the popover):
 - **Colour page**, `ColorPickerPage.swift`: an inline **hue/saturation colour wheel** +
  brightness slider + live preview, applied to the mouse live (throttled). Replaces the old
  system `NSColorPanel`.
+- **Lights page**, `LightsPage.swift`: a brightness slider per light (`SeparateLight`) under a
+ generic drawing of a mouse with each light at its level. Opened by the button at the end of
+ the main brightness slider, which shows only on models in `RazerDevices.separateLights`
+ (today the Cobra HyperSpeed: logo 0x04, underneath 0x0A) and once two lights have answered.
+ - `MouseController.lightLevels` holds each light's percent, and `brightness` is the brightest
+ of them, so "Off", the battery hint and an accessory following the mouse go by that one.
+ - Setting one light also sends the others the level they have. The Cobra HyperSpeed dims its
+ lights while it moves, and one left out of a change made meanwhile stays dark after it stops.
+ - Main slider: sets every light. While they differ the Lighting row says "Mixed", a line under
+ the slider says what moving it does, and letting go where it was changes nothing.
+ - **Match all (80%)**, shown while they differ, sets every light to the brightest one's level.
+ - A profile saved while they differ keeps each level (`MouseProfile.lightLevels`). Without
+ them, as in older profiles, every light gets the profile's one brightness.
+ - To add a model: a device report or a person has to see its lights hold different levels
+ first. Then list every confirmed zone in `separateLights` with its place (`LightPlace`). The
+ drawing knows the logo, scroll wheel, underneath and side panel; side strips need adding.
+ - Brightness only. Over Bluetooth the static colour command names no zone, so a colour per
+ light could only work over USB, and nobody has tried it.
 - **Buttons page**, `RemapView.swift` embedded (see §6.3).
 
 ### 6.3 Button remapping, `ButtonRemapper.swift` + `RemapView.swift`
