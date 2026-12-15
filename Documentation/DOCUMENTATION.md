@@ -450,6 +450,8 @@ long content scrolls without resizing the popover):
  (today the Cobra HyperSpeed: logo 0x04, underneath 0x0A) and once two lights have answered.
  - `MouseController.lightLevels` holds each light's percent, and `brightness` is the brightest
  of them, so "Off", the battery hint and an accessory following the mouse go by that one.
+ - Setting one light also sends the others the level they have. The Cobra HyperSpeed dims its
+ lights while it moves, and one left out of a change made meanwhile stays dark after it stops.
  - Main slider: sets every light. While they differ the Lighting row says "Mixed", a line under
  the slider says what moving it does, and letting go where it was changes nothing.
  - **Match all (80%)**, shown while they differ, sets every light to the brightest one's level.

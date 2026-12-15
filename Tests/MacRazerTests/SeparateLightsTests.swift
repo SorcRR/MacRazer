@@ -13,6 +13,7 @@ final class SeparateLightsTests: XCTestCase {
         let locationID = 0
         let isBluetooth = false
         var zones: [UInt8: UInt8]
+        private(set) var written: [UInt8] = []
         var failing: Set<UInt8> = []
         var silentFor: Set<UInt8> = []
         /// Takes every other write too, as a profile needs. Reads of anything else are refused.
@@ -35,7 +36,7 @@ final class SeparateLightsTests: XCTestCase {
             guard let held = zones[led], !failing.contains(led) else { throw HIDDevice.HIDError.commandFailed }
             var reply = report
             reply.status = RazerStatus.successful.rawValue
-            if report.commandId == 0x04 { zones[led] = report.arguments[2] } else { reply.arguments[2] = held }
+            if report.commandId == 0x04 { written.append(led); zones[led] = report.arguments[2] } else { reply.arguments[2] = held }
             return reply
         }
         func close() {}
@@ -167,6 +168,29 @@ final class SeparateLightsTests: XCTestCase {
         XCTAssertEqual(controller.lightLevels, [logo: 30, under: 80])
         XCTAssertEqual(controller.brightness, 80)
         XCTAssertEqual(controller.lightingChanges, changes + 1)
+    }
+
+    /// On the Cobra HyperSpeed a light not written with the other stays dark after a move.
+    func testEveryLightIsSentAgainWithTheOneThatChanged() {
+        // Raw 4 is 2%, and 2% is raw 5: the other light goes back exactly.
+        for changed in [logo, under] {
+            let mouse = LitMouse(cobra, [logo: 4, under: 4])
+            let controller = controller(mouse)
+            controller.setBrightness(30, led: changed)
+            settle(controller)
+            XCTAssertEqual(mouse.written, [logo, under])
+            XCTAssertEqual(mouse.zones, [logo: 4, under: 4].merging([changed: raw(30)]) { $1 })
+        }
+    }
+
+    func testAnotherLightThatCannotBeReadIsNotWritten() {
+        let mouse = LitMouse(cobra, [logo: raw(80), under: raw(80)])
+        mouse.failing = [under]
+        let controller = controller(mouse)
+        controller.setBrightness(30, led: logo)
+        settle(controller)
+        XCTAssertEqual(mouse.written, [logo])
+        XCTAssertNil(controller.lastWriteFailure)
     }
 
     func testTheMainSliderLevelsThem() {

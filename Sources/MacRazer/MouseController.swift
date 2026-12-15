@@ -2439,6 +2439,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
 
     /// One light's brightness, leaving the others as they are. Only on a model whose lights
     /// are known to hold their own (`RazerDevices.separateLights`).
+    ///
+    /// The others get the level they have sent again. The Cobra HyperSpeed dims its lights while
+    /// it moves, and a light not written along with one changed meanwhile stays dark after it
+    /// stops, with its level still reading right. Dragging a slider moves the mouse, so that was
+    /// nearly every change. Resending the colour didn't bring it back (seen over the dongle,
+    /// 2026-12-15).
     func setBrightness(_ percent: Int, led: UInt8) {
         let pct = max(0, min(percent, 100))
         userCommand { [weak self] in
@@ -2446,12 +2452,23 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             let ok = (try? {
                 let dev = try self.ensureDevice()
                 // The mouse may have been swapped since the page was drawn.
-                guard RazerDevices.separateLights[dev.productID]?.contains(where: { $0.led == led }) == true else {
+                guard let lights = RazerDevices.separateLights[dev.productID], lights.contains(where: { $0.led == led }) else {
                     throw HIDDevice.HIDError.notSupported
                 }
-                let raw = RazerCommands.brightnessRaw(fromPercent: pct)
-                _ = try dev.sendWithRetry(ActiveSlotChannel.pointed(RazerCommands.setBrightness(raw, led: led),
-                                                                    at: try Self.lightingSlot(of: dev)))
+                let slot = try Self.lightingSlot(of: dev)
+                // Read now and kept raw: what the app last showed may be old, and a percent
+                // would round. One that can't be read is left alone.
+                var levels: [UInt8: UInt8] = [:]
+                for other in lights.map(\.led) where other != led {
+                    let reply = try? dev.sendWithRetry(ActiveSlotChannel.pointed(RazerCommands.getBrightness(led: other), at: slot))
+                    if let reply, reply.arguments[1] == other { levels[other] = reply.arguments[2] }
+                }
+                levels[led] = RazerCommands.brightnessRaw(fromPercent: pct)
+                for light in lights.map(\.led) {
+                    guard let raw = levels[light] else { continue }
+                    let write = ActiveSlotChannel.pointed(RazerCommands.setBrightness(raw, led: light), at: slot)
+                    if light == led { _ = try dev.sendWithRetry(write) } else { _ = try? dev.sendWithRetry(write) }
+                }
                 self.forgetDimmedLight(led, dev)
                 return true
             }()) != nil
