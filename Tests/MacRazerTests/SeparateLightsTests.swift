@@ -13,7 +13,9 @@ final class SeparateLightsTests: XCTestCase {
         let locationID = 0
         let isBluetooth = false
         var zones: [UInt8: UInt8]
-        private(set) var written: [UInt8] = []
+        var written: [UInt8] = []
+        /// Refuses reads of these, but takes writes.
+        var unreadable: Set<UInt8> = []
         var failing: Set<UInt8> = []
         var silentFor: Set<UInt8> = []
         /// Takes every other write too, as a profile needs. Reads of anything else are refused.
@@ -34,6 +36,7 @@ final class SeparateLightsTests: XCTestCase {
             guard report.commandClass == 0x0F, report.commandId & 0x7F == 0x04 else { throw HIDDevice.HIDError.notSupported }
             if silentFor.contains(led) { throw HIDDevice.HIDError.timeout }
             guard let held = zones[led], !failing.contains(led) else { throw HIDDevice.HIDError.commandFailed }
+            if unreadable.contains(led), report.commandId == 0x84 { throw HIDDevice.HIDError.timeout }
             var reply = report
             reply.status = RazerStatus.successful.rawValue
             if report.commandId == 0x04 { written.append(led); zones[led] = report.arguments[2] } else { reply.arguments[2] = held }
@@ -183,7 +186,19 @@ final class SeparateLightsTests: XCTestCase {
         }
     }
 
-    func testAnotherLightThatCannotBeReadIsNotWritten() {
+    func testAnotherLightThatCannotBeReadGetsTheLevelLastShown() {
+        let mouse = LitMouse(cobra, [logo: raw(80), under: raw(60)])
+        let controller = controller(mouse)
+        controller.refreshSettings()
+        settle(controller)
+        mouse.unreadable = [under]
+        controller.setBrightness(30, led: logo)
+        settle(controller)
+        XCTAssertEqual(mouse.written, [logo, under])
+        XCTAssertEqual(mouse.zones, [logo: raw(30), under: raw(60)])
+    }
+
+    func testAnotherLightNeverSeenIsNotWritten() {
         let mouse = LitMouse(cobra, [logo: raw(80), under: raw(80)])
         mouse.failing = [under]
         let controller = controller(mouse)
@@ -233,7 +248,9 @@ final class SeparateLightsTests: XCTestCase {
         mouse.zones[logo] = 100
         lights.forget(led: logo, keys: ["A"])
         XCTAssertNil(lights.heldBrightness(led: logo, keys: ["A"]))
+        mouse.written = []
         XCTAssertEqual(lights.sync(mouse, keys: ["A"]), .restored)
+        XCTAssertEqual(Set(mouse.written), [logo, under], "a light left out could stay dark")
         XCTAssertEqual(mouse.zones, [logo: 100, under: 200])
         XCTAssertFalse(lights.isDue(keys: ["A"]))
     }

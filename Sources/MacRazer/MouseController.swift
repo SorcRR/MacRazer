@@ -2458,6 +2458,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// 2026-12-15).
     func setBrightness(_ percent: Int, led: UInt8) {
         let pct = max(0, min(percent, 100))
+        let shown = lightLevels
         userCommand { [weak self] in
             guard let self else { return }
             let ok = (try? {
@@ -2468,11 +2469,16 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 }
                 let slot = try Self.lightingSlot(of: dev)
                 // Read now and kept raw: what the app last showed may be old, and a percent
-                // would round. One that can't be read is left alone.
+                // would round. One that can't be read gets the level last shown, since leaving
+                // it out could leave it dark; one never seen is left alone.
                 var levels: [UInt8: UInt8] = [:]
                 for other in lights.map(\.led) where other != led {
                     let reply = try? dev.sendWithRetry(ActiveSlotChannel.pointed(RazerCommands.getBrightness(led: other), at: slot))
-                    if let reply, reply.arguments[1] == other { levels[other] = reply.arguments[2] }
+                    if let reply, reply.arguments[1] == other {
+                        levels[other] = reply.arguments[2]
+                    } else {
+                        levels[other] = shown[other].map(RazerCommands.brightnessRaw(fromPercent:))
+                    }
                 }
                 levels[led] = RazerCommands.brightnessRaw(fromPercent: pct)
                 for light in lights.map(\.led) {
@@ -3305,7 +3311,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 // mouse alert twice in a single discharge. Done here on the main queue (not
                 // from the io-queue caller) because that's where `notify()` runs — the two
                 // must not race on the policy.
-                if !isSameUnitKeyUpgrade { self.lowBatteryNotifier.deviceChanged() }
+                if !isSameUnitKeyUpgrade {
+                    self.lowBatteryNotifier.deviceChanged()
+                    // Another mouse's levels say nothing about this one's lights.
+                    self.update(\.lightLevels, [:])
+                }
             }
         }
         // A dock's lighting is the mouse's on it, so ask that mouse on every open. A mouse
@@ -3319,8 +3329,6 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         publish {
             self.update(\.deviceIsBluetooth, bluetooth)
             self.update(\.deviceID, pid)
-            // Another mouse's levels say nothing about this one's lights.
-            if self.deviceKey != key { self.update(\.lightLevels, [:]) }
             self.update(\.deviceKey, key)
             self.update(\.deviceName, name)
             self.update(\.deviceSupported, RazerDevices.fullySupported(pid: pid))

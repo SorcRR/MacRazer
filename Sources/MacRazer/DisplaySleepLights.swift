@@ -166,8 +166,19 @@ struct DisplaySleepLights {
 
     private static func restore(_ lights: DimmedLights, to dev: any RazerTransport) throws {
         let confirmed = RazerDevices.confirmedBrightnessLeds(pid: dev.productID)
+        var due: [(led: UInt8, raw: UInt8)] = []
         for zone in lights.zones {
             if let now = try brightness(dev, led: zone.led, slot: lights.slot), !zone.needsRestoring(now: now) { continue }
+            due.append((zone.led, zone.raw))
+        }
+        guard !due.isEmpty else { return }
+        // The rest of a mouse with separate lights goes along at the level it has: one left out
+        // of a change made while the mouse moves stays dark (`MouseController.setBrightness(_:led:)`).
+        let together = (RazerDevices.separateLights[dev.productID] ?? []).map(\.led)
+        for led in together where !due.contains(where: { $0.led == led }) {
+            if let now = try brightness(dev, led: led, slot: lights.slot) { due.append((led, now)) }
+        }
+        for zone in due {
             let took = try answer(dev, RazerCommands.setBrightness(zone.raw, led: zone.led), slot: lights.slot) != nil
             // As in `MouseController.writeBrightness`: a zone only the effect table lists may refuse.
             if !took, confirmed.contains(zone.led) { throw HIDDevice.HIDError.commandFailed }
