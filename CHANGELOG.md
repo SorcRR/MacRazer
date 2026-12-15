@@ -34,7 +34,8 @@ expect rough edges until 1.0.
   because of a light the mouse doesn't have. It now runs.
 - **Basilisk V4 HyperSpeed on its dongle: no more polling rate picker.** The dongle refuses to
   change the rate, so the picker did nothing. Applying a profile there also no longer fails
-  because of it. The cable still has the picker.
+  because of it. The cable still has the picker. A profile saved on the dongle no longer stores
+  a polling rate, so using it on the cable leaves the rate alone.
 
 ## [0.13.0] — 2026-12-12
 

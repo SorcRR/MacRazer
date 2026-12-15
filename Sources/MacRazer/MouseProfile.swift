@@ -71,9 +71,18 @@ struct MouseProfile: Codable, Identifiable, Equatable {
     /// The wave's speed byte (`WaveSpeed`). Optional for the same reason: older profiles
     /// apply at whatever speed the slider has.
     var waveSpeed: UInt8?
+    /// False for a profile saved on a link that can't read or change its polling rate
+    /// (`RazerDeviceInfo.ignoresPollingWrites`): `pollRate` is then only a placeholder, and
+    /// applying the profile leaves the rate alone, on the mouse's cable too. Nil, as in every
+    /// other profile, means it sets the rate. Apart from `pollRate`, which builds without this
+    /// need to decode the profiles at all.
+    var setsPollRate: Bool?
+
+    var appliesPollRate: Bool { setsPollRate ?? true }
 
     init(name: String, dpi: Int, pollRate: Int, brightness: Int, effect: String, color: RGB,
-         buttonMappings: [Int: RemapAction], dpiStages: [Int]? = nil, waveSpeed: UInt8? = nil) {
+         buttonMappings: [Int: RemapAction], dpiStages: [Int]? = nil, waveSpeed: UInt8? = nil,
+         setsPollRate: Bool? = nil) {
         self.id = UUID()
         self.name = name
         self.dpi = dpi
@@ -84,13 +93,15 @@ struct MouseProfile: Codable, Identifiable, Equatable {
         self.buttonMappings = buttonMappings
         self.dpiStages = dpiStages
         self.waveSpeed = waveSpeed
+        self.setsPollRate = setsPollRate
     }
 
     /// One-line summary shown under a profile's name in the manage page. `effect` is empty
     /// for profiles saved on mice without lighting — don't show a lighting mode they can't have.
-    /// `showsPollRate` is false on a link that can't change its polling rate.
+    /// `showsPollRate` is false on a link that can't change its polling rate. A profile that
+    /// doesn't set the rate never shows one.
     func summary(showsPollRate: Bool = true) -> String {
-        (["\(dpi) DPI"] + (showsPollRate ? ["\(pollRate) Hz"] : []) + (effect.isEmpty ? [] : [effect]))
+        (["\(dpi) DPI"] + (showsPollRate && appliesPollRate ? ["\(pollRate) Hz"] : []) + (effect.isEmpty ? [] : [effect]))
             .joined(separator: " · ")
     }
 }

@@ -1342,7 +1342,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             if let id = self.activeProfileID,
                let active = self.profiles.first(where: { $0.id == id }) {
                 let dpiDrifted = d.map { $0 != active.dpi } ?? false
-                let pollDrifted = p.map { $0 != active.pollRate } ?? false
+                let pollDrifted = active.appliesPollRate && (p.map { $0 != active.pollRate } ?? false)
                 let brightnessDrifted = self.deviceHasLighting && (b.map { $0 != active.brightness } ?? false)
                 if dpiDrifted || pollDrifted || brightnessDrifted {
                     self.clearActiveProfileIfNeeded()
@@ -2522,7 +2522,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         // save a profile that later applies as 100 DPI (the protocol clamp floor). The
         // "+" chip is disabled in that state; this guard is the belt to its braces.
         guard let key = deviceKey, dpi != 0 else { return }
-        let profile = MouseProfile(name: name, dpi: dpi, pollRate: pollRate == 0 ? 1000 : pollRate,
+        // Where the link can't report its rate, `pollRate` may be another link's or mouse's.
+        let profile = MouseProfile(name: name, dpi: dpi, pollRate: pollRate == 0 || !supportsPollRate ? 1000 : pollRate,
                                     brightness: brightness,
                                     // No LEDs → no effect captured (the picker isn't even
                                     // shown); an empty string keeps the summary honest.
@@ -2531,7 +2532,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                                     buttonMappings: remapper.mappings,
                                     // The stage table the DPI button cycles is config too.
                                     dpiStages: dpiStages.isEmpty ? nil : dpiStages,
-                                    waveSpeed: deviceHasLighting && supported(effect) == .wave ? waveSpeed : nil)
+                                    waveSpeed: deviceHasLighting && supported(effect) == .wave ? waveSpeed : nil,
+                                    setsPollRate: supportsPollRate ? nil : false)
         profiles.append(profile)
         ProfileStore.save(profiles, forDevice: key)
         activeProfileID = profile.id
@@ -2600,8 +2602,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             // Capped for the mouse this reaches, which may not be the one the profile was
             // applied on if they changed in between.
             let hz = min(savedHz, RazerDevices.maxPollingRate(pid: dev.productID))
-            // Not sent where the rate never lands: it would only count as a failed apply.
-            let skipsPoll = RazerDevices.ignoresPollingWrites(pid: dev.productID)
+            // Not sent where the rate never lands: it would only count as a failed apply. Nor
+            // from a profile saved on such a link, which never knew the rate.
+            let skipsPoll = !profile.appliesPollRate || RazerDevices.ignoresPollingWrites(pid: dev.productID)
             let pollLanded = !skipsPoll && Self.sendPollingRate(hz, to: dev)
             let pollOK = skipsPoll || pollLanded
             // Lighting commands only count on models that have lighting — the Atheris
