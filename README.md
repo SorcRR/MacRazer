@@ -164,7 +164,7 @@ says so.
 | Razer DeathAdder V2 Pro (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous reports |
 | Razer Viper Ultimate (Wired) | Battery, DPI, polling, lighting | anonymous report |
 | Razer Taipan | DPI, polling; lighting not working yet | anonymous report |
-| Razer Basilisk V4 HyperSpeed (wired + wireless) | Battery, DPI, DPI stages; polling confirmed on the cable, not yet over the dongle | anonymous reports |
+| Razer Basilisk V4 HyperSpeed (wired + wireless) | Battery, DPI, DPI stages; polling on the cable only, as the dongle refuses to change it | anonymous reports |
 | Razer Viper V4 Pro (wired + wireless) | Battery, DPI, DPI stages, polling up to 8000 Hz (over the dongle, three tests set the rate from 1000 Hz; one owner's mouse kept 8000 Hz) | Robotxm, Kartas and an anonymous report |
 | Razer Viper 8KHz | DPI, DPI stages, polling up to 8000 Hz, lighting, brightness (wired only) | anonymous reports |
 | Razer Basilisk V4 Pro (wired + wireless) | Battery, DPI, DPI stages, polling up to 8000 Hz, lighting, brightness | by_hlz, Maude and anonymous reports |
@@ -188,10 +188,13 @@ says so.
 | Razer Mamba Wireless (wired + wireless) | Battery, DPI, DPI stages, polling; lighting and brightness passed on the first onboard profile, untested on the others | anonymous reports |
 | Razer Basilisk Essential | DPI, polling, lighting, brightness; its DPI button keeps its own stages | anonymous reports |
 | Razer Basilisk V3 Pro 35K (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous reports |
-| Razer Basilisk V4 HyperSpeed (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous report |
+| Razer Basilisk V4 HyperSpeed (Bluetooth) | Battery, DPI; lighting not tried yet | anonymous reports |
+| Razer Basilisk V4 Pro (Bluetooth) | Battery; DPI not tried yet, lighting not confirmed yet | anonymous report |
+| Razer Basilisk X HyperSpeed (Bluetooth) | Battery; DPI not tried yet (it has no lighting) | anonymous report |
 | Razer Cobra Pro (Bluetooth) | Battery; DPI not tried yet, lighting colour reaches only the logo so far | Eduard |
 | Razer Naga Pro (Bluetooth) | Battery, DPI; lighting not confirmed yet | Eduard |
-| Razer Naga V3 Pro (Bluetooth) | Battery; DPI not tried yet, lighting not confirmed on every zone | Kartas and anonymous reports |
+| Razer Naga V3 Pro (Bluetooth) | Battery, DPI; lighting colour reaches only the logo so far | Kartas and anonymous reports |
+| Razer Orochi V2 (Bluetooth) | Battery; DPI not tried yet (it has no lighting) | anonymous report |
 | Razer Pro Click V2 Vertical Edition (wired + wireless) | Battery, DPI, DPI stages, polling, a static color, effects (it has no brightness) | [@k6n7frbrtc-hub](https://github.com/k6n7frbrtc-hub), tekumara and an anonymous report |
 | Razer DeathAdder Essential (2018) | DPI, polling, brightness (its one light is green only) | anonymous report |
 | Razer DeathAdder Essential (White Edition) | DPI, polling, brightness (its one light is white only) | anonymous report |
@@ -497,9 +500,10 @@ macOS 13 Ventura or later, on Apple Silicon or Intel.
 control protocol. The **Cobra HyperSpeed and Basilisk V3 X HyperSpeed also work over
 Bluetooth**: battery, DPI stages, brightness, a static lighting colour and the DPI button
 remap. Polling rate, other
-lighting effects, custom DPI values and profiles still need the dongle or a cable. On the
-Basilisk V3 Pro 35K and Basilisk V4 HyperSpeed, only the battery is confirmed over Bluetooth so far. MacRazer asks for Bluetooth access the
-first time it finds the mouse there.
+lighting effects, custom DPI values and profiles still need the dongle or a cable. The
+Basilisk V4 HyperSpeed, Naga Pro and Naga V3 Pro have battery and DPI stages over Bluetooth so
+far. The Basilisk V3 Pro 35K, Basilisk V4 Pro, Basilisk X HyperSpeed, Cobra Pro and Orochi V2
+have only the battery. MacRazer asks for Bluetooth access the first time it finds the mouse there.
 
 Other models are a plain pointer over Bluetooth, so MacRazer can't read or change anything.
 If your mouse has a mode switch, set it to 2.4 GHz. MacRazer tells you when it sees your

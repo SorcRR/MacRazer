@@ -16,6 +16,11 @@ expect rough edges until 1.0.
   don't take the commands MacRazer sends, so lighting stays hidden.
 - **Naga Pro over Bluetooth.** Battery and DPI passed a Bluetooth test. Lighting stays hidden
   until a test shows the colour reaching every light.
+- **Basilisk V4 Pro, Basilisk X HyperSpeed and Orochi V2 over Bluetooth.** Battery passed a
+  Bluetooth test on each. Changing DPI waits for a test, and so does the Basilisk V4 Pro's
+  lighting.
+- **Naga V3 Pro and Basilisk V4 HyperSpeed over Bluetooth: DPI.** You can now switch between
+  the mouse's DPI stages. Both passed a Bluetooth test.
 - **Cobra Pro over Bluetooth: side buttons that went dead can be reset.** Razer Synapse can
   leave the side buttons switched off in the mouse's own memory. Configure Buttons now spots
   that on the Cobra Pro and offers to put Back and Forward back.
@@ -32,11 +37,21 @@ expect rough edges until 1.0.
   remembers each light. Other mice get the button once a test shows their lights can differ.
 
 ### Fixed
+- **Switching DPI over Bluetooth keeps everything the mouse stores with its stages.** Some mice
+  keep two extra bytes with each DPI stage, and MacRazer used to set them to zero. It also
+  set a stage's vertical DPI to its horizontal one. Both now go back unchanged. If the mouse
+  doesn't send all of those bytes, MacRazer locks its stages and says why.
 - **Cobra HyperSpeed: brightness now reaches the light underneath.** The slider only moved the
   logo, so the light underneath stayed lit even at 0. Now both follow it, on the cable, the
   dongle and Bluetooth. Move the slider once after updating to bring them level.
 - **Bluetooth lighting test.** On mice like the Naga Pro, the test skipped its colour check
   because of a light the mouse doesn't have. It now runs.
+- **Bluetooth test reports include all of the mouse's DPI stages.** They were cut off after the
+  first, which hid why the DPI check was skipped on some mice.
+- **Basilisk V4 HyperSpeed on its dongle: no more polling rate picker.** The dongle refuses to
+  change the rate, so the picker did nothing. Applying a profile there also no longer fails
+  because of it. The cable still has the picker. A profile saved on the dongle no longer stores
+  a polling rate, so using it on the cable leaves the rate alone.
 
 ## [0.13.0] — 2026-12-12
 

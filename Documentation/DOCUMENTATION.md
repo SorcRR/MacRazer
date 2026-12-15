@@ -150,8 +150,9 @@ plugged in.)
 Over Bluetooth the mouse is a plain HID pointer (feature report size 1, no control
 interface). Razer's control protocol lives in a separate **vendor GATT service**
 (`52401523-F97C-7F90-0E7F-6C6F4E36DB1C`), reverse-engineered by @ungrav in #32 and confirmed
-on the Cobra HyperSpeed (Bluetooth PID `0x00DC`, vendor `0x068E`). The Naga Pro (`0x0092`)
-keeps the USB vendor id `0x1532` on Bluetooth, so either counts (`BLEProtocol.razerVendorIds`).
+on the Cobra HyperSpeed (Bluetooth PID `0x00DC`, vendor `0x068E`). The Naga Pro (`0x0092`),
+Orochi V2 (`0x0095`) and Basilisk X HyperSpeed (`0x0082`) keep the USB vendor id `0x1532` on
+Bluetooth, so either counts (`BLEProtocol.razerVendorIds`).
 
 - **Framing.** A request is a header `[id, payloadLength, 0, 0, class, command, arg, arg]`
  written to `…1524`, then the payload in 20-byte writes. The reply arrives as notifications
@@ -162,8 +163,11 @@ keeps the USB vendor id `0x1532` on Bluetooth, so either counts (`BLEProtocol.ra
  as USB), serial `01 83 00 00` (the same serial as over the dongle), DPI stages get/set
  `0B 84 01 00` / `0B 04 01 00`, brightness get/set `10 85 01 <led>` / `10 05 01 <led>` (LOGO
  `04` and underglow `0A` on the Cobra, like USB), static colour `10 04 00 00`.
-- **Stage table.** `[activeID, count]` then per stage `[id, x_lo, x_hi, y_lo, y_hi, 0, 0]`,
- ids from 1, little-endian. Replies drop the last reserved byte. There is no direct "set
+- **Stage table.** `[activeID, count]` then per stage `[id, x_lo, x_hi, y_lo, y_hi, a, b]`,
+ ids from 1, little-endian. Replies drop the last byte. `a` and `b` are zero on most mice. On
+ some the first stage's repeat its DPI, and what they mean isn't known, so a write sends them
+ back as they came, like a Y unlike X and the mouse's own stage ids. If the mouse uses them and its reply lacks the last one, the table isn't
+ written at all. There is no direct "set
  DPI", so selecting a DPI rewrites the table with a new active stage, then reads it back.
 - **Device mode** (`BLEProtocol.DeviceMode`): read `01 82 00 00`, set `01 02 00 00` with the
  little-endian u16 `03 00` (driver) or `00 00` (normal). In driver mode the firmware reports its

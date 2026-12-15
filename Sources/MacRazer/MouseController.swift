@@ -90,6 +90,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     @Published private(set) var dpiStages: [Int] = [] // the mouse's configured DPI presets
     @Published private(set) var activeDpiStage: Int?
     @Published private(set) var dpiStagesError: String?
+    /// The Bluetooth mouse's stage table can't be written back (`BluetoothDevice.stagesAreReadOnly`).
+    @Published private(set) var dpiStagesReadOnly = false
     @Published private(set) var isUpdatingDpiStages = false
     @Published private(set) var sleepTimeout: Int?
     @Published private(set) var sleepTimeoutError: String?
@@ -173,8 +175,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     // effects other than static, and switches DPI only between the mouse's own stages
     // (`BLEProtocol`). A profile sets all of those, so applying one there would half-fail.
     // The HyperPolling models take the newer polling command (`usesPollingRate2`).
-    /// Not over Bluetooth, which has no polling command, nor on a link known to keep its rate
-    /// whatever it's sent (`RazerDevices.ignoresPollingWrites`).
+    /// Not over Bluetooth, which has no polling command, nor on a link known to refuse a
+    /// new rate or keep its own (`RazerDevices.ignoresPollingWrites`).
     var supportsPollRate: Bool {
         !deviceIsBluetooth && !(deviceID.map(RazerDevices.ignoresPollingWrites(pid:)) ?? false)
     }
@@ -201,9 +203,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         return lights.count > 1 ? lights : []
     }
     var supportsFreeDPI: Bool { !deviceIsBluetooth }
-    /// False over Bluetooth on a model whose DPI nobody has set there (`writesDPI`): the
+    /// False over Bluetooth on a model whose DPI nobody has set there (`writesDPI`), or on a
+    /// mouse whose stage table can't be written back: the
     /// stage chips show the mouse's stages but don't switch them.
-    var supportsDPIWrites: Bool { deviceID.map(RazerDevices.writesDPI(pid:)) ?? true }
+    var supportsDPIWrites: Bool {
+        !(deviceIsBluetooth && dpiStagesReadOnly) && (deviceID.map(RazerDevices.writesDPI(pid:)) ?? true)
+    }
     /// One stage's DPI can be changed from the popover: the Bluetooth stage table on models
     /// that have it, or the USB one on a model with verified DPI.
     var supportsDpiStageEditing: Bool {
@@ -1284,6 +1289,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let oneByteDPI = RazerDevices.usesOneByteDPI(pid: dev.productID)
         let stagesReport = oneByteDPI ? nil : read(ActiveSlotChannel.pointed(RazerCommands.getDPIStages(), at: dpiSlot)) { $0 }
         let stages = stagesReport.map { RazerCommands.parseDPIStages($0) } ?? []
+        let stagesReadOnly = (dev as? BluetoothDevice)?.stagesAreReadOnly ?? false
         // Over Bluetooth the current DPI *is* the active stage: both reads are the same
         // stage-table request (`BLEProtocol`), so take it from the one already made.
         let activeDpiStage: Int? = dev.isBluetooth
@@ -1383,7 +1389,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 self.update(\.lightLevels, known)
                 self.update(\.brightness, known.values.max() ?? self.brightness)
             }
-            if !stages.isEmpty { self.update(\.dpiStages, stages) }
+            if !stages.isEmpty {
+                self.update(\.dpiStages, stages)
+                self.update(\.dpiStagesReadOnly, stagesReadOnly)
+            }
             self.update(\.activeDpiStage, activeDpiStage)
             if let sleep { self.update(\.sleepTimeout, sleep) }
             if let lowBattery { self.update(\.lowBatteryThreshold, lowBattery) }
@@ -1395,7 +1404,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             if let id = self.activeProfileID,
                let active = self.profiles.first(where: { $0.id == id }) {
                 let dpiDrifted = d.map { $0 != active.dpi } ?? false
-                let pollDrifted = p.map { $0 != active.pollRate } ?? false
+                let pollDrifted = active.appliesPollRate && (p.map { $0 != active.pollRate } ?? false)
                 let brightnessDrifted = self.deviceHasLighting && (levels.isEmpty ? b.map { $0 != active.brightness } ?? false
                                          : levels.contains { $0.value != active.level(of: $0.key) })
                 if dpiDrifted || pollDrifted || brightnessDrifted {
@@ -1576,7 +1585,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                       RazerDevices.supportsStageEditing(pid: bluetooth.productID) else { throw HIDDevice.HIDError.notSupported }
                 var table = try bluetooth.readDpiStages()
                 guard table.values.indices.contains(index) else { throw HIDDevice.HIDError.badResponse }
-                table.values[index] = dpiValue
+                // Bytes the app doesn't understand sit next to each stage: it can't change one.
+                guard !table.usesTrailingBytes else { throw HIDDevice.HIDError.notSupported }
+                table.setStage(index, to: dpiValue)
                 self.noteOwnDpiChange()
                 defer { self.noteOwnDpiChange() }
                 try bluetooth.setDpiStages(table)
@@ -2629,7 +2640,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         // save a profile that later applies as 100 DPI (the protocol clamp floor). The
         // "+" chip is disabled in that state; this guard is the belt to its braces.
         guard let key = deviceKey, dpi != 0 else { return }
-        let profile = MouseProfile(name: name, dpi: dpi, pollRate: pollRate == 0 ? 1000 : pollRate,
+        // Where the link can't report its rate, `pollRate` may be another link's or mouse's.
+        let profile = MouseProfile(name: name, dpi: dpi, pollRate: pollRate == 0 || !supportsPollRate ? 1000 : pollRate,
                                     brightness: brightness,
                                     // No LEDs → no effect captured (the picker isn't even
                                     // shown); an empty string keeps the summary honest.
@@ -2641,7 +2653,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                                     waveSpeed: deviceHasLighting && supported(effect) == .wave ? waveSpeed : nil,
                                     lightLevels: separateLights.differ
                                         ? Dictionary(uniqueKeysWithValues: separateLights.map { (Int($0.led), $0.level) })
-                                        : nil)
+                                        : nil,
+                                    setsPollRate: supportsPollRate ? nil : false)
         profiles.append(profile)
         ProfileStore.save(profiles, forDevice: key)
         activeProfileID = profile.id
@@ -2710,8 +2723,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             // Capped for the mouse this reaches, which may not be the one the profile was
             // applied on if they changed in between.
             let hz = min(savedHz, RazerDevices.maxPollingRate(pid: dev.productID))
-            // Not sent where the rate never lands: it would only count as a failed apply.
-            let pollOK = RazerDevices.ignoresPollingWrites(pid: dev.productID) || Self.sendPollingRate(hz, to: dev)
+            // Not sent where the rate never lands: it would only count as a failed apply. Nor
+            // from a profile saved on such a link, which never knew the rate.
+            let skipsPoll = !profile.appliesPollRate || RazerDevices.ignoresPollingWrites(pid: dev.productID)
+            let pollLanded = !skipsPoll && Self.sendPollingRate(hz, to: dev)
+            let pollOK = skipsPoll || pollLanded
             // Lighting commands only count on models that have lighting — the Atheris
             // (correctly) refuses them, and that must not block its profiles from applying.
             let hasLighting = Self.appliesLighting(profile, deviceHasLighting: RazerDevices.hasLighting(pid: dev.productID))
@@ -2728,7 +2744,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                                                           leds: RazerDevices.effectLeds(pid: dev.productID))
             let lightOK = !hasLighting || (try? Self.writeLighting(lighting, to: dev)) != nil
             let allOK = stagesOK && dpiOK && pollOK && brightOK && lightOK
-            let anyOK = dpiOK || pollOK || (hasLighting && (brightOK || lightOK))
+            let anyOK = dpiOK || pollLanded || (hasLighting && (brightOK || lightOK))
                 || (sendsStages && stagesOK)
             self.publish {
                 if let token { self.pendingEffect.finish(token) }
@@ -2737,7 +2753,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                     self.activeDpiStage = stages.firstIndex(of: Int(dpi)) ?? 0
                 }
                 if let landedDPI { self.dpi = landedDPI }
-                if pollOK { self.pollRate = hz }
+                if pollLanded { self.pollRate = hz }
                 if hasLighting && brightOK {
                     self.brightness = levels.values.max() ?? brightnessPct
                     self.lightLevels = levels
@@ -3315,6 +3331,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             // and go into its profiles.
             if RazerDevices.usesOneByteDPI(pid: pid) {
                 self.update(\.dpiStages, [])
+                self.update(\.dpiStagesReadOnly, false)
                 self.update(\.activeDpiStage, nil)
             }
             // What this mouse was last set to, if anything: shown, not sent (see

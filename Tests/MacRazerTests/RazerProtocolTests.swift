@@ -179,6 +179,19 @@ final class RazerCommandsTests: XCTestCase {
         let decoded = try? JSONDecoder().decode([MouseProfile].self, from: Data(legacy.utf8))
         XCTAssertEqual(decoded?.count, 1)
         XCTAssertNil(decoded?[0].dpiStages)
+        XCTAssertEqual(decoded?[0].appliesPollRate, true, "older profiles set their rate as before")
+    }
+
+    /// Saved where the rate can't be known: it isn't shown or applied on any link, and older
+    /// builds, which need `pollRate`, can still read the profile.
+    func testAProfileCanLeaveThePollingRateAlone() throws {
+        let profile = MouseProfile(name: "Dongle", dpi: 800, pollRate: 1000, brightness: 60, effect: "",
+                                   color: RGB(r: 0, g: 0, b: 0), buttonMappings: [:], setsPollRate: false)
+        let data = try JSONEncoder().encode(profile)
+        let decoded = try JSONDecoder().decode(MouseProfile.self, from: data)
+        XCTAssertFalse(decoded.appliesPollRate)
+        XCTAssertEqual(decoded.summary(), "800 DPI")
+        XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("\"pollRate\":1000"))
     }
 
     func testParseSerial() {
