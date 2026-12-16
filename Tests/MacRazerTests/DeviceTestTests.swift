@@ -363,6 +363,22 @@ final class DeviceTestTests: XCTestCase {
         XCTAssertEqual(try logoBrightness(mouse), 0, "back off")
     }
 
+    func testAnOffLightComesOnThoughAnotherGroupReadsAsLit() throws {
+        // SCROLL answers 255 and may have no light behind it, so it can't vouch for LOGO.
+        let mouse = FakeMouse()
+        mouse.holds(RazerCommands.setBrightness(0, led: Razer.logoLed))
+        mouse.holds(RazerCommands.setBrightness(90, led: Razer.scrollLed))
+        mouse.refuse = { $0.commandClass == 0x0F && $0.commandId == 0x84 && ![Razer.logoLed, Razer.scrollLed].contains($0.arguments[1]) }
+        var waits: [Double] = []
+        let record = DeviceTestSteps.lighting(mouse, sweep: sweep(mouse), restoreEffect: nil,
+                                              seconds: 2, wait: { waits.append($0) })
+        XCTAssertEqual(waits, [2, 2], "on, then dark")
+        let writes = mouse.sent.filter { $0.commandClass == 0x0F && $0.commandId == 0x04 }
+        XCTAssertEqual(writes.filter { $0.arguments[1] == Razer.logoLed }.map { $0.arguments[2] }, [255, 0, 0])
+        XCTAssertEqual(writes.filter { $0.arguments[1] == Razer.scrollLed }.map { $0.arguments[2] }, [0, 90])
+        XCTAssertEqual(record.data?.restored, true)
+    }
+
     func testALitLightIsNotRaisedBeforeTheDim() throws {
         let mouse = logoOnlyMouse()
         var waits: [Double] = []

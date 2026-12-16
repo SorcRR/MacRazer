@@ -44,6 +44,10 @@ expect rough edges until 1.0.
   remembers each light. Other mice get the button once a test shows their lights can differ.
 
 ### Fixed
+- **The lighting test works on a mouse whose lights start off.** It turns them on before it
+  dims them, side strips included, and leaves them off again at the end. Before, there was
+  nothing to see go dark, so the test failed. The report now also says which colour each light
+  kept after the red.
 - **Switching DPI over Bluetooth keeps everything the mouse stores with its stages.** Some mice
   keep two extra bytes with each DPI stage, and MacRazer used to set them to zero. It also
   set a stage's vertical DPI to its horizontal one. Both now go back unchanged. If the mouse

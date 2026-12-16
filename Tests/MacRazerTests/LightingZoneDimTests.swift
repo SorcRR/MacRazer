@@ -58,6 +58,120 @@ final class LightingZoneDimTests: XCTestCase {
         XCTAssertEqual(brightnessWrites(mouse, led: Razer.underglowLed), [])
     }
 
+    // MARK: Lights that start off
+
+    /// The Basilisk Ultimate in a 0.13.0 report: everything reads 0. The side strip names its
+    /// own effect, and 0x0A only echoes both reads.
+    private func mouseAllOff(logoAt logo: UInt8 = 0) -> FakeMouse {
+        let mouse = FakeMouse()
+        let answers: Set<UInt8> = [Razer.logoLed, Razer.rightSideLed, Razer.underglowLed]
+        mouse.holds(RazerCommands.setBrightness(logo, led: Razer.logoLed))
+        mouse.holds(RazerCommands.setBrightness(0, led: Razer.rightSideLed))
+        mouse.holds(RazerCommands.setBrightness(0, led: Razer.underglowLed))
+        mouse.refuse = { $0.commandClass == 0x0F && ($0.commandId & 0x7F) == 0x04 && !answers.contains($0.arguments[1]) }
+        for led in [Razer.logoLed, Razer.rightSideLed] {
+            mouse.answers(RazerCommands.getEffect(led: led)) { args in
+                args[0] = 0
+                args[2] = 3 // spectrum
+            }
+        }
+        mouse.answers(RazerCommands.getEffect(led: Razer.underglowLed)) { _ in }
+        return mouse
+    }
+
+    private func runAll(_ mouse: FakeMouse, confirmedLeds: [UInt8] = [], waits: ((Double) -> Void)? = nil)
+        -> DeviceReport.StepRecord<DeviceReport.LightingData> {
+        let leds = [Razer.logoLed, Razer.rightSideLed, Razer.underglowLed]
+        return DeviceTestSteps.lighting(
+            mouse, sweep: DeviceProbe.brightnessSweep(mouse),
+            restoreEffect: RazerCommands.effect(.staticColor, color: RGB(r: 0x44, g: 0xD6, b: 0x2C), leds: leds),
+            red: RazerCommands.effect(.staticColor, color: RGB(r: 255, g: 0, b: 0), leds: leds),
+            zoneGroups: DeviceProbe.effectZoneGroups(effectLeds: leds), confirmedLeds: confirmedLeds,
+            seconds: 3, wait: waits ?? { _ in })
+    }
+
+    func testLightsThatAreOffComeOnBeforeTheDimAndEndOff() {
+        let mouse = mouseAllOff()
+        var waits: [Double] = []
+        let record = runAll(mouse, waits: { waits.append($0) })
+        XCTAssertEqual(waits, [3, 3, 3], "on, dark, red")
+        XCTAssertEqual(brightnessWrites(mouse, led: Razer.logoLed), [255, 0, 0, 255, 0], "on, dark, back, full for the red, back")
+        XCTAssertEqual(brightnessWrites(mouse, led: Razer.rightSideLed), [255, 0, 0, 255, 0], "the side strip with it")
+        XCTAssertEqual(record.data?.groups, ["LOGO": 0, "RIGHT_SIDE": 0])
+        XCTAssertEqual(record.data?.restored, true)
+    }
+
+    func testAnEchoedZeroIsNotALightThatIsOff() {
+        let mouse = mouseAllOff()
+        _ = runAll(mouse)
+        XCTAssertEqual(brightnessWrites(mouse, led: Razer.underglowLed), [], "it named no effect of its own")
+        let confirmed = mouseAllOff()
+        _ = runAll(confirmed, confirmedLeds: [Razer.underglowLed])
+        XCTAssertEqual(brightnessWrites(confirmed, led: Razer.underglowLed), [255, 0, 0, 255, 0], "unless the row confirms it")
+    }
+
+    func testAnOffZoneIsLeftAloneWhileAnotherLightIsOn() {
+        let mouse = mouseAllOff(logoAt: 200)
+        var waits: [Double] = []
+        let record = runAll(mouse, waits: { waits.append($0) })
+        XCTAssertEqual(waits, [3, 3], "the logo can be seen to dim")
+        XCTAssertEqual(brightnessWrites(mouse, led: Razer.rightSideLed), [])
+        XCTAssertEqual(record.data?.groups, ["LOGO": 200])
+    }
+
+    func testAnOffZoneThatStaysOnFailsTheRestore() {
+        let mouse = mouseAllOff()
+        mouse.clamp = { report in
+            guard report.commandClass == 0x0F, report.commandId == 0x04, report.arguments[1] == Razer.rightSideLed else { return report }
+            var kept = report
+            kept.arguments[2] = 255
+            return kept
+        }
+        XCTAssertEqual(runAll(mouse).data?.restored, false, "it was off, and the test left it on")
+    }
+
+    func testEachRedZoneIsReadBeforeItIsPutBack() throws {
+        let mouse = mouseAllOff()
+        let record = runAll(mouse)
+        let effects = mouse.sent.filter { $0.commandClass == 0x0F && ($0.commandId & 0x7F) == 0x02 }
+        let lastRed = try XCTUnwrap(effects.lastIndex { $0.commandId == 0x02 && $0.arguments[2] == 1 && $0.arguments[6] == 255 })
+        let after = effects[(lastRed + 1)...].prefix(3)
+        XCTAssertEqual(after.map(\.commandId), [0x82, 0x82, 0x82])
+        XCTAssertEqual(after.map { $0.arguments[1] }, [Razer.logoLed, Razer.underglowLed, Razer.rightSideLed])
+        XCTAssertEqual(record.data?.restored, true)
+    }
+
+    func testARefusedReadAfterTheRedChangesNothing() {
+        let mouse = mouseAllOff(logoAt: 200)
+        let refuse = mouse.refuse
+        var red = false
+        mouse.refuse = { report in
+            if report.commandClass == 0x0F, report.commandId == 0x02 { red = true }
+            return refuse(report) || (red && report.commandClass == 0x0F && report.commandId == 0x82)
+        }
+        let record = runAll(mouse)
+        XCTAssertEqual(record.data?.redShown, true)
+        XCTAssertEqual(record.data?.restored, true)
+    }
+
+    func testTheLongestRunFitsTheReport() {
+        // Every group and zone answers and is off: the most commands the step can send.
+        let mouse = FakeMouse()
+        let leds: [UInt8] = [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.backlightLed,
+                             Razer.underglowLed, Razer.rightSideLed, Razer.leftSideLed]
+        for led in leds {
+            mouse.holds(RazerCommands.setBrightness(0, led: led))
+            mouse.answers(RazerCommands.getEffect(led: led)) { args in args[0] = 0; args[2] = 3 }
+        }
+        let sweep = DeviceProbe.brightnessSweep(mouse)
+        let before = mouse.sent.count
+        _ = DeviceTestSteps.lighting(mouse, sweep: sweep,
+                                     restoreEffect: RazerCommands.effect(.spectrum, color: RGB(r: 0, g: 0, b: 0), leds: leds),
+                                     red: RazerCommands.effect(.staticColor, color: RGB(r: 255, g: 0, b: 0), leds: leds),
+                                     zoneGroups: DeviceProbe.effectZoneGroups(effectLeds: leds), seconds: 0, wait: { _ in })
+        XCTAssertLessThan(mouse.sent.count - before, 150, "the Worker refuses a longer step")
+    }
+
     /// 0x0A answers 180, but every write lands as 255: the restore never reads back 180.
     private func mouseWhoseUnderglowGoesTo255() -> FakeMouse {
         let mouse = mouse(underglowAt: 180)
