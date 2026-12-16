@@ -56,15 +56,14 @@ final class RazerDevicesTests: XCTestCase {
         }
     }
 
-    /// The Pro Click V2 Vertical Edition (#35): battery and static color tested on the cable,
-    /// its brightness on ZERO_LED as OpenRazer drives it, and no row for its dongle, whose
-    /// reads all timed out.
+    /// The Pro Click V2 Vertical Edition (#35, #251): fully verified on the cable and the
+    /// dongle. Its lighting is effects only.
     func testProClickV2VerticalEdition() {
         let wired = RazerDevices.info(pid: 0x00C7)
         XCTAssertEqual(wired?.connection, .wired)
         XCTAssertEqual(wired?.maxDPI, 30000)
         XCTAssertEqual(wired?.brightnessLed, Razer.zeroLed)
-        XCTAssertEqual(wired?.unverified, [.lighting], "DPI and polling passed on the cable")
+        XCTAssertEqual(wired?.unverified, [], "its lighting passed on the cable (#251)")
         XCTAssertEqual(wired?.hasBrightness, false, "no LED group answers brightness")
         XCTAssertFalse(RazerDevices.hasBrightness(pid: 0x00C8), "nor over the dongle")
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x00C8), "effects still work")
@@ -1077,12 +1076,11 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x00CC))
         XCTAssertEqual(RazerDevices.unverified(pid: 0x00CC), [])
         // Pro Click V2 Vertical: red on 0x00 alone didn't show over spectrum, so effects
-        // go to 0x0A too, on the cable and the dongle. Two passes since verify the dongle.
+        // go to 0x0A too, on the cable and the dongle. Passes since verify both.
         for pid in [0x00C7, 0x00C8] {
             XCTAssertEqual(RazerDevices.effectLeds(pid: pid), [Razer.zeroLed, Razer.underglowLed])
+            XCTAssertEqual(RazerDevices.unverified(pid: pid), [])
         }
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x00C7), [.lighting])
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x00C8), [])
     }
 
     /// The reports of 2026-12-06 and 12-07.

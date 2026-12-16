@@ -584,17 +584,21 @@ enum RazerDevices {
         // static color (status 0x02, the mouse visibly changed) worked with 0x1f. DPI, polling
         // and brightness weren't tried here. OpenRazer drives its brightness, static, spectrum
         // and wave on ZERO_LED, but breathing on BACKLIGHT_LED, which this app doesn't do per
-        // effect yet: lighting stays unverified until a device test shows what answers. 30000
-        // DPI is the vendor spec (Focus Pro 30K sensor). ZERO_LED for brightness is OpenRazer's
-        // word only, but no group answers it, so the slider is hidden. Two later reports on the
-        // cable (credited to tekumara) passed DPI and stages. Their polling read answered 0x04,
-        // which is 250 Hz. No LED group answers brightness, on the cable or the dongle, but the
-        // zone effect read answers on 0x00 and 0x0A, and the dongle's owner can switch effects:
-        // its lighting is effects only. Lighting stays unverified until a test shows that.
+        // effect yet. 30000 DPI is the vendor spec (Focus Pro 30K sensor). ZERO_LED for
+        // brightness is OpenRazer's word only, but no group answers it, so the slider is
+        // hidden. Two later reports on the cable (credited to tekumara) passed DPI and stages.
+        // Their polling read answered 0x04, which is 250 Hz. No LED group answers brightness,
+        // on the cable or the dongle, but the zone effect read answers on 0x00 and 0x0A, and
+        // the dongle's owner can switch effects: its lighting is effects only.
         // A 0.10.0 report on the cable (2026-11-22, sent twice) passed polling: it read
         // 250 Hz, set 500 Hz and went back. Its lighting step marked lighting as not on this
-        // mouse, because the test only runs when some group answers brightness.
-        .init(pid: 0x00C7, name: "Razer Pro Click V2 Vertical Edition (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false, model: RazerDevices.proClickV2Vertical),
+        // mouse, because the test only ran when some group answered brightness.
+        // A 0.13.0 report on the cable (#251, tekumara, firmware v1.0, 2026-12-13) passed
+        // lighting: red sent to 0x00 and 0x0A showed. The mouse's own effect read as 0, so what
+        // was running isn't known, and the test put the app's own colour there instead, which
+        // the mouse took. One pass is enough here because the dongle passed twice on the same
+        // zones.
+        .init(pid: 0x00C7, name: "Razer Pro Click V2 Vertical Edition (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false, model: RazerDevices.proClickV2Vertical),
         // Its HyperSpeed dongle (in-app report on firmware v1.0, no credit given): battery, DPI
         // and stages, and polling passed with 0x1f. 0xFF and 0x80 time out, which is why the
         // first tries over it found nothing. Lighting as on the cable: effects, no brightness.
@@ -603,7 +607,7 @@ enum RazerDevices {
         // zone read answers on 0x0A too, so effects now go there as well. Still unverified.
         // The first report since (0.12.1, firmware v1.0, 2026-12-05, no credit given) passed:
         // the red showed and the effect came back. The second (0.13.0, 2026-12-15, no credit
-        // given) passed too, so lighting is verified here. The cable still waits for its own.
+        // given) passed too, so lighting is verified here.
         .init(pid: 0x00C8, name: "Razer Pro Click V2 Vertical Edition", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false, model: RazerDevices.proClickV2Vertical),
         // Naga Pro over the dongle (#69): battery, DPI and stages, polling, static color and
         // brightness all passed the in-app test with 0x1f. 0xFF and 0x80 time out. It has
