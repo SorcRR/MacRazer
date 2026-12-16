@@ -476,6 +476,10 @@ enum RazerDevices {
         // active, so the slot can't explain them. One ran with no Razer software. Both saw the
         // dim and not the red, and on v1.7 the dongle timed out after the red writes. So
         // neither the slot nor Razer's software explains the missing red. Lighting stays hidden.
+        // A 0.13.0 report (2026-12-16, firmware v1.8, slot 1, no Razer software) began with every
+        // light at 0, so the dim couldn't show, and the side strips stayed off through the red.
+        // LOGO and SCROLL went to 255 and took the red, and the owner still didn't see it. The
+        // test now turns lights that are off on first and reads each zone's effect after the red.
         .init(pid: 0x0088, name: "Razer Basilisk Ultimate (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its cable (two in-app reports on 0.9.0, firmware v1.3 and v1.8, no credit given):
         // battery (charging), DPI and stages, and polling passed with 0x1f, and every id
