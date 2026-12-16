@@ -61,8 +61,8 @@ Razer mice that use the same HID protocol family, but those are untested, so tre
 - **Keyboard and mousepad lighting.** Each Razer keyboard or mousepad next to the mouse gets
   its own card in the popover, with its own colour, effect and brightness. Each can also
   follow the mouse's lighting. Tested on the Cynosa Chroma, Cynosa Lite, DeathStalker V2 Pro TKL,
-  Joro, Ornata V3 and Ornata V3 X keyboards and the Firefly V2, Firefly V2 Pro, Goliathus Chroma and Goliathus Chroma Extended
-  mousepads. The Cynosa Chroma Pro, the Huntsman Mini, the Ornata V3's other versions and the
+  Joro, Ornata V3 and Ornata V3 X keyboards and the Firefly V2, Firefly V2 Pro, Goliathus
+  Chroma and Goliathus Chroma Extended mousepads. The Cynosa Chroma Pro, the Huntsman Mini, the Ornata V3's other versions and the
   Goliathus Chroma 3XL use the same commands but are untested. An untested one's card has a
   Test it button. Docks get a card too: the Mouse Dock Chroma and Thunderbolt 5 Dock Chroma
   are tested, the Thunderbolt 4 Dock Chroma is not.
@@ -505,7 +505,8 @@ remap. Polling rate, other
 lighting effects, custom DPI values and profiles still need the dongle or a cable. The
 Basilisk V3 Pro, Basilisk V4 HyperSpeed, Basilisk V4 Pro, Naga Pro and Naga V3 Pro have
 battery and DPI stages over Bluetooth so far. The Basilisk V3 Pro 35K, Basilisk X HyperSpeed,
-Cobra Pro, Naga V2 HyperSpeed and Orochi V2 have only the battery. MacRazer asks for Bluetooth access the first time it finds the mouse there.
+Cobra Pro, Naga V2 HyperSpeed and Orochi V2 have only the battery. MacRazer asks for
+Bluetooth access the first time it finds the mouse there.
 
 Other models are a plain pointer over Bluetooth, so MacRazer can't read or change anything.
 If your mouse has a mode switch, set it to 2.4 GHz. MacRazer tells you when it sees your

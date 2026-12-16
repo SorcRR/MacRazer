@@ -1051,6 +1051,7 @@ final class RazerDevicesTests: XCTestCase {
         // lighting passed on 0.11.0, see testMiceFromTheMidNovemberReports; its zones stay below.)
         XCTAssertEqual(RazerDevices.support(pid: 0x0096), .full)
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x0096))
+        XCTAssertEqual(RazerDevices.confirmedBrightnessLeds(pid: 0x0096), [Razer.scrollLed, Razer.leftSideLed])
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x0096), [Razer.scrollLed, Razer.leftSideLed])
         XCTAssertEqual(DeviceProbe.effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: 0x006C)).map(\.name),
                        ["RIGHT_SIDE", "LEFT_SIDE"])

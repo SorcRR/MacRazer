@@ -1007,8 +1007,8 @@ enum RazerDevices {
         // red to each and dims the side grid too.
         // That test (0.13.0, 2026-12-15, no Razer software running, no credit given) passed in full:
         // SCROLL and LEFT_SIDE both dimmed and came back, and the red, sent to each zone, showed.
-        // So lighting is on. The slider writes SCROLL, and the side grid through `effectZones`.
-        .init(pid: 0x0096, name: "Razer Naga X", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // So lighting is on, and the slider writes both.
+        .init(pid: 0x0096, name: "Razer Naga X", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, extraBrightnessLeds: [Razer.leftSideLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Mamba 2015 Wireless on its charging dock (in-app report on 0.10.0, firmware v1.0,
         // 2026-11-27, no credit given; the device calls itself "Razer Mamba Dock"): battery
         // (charging read included), DPI and polling passed with 0x1f, and every id answers.
