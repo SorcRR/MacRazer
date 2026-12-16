@@ -24,6 +24,8 @@ expect rough edges until 1.0.
   the mouse's DPI stages. Both passed a Bluetooth test.
 - **Naga X: lighting.** Colour, effects and brightness now reach the scroll wheel and the side
   buttons. A device test passed on both.
+- **Pro Click V2 Vertical Edition: lighting confirmed.** Its colour passed device tests on the
+  cable and the dongle, so everything MacRazer offers for this mouse is now verified (#251).
 - **DeathStalker V2 Pro TKL keyboard, on its dongle.** It now gets a card under Other Razer
   devices, with colour, effect and brightness. MacRazer used to take it for a mouse.
 - **Cobra Pro over Bluetooth: side buttons that went dead can be reset.** Razer Synapse can
