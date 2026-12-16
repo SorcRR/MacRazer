@@ -1053,7 +1053,7 @@ enum RazerDevices {
         // the dim and the red on LOGO and SCROLL. Its receiver passed the same day. So lighting
         // was offered again, unverified until a test on slot 2 passed.
         // 2026-12-15, 0.13.0 (firmware v1.4, slot 2 active, no credit given): it passed, on the
-        // cable and twice over the receiver. The dim and the red showed with writes naming slot
+        // cable and twice over the receiver, within an hour, so likely one owner. The dim and the red showed with writes naming slot
         // 2, where the first report's, naming slot 1, didn't. So the app's lighting names the
         // slot in use too (`lightsInActiveSlot`). DPI keeps VARSTORE, per the read above.
         .init(pid: 0x0073, name: "Razer Mamba Wireless (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),

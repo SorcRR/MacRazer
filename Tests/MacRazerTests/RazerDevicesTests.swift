@@ -522,6 +522,9 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.isBluetoothModel(vendorID: 0x068E, productID: 0x00E4))
         XCTAssertTrue(RazerDevices.isBluetoothModel(vendorID: 0x1532, productID: 0x0095))
         XCTAssertTrue(RazerDevices.isBluetoothModel(vendorID: 0x1532, productID: 0x0082))
+        for pid in [0x00AC, 0x00B5] {
+            XCTAssertTrue(RazerDevices.isBluetoothModel(vendorID: 0x068E, productID: pid))
+        }
     }
 
     /// Their Bluetooth tests passed battery and DPI. The red wasn't tried, so lighting waits.
