@@ -16,11 +16,16 @@ expect rough edges until 1.0.
   don't take the commands MacRazer sends, so lighting stays hidden.
 - **Naga Pro over Bluetooth.** Battery and DPI passed a Bluetooth test. Lighting stays hidden
   until a test shows the colour reaching every light.
-- **Basilisk V4 Pro, Basilisk X HyperSpeed and Orochi V2 over Bluetooth.** Battery passed a
-  Bluetooth test on each. Changing DPI waits for a test, and so does the Basilisk V4 Pro's
-  lighting.
+- **Basilisk V3 Pro and Basilisk V4 Pro over Bluetooth.** Battery and DPI passed a Bluetooth
+  test on each. Lighting stays hidden until a test shows the colour.
+- **Basilisk X HyperSpeed, Naga V2 HyperSpeed and Orochi V2 over Bluetooth.** Battery passed a
+  Bluetooth test on each. Changing DPI waits for a test.
 - **Naga V3 Pro and Basilisk V4 HyperSpeed over Bluetooth: DPI.** You can now switch between
   the mouse's DPI stages. Both passed a Bluetooth test.
+- **Naga X: lighting.** Colour, effects and brightness now reach the scroll wheel and the side
+  buttons. A device test passed on both.
+- **DeathStalker V2 Pro TKL keyboard, on its dongle.** It now gets a card under Other Razer
+  devices, with colour, effect and brightness. MacRazer used to take it for a mouse.
 - **Cobra Pro over Bluetooth: side buttons that went dead can be reset.** Razer Synapse can
   leave the side buttons switched off in the mouse's own memory. Configure Buttons now spots
   that on the Cobra Pro and offers to put Back and Forward back.
@@ -44,6 +49,9 @@ expect rough edges until 1.0.
 - **Cobra HyperSpeed: brightness now reaches the light underneath.** The slider only moved the
   logo, so the light underneath stayed lit even at 0. Now both follow it, on the cable, the
   dongle and Bluetooth. Move the slider once after updating to bring them level.
+- **Mamba Wireless: lighting on every onboard profile.** Colour and brightness always went to
+  the mouse's first profile, so nothing changed while another was in use. They now go to the
+  one in use, on the cable and the receiver. Three tests on the second profile passed.
 - **Bluetooth lighting test.** On mice like the Naga Pro, the test skipped its colour check
   because of a light the mouse doesn't have. It now runs.
 - **Bluetooth test reports include all of the mouse's DPI stages.** They were cut off after the
