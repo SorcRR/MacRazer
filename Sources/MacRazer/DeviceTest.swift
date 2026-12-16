@@ -1074,9 +1074,9 @@ enum DeviceTestSteps {
     /// (`RazerDevices.confirmedBrightnessLeds`) count toward `restored`. A zero answer is
     /// normally left alone: the Lancehead's 0x0A echoes a read back as zero, and a restore to
     /// that would turn a lit underglow off.
-    /// When every light found is off, they come on first, or the dim would show nothing. A
-    /// zone that reads zero then joins them if its row confirms it, or if it also names an
-    /// effect of its own, which an echo never does. All of them end off again.
+    /// A light that is off comes on first, or the dim would show nothing, and ends off again.
+    /// When every light found is off, a zone that reads zero joins them if its row confirms
+    /// it, or if it also names an effect of its own, which an echo never does.
     /// After the red, each zone that took it is asked what it holds. Nothing here reads the
     /// answer: it goes in the report, to tell a red the mouse dropped from one nobody saw.
     static func lighting(_ channel: DeviceProbeChannel, sweep: [DeviceProbe.LEDAnswer]?,
@@ -1203,22 +1203,17 @@ enum DeviceTestSteps {
 
         // Nothing from here to the restore can leave early (every call is `try?`), so the
         // restore always runs once anything has been changed.
-        // Lights that are off would show nothing when dimmed, and the owner would rightly say
-        // no. They are turned on first so the dim can be seen. The restore puts them back off.
-        // A zone that came on has to go off again for `restored`; one that didn't can't fail it.
-        var cameOn: [(String, UInt8, UInt8)] = []
-        if allOff {
-            var raised = false
-            for group in lit + offZones {
-                guard let check = try? DeviceProbe.writeBrightness(channel, raw: 255, led: group.1) else { continue }
-                raised = true
-                if check.confirmed, offZones.contains(where: { $0.1 == group.1 }) { cameOn.append(group) }
-            }
-            if raised { wait(seconds) }
-        }
+        // A light that is off would show nothing when dimmed, and the owner would rightly say
+        // no. It is turned on first so the dim can be seen. The restore puts it back off.
+        // Any light at 0 counts, as a group can read as lit with no light behind it.
         let shown = lit + offZones
-        let required = mustComeBack + cameOn
-        let optional = bestEffort + offZones.filter { zone in !cameOn.contains { $0.1 == zone.1 } }
+        var raised = false
+        for (_, led, raw) in shown where raw == 0 {
+            raised = (try? DeviceProbe.writeBrightness(channel, raw: 255, led: led)) != nil || raised
+        }
+        if raised { wait(seconds) }
+        // An off zone has to read 0 again, whether or not it was seen to come on.
+        let required = mustComeBack + offZones
         var dimmedAny = false
         for (_, led, _) in shown {
             dimmedAny = (try? DeviceProbe.writeBrightness(channel, raw: 0, led: led)) != nil || dimmedAny
@@ -1226,7 +1221,7 @@ enum DeviceTestSteps {
         data.dimShown = dimmedAny
         if dimmedAny { wait(seconds) }
         var allBack = restoreBrightness(channel, required)
-        _ = restoreBrightness(channel, optional)
+        _ = restoreBrightness(channel, bestEffort)
 
         if let restoreEffect {
             for (_, led, _) in shown { _ = try? DeviceProbe.writeBrightness(channel, raw: 255, led: led) }
@@ -1241,7 +1236,7 @@ enum DeviceTestSteps {
             let effectBack = (!fallbacks && turnedRed.isEmpty)
                 || restoreEffects(channel, restoreEffect, own: ownEffect, turnedRed: turnedRed, fallbacks: fallbacks)
             allBack = restoreBrightness(channel, required) && effectBack && allBack
-            _ = restoreBrightness(channel, optional)
+            _ = restoreBrightness(channel, bestEffort)
         }
         data.restored = allBack
 
