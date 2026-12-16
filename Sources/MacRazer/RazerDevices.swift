@@ -337,9 +337,25 @@ enum RazerDevices {
         // It advertises as "BSK V4 PRO" and has Razer's Bluetooth service. Battery passed (60%),
         // and brightness on 0x01, 0x04 and 0x0A answered and dimmed. The red was skipped, as the
         // mouse ran an effect, so lighting stays hidden until the colour is seen on every zone.
-        // DPI was skipped: its stages carry trailing bytes (`BLEProtocol.DPIStageTable`), so it
-        // stays unverified and the app doesn't write it. 35000 as on its dongle.
-        .init(pid: 0x00E4, name: "Razer Basilisk V4 Pro (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // DPI was skipped: its stages carry trailing bytes (`BLEProtocol.DPIStageTable`), so
+        // the app didn't write it. 35000 as on its dongle.
+        // A second report (0.13.0, 2026-12-16, no credit given) passed DPI: the next stage was
+        // selected, read back and put back, with all the trailing bytes zero. The app now sends
+        // those bytes back as they came, so DPI is on. The lights were off (every zone read 0),
+        // so lighting was skipped again.
+        .init(pid: 0x00E4, name: "Razer Basilisk V4 Pro (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Basilisk V3 Pro over Bluetooth (in-app report on 0.13.0, 2026-12-16, no credit given).
+        // It advertises as "BSK V3 PRO". Battery (100%) and DPI passed: the next stage was
+        // selected, read back and put back. Brightness answered on 0x01, 0x04 and 0x0A, and the
+        // owner saw it dim. The red was skipped, as the mouse ran an effect, so lighting stays
+        // hidden until the colour is seen on every zone. 30000 as on its dongle.
+        .init(pid: 0x00AC, name: "Razer Basilisk V3 Pro (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Naga V2 HyperSpeed over Bluetooth (in-app report on 0.13.0, 2026-12-15, no credit
+        // given). It advertises as "Naga V2 HS". Battery passed (34%). DPI was skipped: its stages
+        // carry trailing bytes (`BLEProtocol.DPIStageTable`), so it stays unverified and the app
+        // doesn't write it. Every lighting read was refused, as over the dongle: no lights. It
+        // runs on an AA cell. 30000 as on its dongle.
+        .init(pid: 0x00B5, name: "Razer Naga V2 HyperSpeed (Bluetooth)", unverified: [.dpi], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
         // Orochi V2 over Bluetooth (in-app report on 0.13.0, 2026-12-12, no credit given). Like the
         // Naga Pro it keeps the USB vendor id 0x1532. Battery passed (100%). Every lighting read
         // is refused (0x05), as over its dongle. DPI was skipped for the same trailing bytes as
@@ -582,9 +598,9 @@ enum RazerDevices {
         // showed over breathing, not over spectrum (one fail, one owner couldn't tell). The
         // zone read answers on 0x0A too, so effects now go there as well. Still unverified.
         // The first report since (0.12.1, firmware v1.0, 2026-12-05, no credit given) passed:
-        // the red showed and the effect came back. One pass with the 0x0A change; it waits
-        // for a second.
-        .init(pid: 0x00C8, name: "Razer Pro Click V2 Vertical Edition", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false, model: RazerDevices.proClickV2Vertical),
+        // the red showed and the effect came back. The second (0.13.0, 2026-12-15, no credit
+        // given) passed too, so lighting is verified here. The cable still waits for its own.
+        .init(pid: 0x00C8, name: "Razer Pro Click V2 Vertical Edition", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false, model: RazerDevices.proClickV2Vertical),
         // Naga Pro over the dongle (#69): battery, DPI and stages, polling, static color and
         // brightness all passed the in-app test with 0x1f. 0xFF and 0x80 time out. It has
         // three lit zones and LOGO, SCROLL and BACKLIGHT all answer brightness (ZERO refuses),
@@ -989,7 +1005,10 @@ enum RazerDevices {
         // A fourth (0.10.0, 2026-11-23) went the other way: SCROLL dimmed, but the red, sent to
         // ZERO_LED alone, didn't show. Its zones are recorded below, so the next test sends the
         // red to each and dims the side grid too.
-        .init(pid: 0x0096, name: "Razer Naga X", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // That test (0.13.0, 2026-12-15, no Razer software running, no credit given) passed in full:
+        // SCROLL and LEFT_SIDE both dimmed and came back, and the red, sent to each zone, showed.
+        // So lighting is on. The slider writes SCROLL, and the side grid through `effectZones`.
+        .init(pid: 0x0096, name: "Razer Naga X", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Mamba 2015 Wireless on its charging dock (in-app report on 0.10.0, firmware v1.0,
         // 2026-11-27, no credit given; the device calls itself "Razer Mamba Dock"): battery
         // (charging read included), DPI and polling passed with 0x1f, and every id answers.
@@ -1032,17 +1051,18 @@ enum RazerDevices {
         // lighting misses again on slot 2, the slot isn't the cause. 16000 is the vendor spec.
         // 2026-12-09, 0.12.1 (firmware v1.4, slot 1 active, no credit given): lighting passed,
         // the dim and the red on LOGO and SCROLL. Its receiver passed the same day. So lighting
-        // is offered again, still unverified until a test on slot 2 passes. The app keeps
-        // writing VARSTORE, as it did in the passing tests, and is not in `lightsInActiveSlot`:
-        // the DPI read above suggests VARSTORE already reaches the profile in use here, and a
-        // write naming slot 2 is untested. The device test still names the slot in use.
-        .init(pid: 0x0073, name: "Razer Mamba Wireless (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // was offered again, unverified until a test on slot 2 passed.
+        // 2026-12-15, 0.13.0 (firmware v1.4, slot 2 active, no credit given): it passed, on the
+        // cable and twice over the receiver. The dim and the red showed with writes naming slot
+        // 2, where the first report's, naming slot 1, didn't. So the app's lighting names the
+        // slot in use too (`lightsInActiveSlot`). DPI keeps VARSTORE, per the read above.
+        .init(pid: 0x0073, name: "Razer Mamba Wireless (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its receiver (0x0072), first from OpenRazer's ids alone. 0x3f is OpenRazer's id for
         // both its links. 2026-12-09, 0.12.1 (firmware v1.4, slot 1 active, no Razer software,
         // no credit given): battery, DPI and polling passed with 0x3f, and LOGO and SCROLL
-        // dimmed and turned red. Lighting is offered as on its cable, and stays unverified
-        // until a test on another onboard slot passes.
-        .init(pid: 0x0072, name: "Razer Mamba Wireless (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 16000, transactionId: 0x3f, matrixTransactionId: 0x3f, extraBrightnessLeds: [Razer.scrollLed], connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // dimmed and turned red. Two tests on slot 2 passed on 2026-12-15 (see the cable),
+        // so lighting is verified and goes to the slot in use.
+        .init(pid: 0x0072, name: "Razer Mamba Wireless (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 16000, transactionId: 0x3f, matrixTransactionId: 0x3f, extraBrightnessLeds: [Razer.scrollLed], connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Mamba HyperFlux (one 0.10.0 report on firmware v1.0, 2026-11-28, no credit given):
         // the mouse has no battery, it runs on power from its Firefly HyperFlux mat, and the
         // mat is the USB device, so it shows up like a wired mouse. Battery reads answer 0%
@@ -1595,13 +1615,12 @@ enum RazerDevices {
     static let testsInActiveSlot: Set<Int> = [0x0067, 0x0072, 0x0073, 0x0088, 0x0099]
 
     /// Models whose lighting the app itself reads and writes on the active onboard slot. Naga
-    /// Trinity: both reports with slot 2 active saw no change from writes to slot 1. The Mamba
-    /// Wireless isn't here: its lighting passed with VARSTORE on slot 1, and its DPI read
-    /// suggests VARSTORE already reaches the profile in use, so a write naming slot 2 would be
-    /// the untested one. Add it only if a device test on slot 2 passes and VARSTORE didn't.
+    /// Trinity: both reports with slot 2 active saw no change from writes to slot 1. Mamba
+    /// Wireless (both links): with slot 2 active, writes to slot 1 missed (2026-11-28) and
+    /// writes to slot 2 passed three times (2026-12-15).
     /// The Basilisk Ultimate (dongle) isn't here either, since its lighting is still hidden.
     /// Basilisk V3: see `dpiInActiveSlot`.
-    static let lightsInActiveSlot: Set<Int> = [0x0067, 0x0099]
+    static let lightsInActiveSlot: Set<Int> = [0x0067, 0x0072, 0x0073, 0x0099]
 
     /// Models whose DPI and DPI stages the app itself reads and writes on the active onboard
     /// slot, as `lightsInActiveSlot` does for lighting. Basilisk V3 (Mat, 2026-12-10, firmware

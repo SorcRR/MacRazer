@@ -110,6 +110,15 @@ enum RazerAccessories {
         .init(pid: 0x02CD, name: "Razer Joro", kind: .keyboard, verified: true, transactionId: 0x1F,
               effectLed: Razer.zeroLed, brightnessLed: Razer.backlightLed,
               untestedEffects: [.breathing, .spectrum, .wave, .off]),
+        // DeathStalker V2 Pro TKL on its dongle, from a 0.13.0 report (firmware v1.5,
+        // 2026-12-14, no credit given). Not in the table before, so the app tested it as a
+        // mouse: brightness answered on BACKLIGHT and ZERO, dimmed and came back, and a static
+        // red on ZERO_LED landed. It answers 0xFF and 0x80 only; 0x1F and 0x3F get nothing.
+        // Its cable and Bluetooth product ids aren't known here. The other effects haven't
+        // been seen yet.
+        .init(pid: 0x0296, name: "Razer DeathStalker V2 Pro TKL", kind: .keyboard, verified: true, transactionId: 0xFF,
+              effectLed: Razer.zeroLed, brightnessLed: Razer.backlightLed,
+              untestedEffects: [.breathing, .spectrum, .wave, .off]),
 
         // Mousepads (OpenRazer `razeraccessory_driver.c`): effects on ZERO_LED.
         //

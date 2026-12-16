@@ -321,10 +321,8 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.support(pid: 0x00B2), .full, "polling_rate2 passed in a later report")
         XCTAssertTrue(RazerDevices.usesPollingRate2(pid: 0x00B2))
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x00B2), [.battery, .lighting])
-        for pid in [0x0096, 0x0046] {
-            XCTAssertEqual(RazerDevices.unverified(pid: pid), [.lighting], String(format: "0x%04X", pid))
-            XCTAssertFalse(RazerDevices.hasLighting(pid: pid))
-        }
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x0046), [.lighting])
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x0046))
         // DeathAdder V2: its lighting passed, on LOGO and SCROLL.
         XCTAssertEqual(RazerDevices.support(pid: 0x0084), .full, "DeathAdder V2")
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x0084))
@@ -505,10 +503,10 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.writesDPI(pid: 0x00EC))
     }
 
-    /// Bluetooth tests confirmed the battery on these three. Their DPI stages carry bytes the
+    /// Bluetooth tests confirmed the battery on these. Their DPI stages carry bytes the
     /// test wouldn't write, so the app doesn't write them either.
     func testBluetoothRowsWithOnlyTheirBattery() {
-        for (pid, dongle) in [(0x00E4, 0x00E3), (0x0095, 0x0094), (0x0082, 0x0083)] {
+        for (pid, dongle) in [(0x00B5, 0x00B4), (0x0095, 0x0094), (0x0082, 0x0083)] {
             XCTAssertEqual(RazerDevices.connection(pid: pid), .bluetooth)
             XCTAssertTrue(RazerDevices.hasBattery(pid: pid))
             XCTAssertFalse(RazerDevices.hasLighting(pid: pid))
@@ -518,12 +516,26 @@ final class RazerDevicesTests: XCTestCase {
             XCTAssertEqual(RazerDevices.canCharge(pid: pid), RazerDevices.canCharge(pid: dongle))
             XCTAssertEqual(RazerDevices.notOnMouse(pid: pid), RazerDevices.notOnMouse(pid: dongle))
         }
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x00E4), [.dpi, .lighting])
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00B5), [.dpi], "no lights to test")
         XCTAssertEqual(RazerDevices.unverified(pid: 0x0095), [.dpi], "no lights to test")
         XCTAssertEqual(RazerDevices.unverified(pid: 0x0082), [.dpi], "no lights to test")
         XCTAssertTrue(RazerDevices.isBluetoothModel(vendorID: 0x068E, productID: 0x00E4))
         XCTAssertTrue(RazerDevices.isBluetoothModel(vendorID: 0x1532, productID: 0x0095))
         XCTAssertTrue(RazerDevices.isBluetoothModel(vendorID: 0x1532, productID: 0x0082))
+    }
+
+    /// Their Bluetooth tests passed battery and DPI. The red wasn't tried, so lighting waits.
+    func testBasiliskProsBluetooth() {
+        for (pid, dongle) in [(0x00E4, 0x00E3), (0x00AC, 0x00AB)] {
+            XCTAssertEqual(RazerDevices.connection(pid: pid), .bluetooth)
+            XCTAssertTrue(RazerDevices.hasBattery(pid: pid))
+            XCTAssertTrue(RazerDevices.writesDPI(pid: pid))
+            XCTAssertFalse(RazerDevices.hasLighting(pid: pid))
+            XCTAssertEqual(RazerDevices.unverified(pid: pid), [.lighting])
+            XCTAssertFalse(RazerDevices.supportsStageEditing(pid: pid))
+            XCTAssertEqual(RazerDevices.maxDPI(pid: pid), RazerDevices.maxDPI(pid: dongle))
+            XCTAssertEqual(RazerDevices.model(pid: pid), RazerDevices.model(pid: dongle))
+        }
     }
 
     /// Its Bluetooth test passed battery and DPI. The red wasn't tried, so lighting waits.
@@ -758,25 +770,25 @@ final class RazerDevicesTests: XCTestCase {
     }
 
     /// The Mamba Wireless on its cable: lighting missed on slot 2 (2026-11-28), then passed on
-    /// slot 1 (2026-12-09). So it's offered, still unverified, and the app keeps VARSTORE.
+    /// slot 1 (2026-12-09), then on slot 2 with writes naming it (2026-12-15).
     func testMambaWirelessCable() {
         XCTAssertEqual(RazerDevices.connection(pid: 0x0073), .wired)
         XCTAssertTrue(RazerDevices.hasBattery(pid: 0x0073))
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x0073), [.lighting])
+        XCTAssertEqual(RazerDevices.support(pid: 0x0073), .full)
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x0073))
         XCTAssertEqual(RazerDevices.effectLeds(pid: 0x0073), [0x00, 0x04, 0x01])
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x0073), [Razer.logoLed, Razer.scrollLed])
         XCTAssertTrue(RazerDevices.testsInActiveSlot.contains(0x0073))
-        XCTAssertFalse(RazerDevices.lightsInActiveSlot.contains(0x0073), "the app keeps VARSTORE")
-        // Its receiver passed battery, DPI, polling and lighting on slot 1 (2026-12-09).
+        XCTAssertTrue(RazerDevices.lightsInActiveSlot.contains(0x0073))
+        XCTAssertFalse(RazerDevices.dpiInActiveSlot.contains(0x0073), "its DPI passed with VARSTORE")
+        // Its receiver passed the same, on both slots.
         XCTAssertEqual(RazerDevices.connection(pid: 0x0072), .wirelessDongle)
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x0072), [.lighting])
+        XCTAssertEqual(RazerDevices.support(pid: 0x0072), .full)
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x0072))
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x0072), [Razer.logoLed, Razer.scrollLed])
         XCTAssertTrue(RazerDevices.testsInActiveSlot.contains(0x0072))
-        XCTAssertFalse(RazerDevices.lightsInActiveSlot.contains(0x0072), "the app keeps VARSTORE")
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0073).map(\.connection), [.wirelessDongle])
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0073).first?.missing, [.lighting])
+        XCTAssertTrue(RazerDevices.lightsInActiveSlot.contains(0x0072))
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0073), [])
     }
 
     /// The reports of 2026-11-11 and 11-12.
@@ -884,7 +896,7 @@ final class RazerDevicesTests: XCTestCase {
     /// The Bluetooth Cobra HyperSpeed is the same mouse as the dongle one: same LED for
     /// brightness (verified over BLE: LOGO answers, SCROLL refuses) and same discharge curve.
     func testBluetoothCobraHyperSpeed() {
-        XCTAssertEqual(RazerDevices.bluetoothPIDs, [0x0082, 0x0092, 0x0095, 0x00B1, 0x00BA, 0x00CE, 0x00DC, 0x00E4, 0x00E9, 0x00EC])
+        XCTAssertEqual(RazerDevices.bluetoothPIDs, [0x0082, 0x0092, 0x0095, 0x00AC, 0x00B1, 0x00B5, 0x00BA, 0x00CE, 0x00DC, 0x00E4, 0x00E9, 0x00EC])
         XCTAssertEqual(RazerDevices.bluetoothModelNames, ["Razer Cobra HyperSpeed", "Razer Basilisk V3 X HyperSpeed"],
                        "user-facing text names the model, not the link")
         XCTAssertEqual(RazerDevices.brightnessLed(pid: 0x00DC), Razer.logoLed)
@@ -1028,10 +1040,12 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.support(pid: 0x0064), .full)
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x0064))
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x0064), [.battery])
-        // Naga X: still waiting, but the test now reaches its side light. (The Mamba Elite's
+        // Naga X: passed once the test reached its side light (2026-12-15). It has no logo, so
+        // the slider moves the scroll wheel and the side grid. (The Mamba Elite's
         // lighting passed on 0.11.0, see testMiceFromTheMidNovemberReports; its zones stay below.)
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x0096), [.lighting])
-        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x0096))
+        XCTAssertEqual(RazerDevices.support(pid: 0x0096), .full)
+        XCTAssertTrue(RazerDevices.hasLighting(pid: 0x0096))
+        XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x0096), [Razer.scrollLed, Razer.leftSideLed])
         XCTAssertEqual(DeviceProbe.effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: 0x006C)).map(\.name),
                        ["RIGHT_SIDE", "LEFT_SIDE"])
         XCTAssertEqual(DeviceProbe.effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: 0x0096)).map(\.name),
@@ -1056,11 +1070,12 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x00CC))
         XCTAssertEqual(RazerDevices.unverified(pid: 0x00CC), [])
         // Pro Click V2 Vertical: red on 0x00 alone didn't show over spectrum, so effects
-        // go to 0x0A too, on the cable and the dongle. Lighting still waits.
+        // go to 0x0A too, on the cable and the dongle. Two passes since verify the dongle.
         for pid in [0x00C7, 0x00C8] {
             XCTAssertEqual(RazerDevices.effectLeds(pid: pid), [Razer.zeroLed, Razer.underglowLed])
-            XCTAssertEqual(RazerDevices.unverified(pid: pid), [.lighting])
         }
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00C7), [.lighting])
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00C8), [])
     }
 
     /// The reports of 2026-12-06 and 12-07.
