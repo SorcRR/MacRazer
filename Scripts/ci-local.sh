@@ -26,6 +26,10 @@ step "Test the release-notes drafter"
 step "Check changelog structure"
 ./Tests/Scripts/changelog-test.sh
 
+step "Check nothing ticks with nobody looking"
+./Tests/Scripts/idle-check-test.sh
+Scripts/idle-check.sh
+
 step "Build"
 swift build
 

@@ -335,6 +335,12 @@ struct SettingsView: View {
         settingsGroup("Scrolling") {
             reverseScrollingRow
         }
+        // Hidden for a connected mouse with no lights MacRazer can dim.
+        if !controller.connected || (controller.deviceHasLighting && controller.lightHasBrightness) {
+            settingsGroup("Lighting") {
+                lightsOffWithDisplayRow
+            }
+        }
         settingsGroup("Menu bar and sounds") {
             // Hidden rather than disabled for a mouse with no battery: there is no
             // percentage to show, so the switch would be a promise about nothing.
@@ -451,6 +457,21 @@ struct SettingsView: View {
                 Button("Approve MacRazer in Login Items…") { launchAtLogin.openLoginItemsSettings() }
                     .buttonStyle(.plain).font(.system(size: 11))
                     .foregroundStyle(Color.razerGreenText)
+            }
+        }
+    }
+
+    private var lightsOffWithDisplayRow: some View {
+        settingRow(
+            symbol: "moon.fill", tint: Color(nsColor: .systemIndigo),
+            title: "Turn off mouse lights with the display",
+            detail: "When the display sleeps, the mouse's lights go off. They come back at the same brightness when it wakes.",
+            isOn: Binding(get: { controller.lightsOffWithDisplay },
+                          set: { controller.lightsOffWithDisplay = $0 })
+        ) {
+            if controller.lightsOffWithDisplay && controller.lightsOffWakesDisplay {
+                sectionNote("Paused: on this Mac, turning the lights off woke the display. "
+                            + "It is tried again the next time MacRazer starts.", color: .batteryMid)
             }
         }
     }

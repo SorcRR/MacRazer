@@ -48,6 +48,15 @@ final class LightingSlotTests: XCTestCase {
                        red.map { Array($0.arguments.dropFirst()) }, "only the slot changes")
     }
 
+    /// Its lighting follows the slot in use, on both links. Its DPI doesn't (`DPISlotTests`).
+    func testMambaWirelessLightingFollowsTheSlot() throws {
+        for pid in [0x0072, 0x0073] {
+            let mouse = SlotTransport(productID: pid, slotRead: .success(2))
+            try MouseController.writeBrightness(128, to: mouse)
+            XCTAssertEqual(mouse.lighting.map { Array($0.arguments.prefix(2)) }, [[2, Razer.logoLed], [2, Razer.scrollLed]])
+        }
+    }
+
     func testARefusedOrOddSlotReadMeansSlotOne() throws {
         for answer: Result<UInt8, HIDDevice.HIDError> in [.failure(.notSupported), .failure(.commandFailed), .success(0)] {
             let mouse = SlotTransport(productID: trinity, slotRead: answer)
@@ -72,7 +81,8 @@ final class LightingSlotTests: XCTestCase {
 
     /// A model whose lighting follows the slot must have a test that does too.
     func testTheDeviceTestFollowsTheSameSlot() {
-        XCTAssertEqual(RazerDevices.lightsInActiveSlot, [trinity])
+        XCTAssertEqual(RazerDevices.lightsInActiveSlot, [trinity, 0x0072, 0x0073, 0x0099])
         XCTAssertTrue(RazerDevices.lightsInActiveSlot.isSubset(of: RazerDevices.testsInActiveSlot))
+        XCTAssertTrue(RazerDevices.dpiInActiveSlot.isSubset(of: RazerDevices.testsInActiveSlot))
     }
 }

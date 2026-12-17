@@ -90,6 +90,12 @@ enum DeviceProbe {
         effectZoneGroups.filter { effectLeds.contains($0.led) }
     }
 
+    /// The `effectZoneGroups` the lighting test dims on a mouse: its effect zones, and any its
+    /// row gives brightness of its own (the Cobra HyperSpeed's underglow).
+    static func zoneGroups(pid: Int?) -> [(name: String, led: UInt8)] {
+        effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: pid) + RazerDevices.brightnessLeds(pid: pid))
+    }
+
     /// One HID interface a device exposes, as the device test reports it. No location or
     /// serial: nothing here identifies a particular unit or Mac.
     struct Interface: Codable, Equatable {
@@ -180,6 +186,34 @@ enum DeviceProbe {
                           readBack: try readPollingRate(channel, usesPollingRate2: usesPollingRate2))
     }
 
+    // MARK: - Power
+
+    /// In seconds, as the mouse holds it, in range or not.
+    static func readIdleTime(_ channel: DeviceProbeChannel) throws -> Reading<Int> {
+        let response = try channel.sendWithRetry(RazerCommands.getIdleTime(), attempts: attempts)
+        return Reading(value: RazerCommands.parseIdleTime(response), response: response)
+    }
+
+    /// Sets the idle time and reads it back. The popover writes through here too
+    /// (`MouseController.setSleepTimeout`), so both paths stay one.
+    static func writeIdleTime(_ channel: DeviceProbeChannel, seconds: Int) throws -> WriteCheck<Int> {
+        let set = try channel.sendWithRetry(RazerCommands.setIdleTime(seconds: seconds), attempts: attempts)
+        return WriteCheck(requested: seconds, setResponse: set, readBack: try readIdleTime(channel))
+    }
+
+    /// In percent, as the byte rounds to it.
+    static func readLowBatteryThreshold(_ channel: DeviceProbeChannel) throws -> Reading<Int> {
+        let response = try channel.sendWithRetry(RazerCommands.getLowBatteryThreshold(), attempts: attempts)
+        return Reading(value: RazerCommands.parseLowBatteryThreshold(response), response: response)
+    }
+
+    /// Sets the threshold and reads it back. Every whole percent in
+    /// `RazerCommands.lowBatteryThresholdRange` reads back as itself, so `confirmed` is exact.
+    static func writeLowBatteryThreshold(_ channel: DeviceProbeChannel, percent: Int) throws -> WriteCheck<Int> {
+        let set = try channel.sendWithRetry(RazerCommands.setLowBatteryThreshold(percent: percent), attempts: attempts)
+        return WriteCheck(requested: percent, setResponse: set, readBack: try readLowBatteryThreshold(channel))
+    }
+
     // MARK: - Lighting
 
     /// Asks every LED group for its brightness, and keeps going past refusals.
@@ -188,8 +222,9 @@ enum DeviceProbe {
     /// deterministic, the same answer every time. Retrying turns a sweep on a model where three
     /// groups refuse into nine round trips and most of a second of pure backoff, in a probe
     /// whose whole job is to report which group answered.
-    static func brightnessSweep(_ channel: DeviceProbeChannel) -> [LEDAnswer] {
-        ledGroups.map { group in
+    static func brightnessSweep(_ channel: DeviceProbeChannel,
+                                groups: [(name: String, led: UInt8)] = ledGroups) -> [LEDAnswer] {
+        groups.map { group in
             let result = Result {
                 let response = try channel.send(RazerCommands.getBrightness(led: group.led))
                 return Reading(value: response.arguments[2], response: response)

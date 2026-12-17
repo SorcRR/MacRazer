@@ -138,7 +138,9 @@ final class HIDDevice {
     /// mouse's own pointer interface has it as the primary usage, as on the Cobra HyperSpeed
     /// (the capture in `HIDDeviceSelectionTests`) and as `HIDDeviceSelection` already assumes
     /// when it ranks devices. Product lines that are never mice are dropped by name on top,
-    /// for a keyboard or keypad that still gets through.
+    /// for a keyboard or keypad that still gets through, and so is any accessory MacRazer
+    /// lights (`HIDDeviceSelection.listsAsMouse`). A mouse on Bluetooth isn't plugged in, even
+    /// one that keeps the USB vendor id there (the Naga Pro).
     static func razerMice() -> [USBMouse] {
         var seen = Set<Int>()
         return devices(matching: [
@@ -146,9 +148,10 @@ final class HIDDevice {
             kIOHIDPrimaryUsagePageKey as String: kHIDPage_GenericDesktop,
             kIOHIDPrimaryUsageKey as String: kHIDUsage_GD_Mouse,
         ])
+        .filter { !(strProp($0, kIOHIDTransportKey) ?? "").localizedCaseInsensitiveContains("Bluetooth") }
         .map { USBMouse(pid: productID(of: $0), name: productName(of: $0)) }
         .sorted { $0.pid < $1.pid }
-        .filter { HIDDeviceSelection.couldBeMouse(productName: $0.name) && seen.insert($0.pid).inserted }
+        .filter { HIDDeviceSelection.listsAsMouse(pid: $0.pid, productName: $0.name) && seen.insert($0.pid).inserted }
     }
 
     /// Razer mouse model keywords — used to recognise a Bluetooth-connected Razer mouse, which
@@ -202,9 +205,9 @@ final class HIDDevice {
 
     /// Whether a Bluetooth HID mouse is a Razer one, and one we can control. Control needs
     /// the exact Bluetooth vendor and product id (a name match could be another model on the
-    /// same service). Razer's Bluetooth vendor id alone is enough to recognise one, whatever
-    /// its name: the Pro Click V2 Vertical Edition calls itself "PCV2 Ver" (#35). Without it,
-    /// the name.
+    /// same service). Either of Razer's vendor ids (`BLEProtocol.razerVendorIds`) is enough to
+    /// recognise one, whatever its name: the Pro Click V2 Vertical Edition calls itself
+    /// "PCV2 Ver" (#35). Without one, the name.
     ///
     /// A Razer keyboard on Bluetooth has the same vendor id and may carry a pointer collection,
     /// so a PID the registry doesn't know also needs a name no keyboard line uses
@@ -213,10 +216,10 @@ final class HIDDevice {
     /// keyboard collection first.
     static func classifyBluetoothMouse(vendorID: Int?, productID: Int?, name: String,
                                        primaryUsageIsMouse: Bool = true) -> BluetoothMouse? {
-        if vendorID == BLEProtocol.vendorId {
-            if let pid = productID, RazerDevices.bluetoothPIDs.contains(pid) {
-                return BluetoothMouse(name: name, controllablePID: pid)
-            }
+        if RazerDevices.isBluetoothModel(vendorID: vendorID, productID: productID) {
+            return BluetoothMouse(name: name, controllablePID: productID)
+        }
+        if let vendorID, BLEProtocol.razerVendorIds.contains(vendorID) {
             let lower = name.lowercased()
             guard HIDDeviceSelection.couldBeMouse(productName: name),
                   primaryUsageIsMouse || razerMouseKeywords.contains(where: { lower.contains($0) }) else { return nil }
@@ -251,12 +254,12 @@ final class HIDDevice {
         .filter { seen.insert($0.pid).inserted }
     }
 
-    /// A mouse `classifyBluetoothMouse` recognises, but only under Razer's Bluetooth vendor
-    /// ID: a mouse matched by name alone carries another vendor's product ID, which says
-    /// nothing about the model.
+    /// A mouse `classifyBluetoothMouse` recognises, but only under one of Razer's vendor IDs
+    /// (`BLEProtocol.razerVendorIds`): a mouse matched by name alone carries another vendor's
+    /// product ID, which says nothing about the model.
     static func bluetoothProduct(vendorID: Int?, productID: Int?, name: String,
                                  primaryUsageIsMouse: Bool = true) -> BluetoothProduct? {
-        guard vendorID == BLEProtocol.vendorId, let productID,
+        guard let vendorID, BLEProtocol.razerVendorIds.contains(vendorID), let productID,
               classifyBluetoothMouse(vendorID: vendorID, productID: productID, name: name,
                                      primaryUsageIsMouse: primaryUsageIsMouse) != nil else { return nil }
         return BluetoothProduct(pid: productID, name: name)
@@ -381,22 +384,24 @@ final class HIDDevice {
 
     /// For a mouse whose protocol is a guess (`RazerDevices.guessesProtocol`): when the
     /// interface `opened` doesn't hear its id, tries the other transaction ids on it, then
-    /// every id on the mouse's other interfaces that can carry the control report. The first
-    /// that is heard is used from then on: the id through `RazerDevices.learnTransactionId`
-    /// for this plug-in, the interface for as long as the mouse stays plugged in. Returns the
+    /// every id on the mouse's other interfaces that can carry the control report. A verified
+    /// mouse on a cable tries only its own id on its other interfaces
+    /// (`RazerDevices.searchesInterfaces`). The first that is heard is used from then on: the
+    /// id through `RazerDevices.learnTransactionId` for this plug-in, the interface for as
+    /// long as the mouse stays plugged in. Returns the
     /// device to use, which is `opened` unless another interface answered (then `opened` is
     /// closed), and whether a read on it was heard: nil when none was sent.
     ///
     /// Without this an unknown wired mouse on another id (#139, a Lancehead Tournament
     /// Edition) showed up on plug-in, timed out on every read and dropped to Offline after
-    /// the first two polls. A verified mouse skips all of it: its id is known to work, so
-    /// silence there means asleep. Costs one read when the mouse answers, as it does on
-    /// every reopen once the right id is learned. A search that found nothing isn't run
+    /// the first two polls. A verified wireless mouse skips all of it: its id is known to
+    /// work, so silence there means asleep. Costs one read when the mouse answers, as it
+    /// does on every reopen once the right id is learned. A search that found nothing isn't run
     /// again until `LinkSearch.retryDelay` has passed: a mouse nothing answers on reopens on
     /// every poll, and the full search there would hold up the queue for seconds each time.
     static func findAnsweringLink(_ opened: HIDDevice) -> (device: HIDDevice, heard: Bool?) {
         let pid = opened.productID
-        guard RazerDevices.guessesProtocol(pid: pid) else { return (opened, nil) }
+        guard RazerDevices.searchesInterfaces(pid: pid) else { return (opened, nil) }
         let pickID = opened.registryID
         var before = searched.withLock { $0[pickID] }
         // Another interface answered on this plug-in: go straight there.
@@ -429,8 +434,9 @@ final class HIDDevice {
 
         let others = otherControlInterfaces(of: opened).compactMap { try? open($0, as: "fallback interface") }
         let links = [opened] + others
+        let ids = LinkSearch.ids(guessing: RazerDevices.guessesProtocol(pid: pid), current: current)
         let found = LinkSearch.firstHeard(links: links.indices.map { $0 },
-                                          ids: DeviceProbe.transactionCandidates(preferred: current), current: current,
+                                          ids: ids, current: current,
                                           acceptsRefusal: RazerDevices.connection(pid: pid) != .wirelessDongle,
                                           skipping: (0, current)) { result(links[$0], $1) }
         let winner = found.map { links[$0.link] }
@@ -605,6 +611,7 @@ final class HIDDevice {
         // Re-read while the device reports BUSY, hands back a short/stale/mismatched
         // report, or hasn't written a response yet.
         var lastProblem = HIDError.timeout
+        // idle: at most five short re-reads, only while a command is waiting for its answer.
         for busyAttempt in 0..<5 {
             var inBuf = [UInt8](repeating: 0, count: RazerReport.wireSize)
             var inLen = inBuf.count

@@ -14,7 +14,7 @@ import Foundation
 /// when they turned on recording them, and then only as key codes (`ButtonsData.keys`). The
 /// DPI button check keeps the mouse's own raw messages, but of a keyboard report only F13 to F20.
 struct DeviceReport: Codable, Equatable {
-    static let currentSchema = 8
+    static let currentSchema = 9
 
     var schemaVersion = DeviceReport.currentSchema
     var appVersion: String
@@ -37,6 +37,9 @@ struct DeviceReport: Codable, Equatable {
     var bluetooth: BluetoothData?
     /// What the DPI buttons send over Bluetooth, when the person ran that check. Schema 8.
     var dpiButton: DpiButtonData?
+    /// What it would take to remap the side keypad, when the person ran that check
+    /// (`DeviceTestSteps.writeSideKeypad`). Schema 9.
+    var sideKeypad: SideKeypadData?
     /// Set for a keyboard or mousepad's lighting test (`AccessoryTestModel`), which runs only
     /// Identify and Lighting. Schema 5. Nil for a mouse.
     var accessory: AccessoryData?
@@ -323,7 +326,8 @@ struct DeviceReport: Codable, Equatable {
         /// The LED id, for the lighting reads that take one.
         var led: UInt8?
         var answer: CapabilityAnswer
-        /// The first `DeviceTestSteps.capabilityResponseBytes` argument bytes of an answer.
+        /// The first `DeviceTestSteps.capabilityResponseBytes` argument bytes of an answer, or
+        /// the whole DPI stage table over Bluetooth (`DeviceTestSteps.stageTableBytes`).
         var response: [UInt8]?
     }
 
@@ -654,6 +658,12 @@ enum DeviceTestSteps {
     /// How many argument bytes each answer keeps: enough for a zone's whole effect body
     /// (args 2-11, its colours included), more than the steps' 8.
     static let capabilityResponseBytes = 12
+    /// How many bytes the DPI stage table keeps over Bluetooth: all of it. Two, then seven a
+    /// stage, and a few more to show a table that holds more than its stages. Some mice keep
+    /// bytes after each stage nobody understands yet (`BLEProtocol.DPIStageTable`), and leave
+    /// the last one off, so every stage and the length count. The Worker refuses a longer
+    /// answer than its `MAX_CAPABILITY_RESPONSE`: raise and deploy that first.
+    static let stageTableBytes = 2 + RazerCommands.maxDPIStages * 7 + 3
 
     /// `readCapabilities` with the ids Identify chose, or nil when no id answered: every read
     /// would only time out. Shared by the app and the CLI so their reports can't differ.
@@ -835,7 +845,9 @@ enum DeviceTestSteps {
             var read = DeviceReport.CapabilityRead(name: name, commandClass: b[0], commandId: b[1],
                                                    led: b[0] == 0x10 ? b[3] : nil, answer: .noAnswer)
             guard timeouts < 3 else { return read }
-            (read.answer, read.response) = bluetoothAnswer(channel, key, timeouts: &timeouts)
+            (read.answer, read.response) = bluetoothAnswer(
+                channel, key, keeping: key == .dpiStagesGet ? stageTableBytes : capabilityResponseBytes,
+                timeouts: &timeouts)
             return read
         }
         var data = DeviceReport.CapabilitiesData(reads: reads)
@@ -862,12 +874,13 @@ enum DeviceTestSteps {
         return data
     }
 
-    private static func bluetoothAnswer(_ channel: BluetoothReadChannel, _ key: BLEProtocol.Key, timeouts: inout Int)
+    private static func bluetoothAnswer(_ channel: BluetoothReadChannel, _ key: BLEProtocol.Key,
+                                        keeping bytes: Int = capabilityResponseBytes, timeouts: inout Int)
         -> (DeviceReport.CapabilityAnswer, [UInt8]?) {
         do {
             let payload = try channel.read(key)
             timeouts = 0
-            return (.answered, Array(payload.prefix(capabilityResponseBytes)))
+            return (.answered, Array(payload.prefix(bytes)))
         } catch HIDDevice.HIDError.commandFailed {
             timeouts = 0
             return (.failed, nil)
@@ -1055,16 +1068,22 @@ enum DeviceTestSteps {
     /// (`RazerDeviceInfo.hasBrightness`): no group answers the sweep, so there is nothing to
     /// dim, and the red check runs alone. Without it a sweep nobody answered means no lights,
     /// and nothing is sent.
-    /// `zoneGroups` are the model's effect zones past the sweep's four
-    /// (`DeviceProbe.effectZoneGroups(effectLeds:)`). Once the sweep found a group, each is
-    /// asked for its brightness and, if it answers, dimmed and restored with the rest, though
-    /// only the sweep's groups count toward `restored`. A zero
-    /// answer is left alone: the Lancehead's 0x0A echoes a read back as zero, and a restore to
+    /// `zoneGroups` are the model's zones past the sweep's four (`DeviceProbe.zoneGroups(pid:)`).
+    /// Once the sweep found a group, each is asked for its brightness and, if it answers,
+    /// dimmed and restored with the rest. Of these, only the ones in `confirmedLeds`
+    /// (`RazerDevices.confirmedBrightnessLeds`) count toward `restored`. A zero answer is
+    /// normally left alone: the Lancehead's 0x0A echoes a read back as zero, and a restore to
     /// that would turn a lit underglow off.
+    /// A light that is off comes on first, or the dim would show nothing, and ends off again.
+    /// When every light found is off, a zone that reads zero joins them if its row confirms
+    /// it, or if it also names an effect of its own, which an echo never does.
+    /// After the red, each zone that took it is asked what it holds. Nothing here reads the
+    /// answer: it goes in the report, to tell a red the mouse dropped from one nobody saw.
     static func lighting(_ channel: DeviceProbeChannel, sweep: [DeviceProbe.LEDAnswer]?,
                          restoreEffect: [RazerReport]?,
                          red: [RazerReport] = [RazerCommands.setStatic(rgb: RGB(r: 255, g: 0, b: 0))],
                          zoneGroups: [(name: String, led: UInt8)] = [],
+                         confirmedLeds: [UInt8] = [],
                          colourOnly: Bool = false,
                          seconds: Double,
                          wait: (Double) -> Void = { Thread.sleep(forTimeInterval: $0) })
@@ -1101,25 +1120,37 @@ enum DeviceTestSteps {
         // Only past a sweep that found a light: an effects-only mouse keeps the red alone. The
         // answer must name the zone asked, as a ZERO read can answer for another.
         let swept = Set(answering.map(\.1))
-        let zones = answering.isEmpty ? [] : zoneGroups.filter { !swept.contains($0.led) }.compactMap { group -> (String, UInt8, UInt8)? in
+        let zoneReads = answering.isEmpty ? [] : zoneGroups.filter { !swept.contains($0.led) }.compactMap { group -> (String, UInt8, UInt8)? in
             guard let reply = try? channel.send(RazerCommands.getBrightness(led: group.led)),
-                  reply.arguments[1] == group.led, reply.arguments[2] > 0 else { return nil }
+                  reply.arguments[1] == group.led else { return nil }
             return (group.name, group.led, reply.arguments[2])
         }
-        // Everything dimmed. Only the sweep's groups decide `restored`: a zone added here
-        // that reads back differently is put back as well as it can be, but can't fail a
-        // check that passed without it.
+        let zones = zoneReads.filter { $0.2 > 0 }
+        // Everything dimmed. The sweep's groups and the confirmed zones decide `restored`: any
+        // other zone that reads back differently is put back as well as it can be, but can't
+        // fail a check that passed without it.
         let lit = answering + zones
+        let mustComeBack = answering + zones.filter { confirmedLeds.contains($0.1) }
+        let bestEffort = zones.filter { !confirmedLeds.contains($0.1) }
         // Each zone's own effect, read before anything is written. ZERO answering as another
-        // zone counts only when that zone is the one light found: on a mouse with more, it is
-        // one zone's effect, and writing it to ZERO would copy it to all of them.
+        // zone counts only when that zone is the one light found, or every light found holds
+        // that same effect (the Cobra HyperSpeed's logo and underglow): otherwise it is one
+        // zone's effect, and writing it to ZERO would copy it to all of them.
         let litLeds = lit.map(\.1)
+        func everyLightHolds(_ effect: RazerReport) -> Bool {
+            !litLeds.isEmpty && litLeds.allSatisfy { led in
+                guard let reply = try? channel.send(RazerCommands.getEffect(led: led)), reply.arguments[1] == led,
+                      RazerCommands.effectRestore(from: reply, led: led) != nil else { return false }
+                return RazerCommands.effectRestore(from: reply, led: Razer.zeroLed)?.arguments == effect.arguments
+            }
+        }
         func readOwnEffects() -> [UInt8: RazerReport] {
             Dictionary((restoreEffect ?? []).compactMap { fallback -> (UInt8, RazerReport)? in
                 let led = fallback.arguments[1]
                 guard let reply = try? channel.send(RazerCommands.getEffect(led: led)),
-                      reply.arguments[1] == led || litLeds == [reply.arguments[1]],
-                      let own = RazerCommands.effectRestore(from: reply, led: led) else { return nil }
+                      let own = RazerCommands.effectRestore(from: reply, led: led),
+                      reply.arguments[1] == led || litLeds == [reply.arguments[1]] || everyLightHolds(own)
+                else { return nil }
                 return (led, own)
             }, uniquingKeysWith: { first, _ in first })
         }
@@ -1143,6 +1174,7 @@ enum DeviceTestSteps {
                 data.redShown = !turnedRed.isEmpty
                 if data.redShown {
                     wait(seconds)
+                    recordEffects(channel, turnedRed)
                     data.restored = restoreEffects(channel, restoreEffect, own: ownEffect, turnedRed: turnedRed,
                                                    fallbacks: fallbacks)
                     record.outcome = .skipped
@@ -1162,31 +1194,49 @@ enum DeviceTestSteps {
             record.data = data
             return record
         }
-        for (name, _, raw) in lit { data.groups[name] = raw }
         let ownEffect = readOwnEffects()
+        // Every light found is off. The zones that read zero too are kept apart from `lit`,
+        // which decides whose effect ZERO answers with.
+        let allOff = lit.allSatisfy { $0.2 == 0 }
+        let offZones = allOff ? zoneReads.filter { confirmedLeds.contains($0.1) || ownEffect[$0.1] != nil } : []
+        for (name, _, raw) in lit + offZones { data.groups[name] = raw }
 
         // Nothing from here to the restore can leave early (every call is `try?`), so the
         // restore always runs once anything has been changed.
+        // A light that is off would show nothing when dimmed, and the owner would rightly say
+        // no. It is turned on first so the dim can be seen. The restore puts it back off.
+        // Any light at 0 counts, as a group can read as lit with no light behind it.
+        let shown = lit + offZones
+        var raised = false
+        for (_, led, raw) in shown where raw == 0 {
+            raised = (try? DeviceProbe.writeBrightness(channel, raw: 255, led: led)) != nil || raised
+        }
+        if raised { wait(seconds) }
+        // An off zone has to read 0 again, whether or not it was seen to come on.
+        let required = mustComeBack + offZones
         var dimmedAny = false
-        for (_, led, _) in lit {
+        for (_, led, _) in shown {
             dimmedAny = (try? DeviceProbe.writeBrightness(channel, raw: 0, led: led)) != nil || dimmedAny
         }
         data.dimShown = dimmedAny
         if dimmedAny { wait(seconds) }
-        var allBack = restoreBrightness(channel, answering)
-        _ = restoreBrightness(channel, zones)
+        var allBack = restoreBrightness(channel, required)
+        _ = restoreBrightness(channel, bestEffort)
 
         if let restoreEffect {
-            for (_, led, _) in lit { _ = try? DeviceProbe.writeBrightness(channel, raw: 255, led: led) }
+            for (_, led, _) in shown { _ = try? DeviceProbe.writeBrightness(channel, raw: 255, led: led) }
             let turnedRed = applyLighting(channel, redFor(ownEffect))
             data.redShown = !turnedRed.isEmpty
-            if data.redShown { wait(seconds) }
+            if data.redShown {
+                wait(seconds)
+                recordEffects(channel, turnedRed)
+            }
             // On the active slot with no zone's own effect read, nothing was turned red, so
             // there is nothing to put back.
             let effectBack = (!fallbacks && turnedRed.isEmpty)
                 || restoreEffects(channel, restoreEffect, own: ownEffect, turnedRed: turnedRed, fallbacks: fallbacks)
-            allBack = restoreBrightness(channel, answering) && effectBack && allBack
-            _ = restoreBrightness(channel, zones)
+            allBack = restoreBrightness(channel, required) && effectBack && allBack
+            _ = restoreBrightness(channel, bestEffort)
         }
         data.restored = allBack
 
@@ -1214,6 +1264,12 @@ enum DeviceTestSteps {
             if turnedRed.contains(led), !back { redAllBack = false }
         }
         return anyBack && redAllBack
+    }
+
+    /// Reads the effect each zone holds, for the report's exchanges alone. A zone that doesn't
+    /// answer changes nothing.
+    private static func recordEffects(_ channel: DeviceProbeChannel, _ leds: Set<UInt8>) {
+        for led in leds.sorted() { _ = try? channel.send(RazerCommands.getEffect(led: led)) }
     }
 
     /// Sends every zone's report, all of them even after a refusal. The zones that took it.

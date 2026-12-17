@@ -7,6 +7,108 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **A side keypad check in the device test, for Nagas.** It finds out how MacRazer could
+  remap the number keys on a Naga's side. First it tries to take the keypad for itself,
+  which changes nothing on the mouse. Then it sets side button 1 to a spare key (F16 to F19)
+  in the mouse's memory, asks you to press it, and puts it back. If MacRazer quits before
+  putting it back, it does so the next time it runs with that mouse plugged in. You can skip it.
+- **Diamondback Chroma.** DPI and polling rate passed a device test. Its lights don't take
+  the commands MacRazer sends, so lighting stays hidden.
+- **Pro Click V2: lighting confirmed.** The device test's red colour reached the mouse on the
+  dongle and on the cable, so the test no longer asks about lighting.
+- **DeathAdder 2000 on its cable.** DPI and polling rate passed two device tests. Its lights
+  don't take the commands MacRazer sends, so lighting stays hidden.
+- **Naga Pro over Bluetooth.** Battery and DPI passed a Bluetooth test. Lighting stays hidden
+  until a test shows the colour reaching every light.
+- **Basilisk V3 Pro and Basilisk V4 Pro over Bluetooth.** Battery and DPI passed a Bluetooth
+  test on each. Lighting stays hidden until a test shows the colour.
+- **Basilisk X HyperSpeed, Naga V2 HyperSpeed and Orochi V2 over Bluetooth.** Battery passed a
+  Bluetooth test on each. Changing DPI waits for a test.
+- **Naga V3 Pro and Basilisk V4 HyperSpeed over Bluetooth: DPI.** You can now switch between
+  the mouse's DPI stages. Both passed a Bluetooth test.
+- **Naga X: lighting.** Colour, effects and brightness now reach the scroll wheel and the side
+  buttons. A device test passed on both.
+- **Pro Click V2 Vertical Edition: lighting confirmed.** Its colour passed device tests on the
+  cable and the dongle, so everything MacRazer offers for this mouse is now verified (#251).
+- **DeathStalker V2 Pro TKL keyboard, on its dongle.** It now gets a card under Other Razer
+  devices, with colour, effect and brightness. MacRazer used to take it for a mouse.
+- **Cobra Pro over Bluetooth: side buttons that went dead can be reset.** Razer Synapse can
+  leave the side buttons switched off in the mouse's own memory. Configure Buttons now spots
+  that on the Cobra Pro and offers to put Back and Forward back.
+- **Turn off mouse lights with the display.** A new switch in Settings, under General, off by
+  default. When the display sleeps, the mouse's lights go off. When it wakes, they come back
+  at the brightness they had, each zone at its own. If MacRazer quits or the mouse is
+  unplugged while they're off, they come back the next time the two are together. A wireless
+  mouse that has gone to sleep gets its lights back once it wakes. Works on one-colour lights
+  like the DeathAdder Essential's (#246).
+- **Cobra HyperSpeed: set each light separately.** A button next to the brightness slider
+  opens a Lights page, with a slider for the logo and one for the light underneath, and a
+  drawing that shows which is which. The main slider still sets both. While they differ, the
+  Lighting row says "Mixed", and Match all on the Lights page brings them level. A profile
+  remembers each light. Other mice get the button once a test shows their lights can differ.
+
+### Fixed
+- **The lighting test works on a mouse whose lights start off.** It turns them on before it
+  dims them, side strips included, and leaves them off again at the end. Before, there was
+  nothing to see go dark, so the test failed. The report now also says which colour each light
+  kept after the red.
+- **Switching DPI over Bluetooth keeps everything the mouse stores with its stages.** Some mice
+  keep two extra bytes with each DPI stage, and MacRazer used to set them to zero. It also
+  set a stage's vertical DPI to its horizontal one. Both now go back unchanged. If the mouse
+  doesn't send all of those bytes, MacRazer locks its stages and says why.
+- **Cobra HyperSpeed: brightness now reaches the light underneath.** The slider only moved the
+  logo, so the light underneath stayed lit even at 0. Now both follow it, on the cable, the
+  dongle and Bluetooth. Move the slider once after updating to bring them level.
+- **Mamba Wireless: lighting on every onboard profile.** Colour and brightness always went to
+  the mouse's first profile, so nothing changed while another was in use. They now go to the
+  one in use, on the cable and the receiver. Three tests on the second profile passed.
+- **Bluetooth lighting test.** On mice like the Naga Pro, the test skipped its colour check
+  because of a light the mouse doesn't have. It now runs.
+- **Bluetooth test reports include all of the mouse's DPI stages.** They were cut off after the
+  first, which hid why the DPI check was skipped on some mice.
+- **Basilisk V4 HyperSpeed on its dongle: no more polling rate picker.** The dongle refuses to
+  change the rate, so the picker did nothing. Applying a profile there also no longer fails
+  because of it. The cable still has the picker. A profile saved on the dongle no longer stores
+  a polling rate, so using it on the cable leaves the rate alone.
+- **Reports no longer say they weren't sent when they were.** Passing a report on can take the
+  server close to ten seconds, and MacRazer stopped waiting after ten. It now waits up to 30.
+  This covers device, issue and crash reports, and holiday feedback.
+
+## [0.13.0] — 2026-12-12
+
+### Added
+- **Naga 2014 and Abyssus Essential, on their cables.** Each passed a device test for DPI
+  and polling rate. The Naga 2014's lights don't take the commands MacRazer sends yet. The
+  Abyssus Essential's light dimmed, but the colour check went unanswered. So lighting stays
+  hidden on both for now. If you own one, run the device test to help.
+- **Sleep timer and low battery level for the Viper Ultimate, checked on the dongle.** The
+  popover's Power Management row now shows on the Viper Ultimate, on its dongle and its cable.
+  It sets how long the mouse idles before it sleeps (1 to 15 minutes) and the charge at which
+  it flags a low battery (5% to 25%, what OpenRazer's driver accepts). Both use OpenRazer's
+  commands and are read back after each change. On the dongle, docked and undocked, every
+  value tried read back as set, and the mouse went dark at the 1 minute setting. The cable
+  hasn't been tried, nor what the mouse does at the threshold, so a failed change shows an
+  error under the control. `swift run MacRazer idle [seconds]` and `lowbattery [percent]`
+  read and set them from a terminal. They are not part of a profile.
+- **Mouse Dock Chroma lighting.** The Viper Ultimate's charging dock gets its own card in
+  the popover, like the Thunderbolt docks: static, breathing, spectrum, off and brightness for
+  its light ring. All of them were checked on a real dock. It has no wave, as in OpenRazer.
+- **Naga V3 Pro over Bluetooth.** MacRazer now knows its Bluetooth ID, so it shows the
+  battery there. DPI and lighting answered a Bluetooth test but haven't been set over
+  Bluetooth yet. Run the device test over Bluetooth to help confirm them.
+- **Mamba Wireless lighting, on its cable and its receiver.** A device test passed on each
+  link, with the mouse on its first onboard profile. Battery, DPI and polling rate now work
+  over the receiver too. The colour, effect and brightness controls are shown for the logo
+  and scroll wheel, back on the cable and new on the receiver. An earlier test on the second
+  profile saw no change, so lighting stays untested there. Run the device test to help
+  confirm it.
+- **Presents are power-ups.** From Christmas Day until the season ends, each opened present
+  can be used once for two minutes of play: the clock runs only while the popover or Settings
+  is open. Every gift is one of three: Slow-mo (characters stay out 1.5 seconds longer), Rush
+  (no wait between peeks) or Lucky (half the peeks, on average, are Rudolph or Little
+  Krampus). The golden mouse and golden chocolate are all three at once. Every player's
+  three presents include at least one Slow-mo. A running one shows under the score with its
+  time left; the same kind again adds two minutes.
 - **Naga Epic on its cable, with DPI still to confirm.** Battery and polling rate passed a
   device test. This older mouse takes its DPI with a different command, which MacRazer now
   has, but nobody has tried it on the mouse yet. If you own one, run the device test to help
@@ -79,6 +181,19 @@ expect rough edges until 1.0.
   over USB.
 
 ### Changed
+- **The presents open in their own window.** The popover has one line for them, with Open,
+  so it keeps its usual height. The window has the boxes to open and a Use button for each
+  opened gift, and keeps one height as presents are opened and used. The line stays until Jan 6
+  while there are presents to use. From Christmas Day its gift wiggles every few seconds until
+  the first one is opened.
+- **The presents line looks like a present:** red wrapping with a gold ribbon and an Open tag,
+  apart from the app's own cards. Opening a present no longer nudges the others sideways or
+  cuts its name off mid-animation.
+- **The Santa leaderboard's list scrolls in its own rounded box,** under a header and your own
+  card that stay put. A short board shows whole.
+- **Nothing peeks in the popover while the holiday banner is showing.** Santa and the others,
+  the "Catch Santa" hint and the "Nice catch!" join card wait until you answer it or it goes.
+  The popover has a question to ask, and nothing should jump out over it.
 - **Cobra Pro is fully supported on its dongle and cable.** Battery, DPI, polling rate and
   lighting passed device tests on both. Thanks to Eduard and the other owners who sent one.
 - **The Basilisk Ultimate's lighting test uses the profile the mouse is on.** Over the dongle,
@@ -99,6 +214,22 @@ expect rough edges until 1.0.
   place.", or "to hold 1st place" when you're first on the leaderboard.
 
 ### Fixed
+- **Every Naga's Buttons page now says why its side keypad doesn't show up.** The keypad's
+  buttons type number keys, which MacRazer can't tell from your keyboard's, so it can't remap
+  them yet. Only the Naga Trinity said so before, so other Nagas got no answer at all.
+- **Basilisk V3 settings now reach the onboard profile in use.** On a profile other than
+  the first, DPI and lighting changes were accepted but the mouse didn't change. MacRazer
+  now sends them, and the device test, to the profile the mouse is using. Thanks to Mat for
+  tracking it down.
+- **A wired mouse that answers on another connection now works.** One Basilisk V3 stayed
+  silent on the connection MacRazer tried first and answered on another. MacRazer now
+  tries the mouse's other connections on a cable too, as it already did for mice it
+  hadn't confirmed yet. Thanks to Mat for the report.
+- **The device test no longer fails green-only lights.** The DeathAdder Essential's light
+  has one colour of its own, so it can't turn red. The test still tried, and owners rightly
+  said no, which reported a working mouse as broken. On mice like it, the test now only
+  dims the light and asks about that. A light that is off comes on first, so the dim can
+  be seen.
 - **Windows grow with what's in them again.** Since 0.12.0 a window could keep its old size
   when its content got longer, which cut off the rest. In the device test that could hide a
   question and the buttons below it. The device test's window is also bigger now, so its
@@ -125,6 +256,8 @@ expect rough edges until 1.0.
   the popover in a way that could make MacRazer quit a moment later, if macOS hit an error
   while opening it. Crash reports now also include the last such error, so the cause of a
   crash like this can be found. It's kept on your Mac unless you send a report.
+- **The Mouse Dock Chroma no longer counts as a mouse.** It showed up as one in usage stats, and
+  could open the window that offers the device test for a mouse MacRazer doesn't fully support.
 - **The device test reads the right low-battery threshold.** It asked the mouse with
   command 0x07/0x82, which OpenRazer uses for dock brightness, not the threshold. It now
   uses 0x07/0x81. In reports from older versions, `lowBatteryThreshold` holds that other

@@ -55,7 +55,7 @@ struct MouseProfile: Codable, Identifiable, Equatable {
     var name: String
     var dpi: Int
     var pollRate: Int
-    var brightness: Int // percent
+    var brightness: Int // percent; the brightest light's when `lightLevels` is set
     /// Raw value of `LightingEffect` — stored as a string so one unrecognized value can't
     /// fail the whole profiles array's decode. Read through `lightingEffect`.
     var effect: String
@@ -71,9 +71,24 @@ struct MouseProfile: Codable, Identifiable, Equatable {
     /// The wave's speed byte (`WaveSpeed`). Optional for the same reason: older profiles
     /// apply at whatever speed the slider has.
     var waveSpeed: UInt8?
+    /// Each light's percent by LED group, when they were set apart (`SeparateLight`). Nil, as
+    /// in older profiles, puts every light at `brightness`.
+    var lightLevels: [Int: Int]?
+    /// False for a profile saved on a link that can't read or change its polling rate
+    /// (`RazerDeviceInfo.ignoresPollingWrites`): `pollRate` is then only a placeholder, and
+    /// applying the profile leaves the rate alone, on the mouse's cable too. Nil, as in every
+    /// other profile, means it sets the rate. Apart from `pollRate`, which builds without this
+    /// need to decode the profiles at all.
+    var setsPollRate: Bool?
+
+    var appliesPollRate: Bool { setsPollRate ?? true }
+
+    /// What the profile sets `led` to.
+    func level(of led: UInt8) -> Int { max(0, min(lightLevels?[Int(led)] ?? brightness, 100)) }
 
     init(name: String, dpi: Int, pollRate: Int, brightness: Int, effect: String, color: RGB,
-         buttonMappings: [Int: RemapAction], dpiStages: [Int]? = nil, waveSpeed: UInt8? = nil) {
+         buttonMappings: [Int: RemapAction], dpiStages: [Int]? = nil, waveSpeed: UInt8? = nil,
+         lightLevels: [Int: Int]? = nil, setsPollRate: Bool? = nil) {
         self.id = UUID()
         self.name = name
         self.dpi = dpi
@@ -84,12 +99,17 @@ struct MouseProfile: Codable, Identifiable, Equatable {
         self.buttonMappings = buttonMappings
         self.dpiStages = dpiStages
         self.waveSpeed = waveSpeed
+        self.lightLevels = lightLevels
+        self.setsPollRate = setsPollRate
     }
 
     /// One-line summary shown under a profile's name in the manage page. `effect` is empty
     /// for profiles saved on mice without lighting — don't show a lighting mode they can't have.
-    var summary: String {
-        effect.isEmpty ? "\(dpi) DPI · \(pollRate) Hz" : "\(dpi) DPI · \(pollRate) Hz · \(effect)"
+    /// `showsPollRate` is false on a link that can't change its polling rate. A profile that
+    /// doesn't set the rate never shows one.
+    func summary(showsPollRate: Bool = true) -> String {
+        (["\(dpi) DPI"] + (showsPollRate && appliesPollRate ? ["\(pollRate) Hz"] : []) + (effect.isEmpty ? [] : [effect]))
+            .joined(separator: " · ")
     }
 }
 

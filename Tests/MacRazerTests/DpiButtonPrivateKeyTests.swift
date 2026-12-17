@@ -756,9 +756,42 @@ final class DpiButtonPrivateKeyTests: XCTestCase {
         XCTAssertEqual(need(true, gesture, true, true, blocked: true), .relaunch)
         XCTAssertEqual(asked, 3)
 
-        let all: [DpiDriverModeNeed] = [.none, .ready, .accessibility, .inputMonitoring, .relaunch]
+        let all: [DpiDriverModeNeed] = [.none, .stagesLocked, .ready, .accessibility, .inputMonitoring, .relaunch]
         XCTAssertEqual(all.filter(\.wantsDriverMode), [.ready])
         XCTAssertEqual(all.filter(\.waitsForPermission), [.accessibility, .inputMonitoring])
+    }
+
+    /// With stages MacRazer can't write, a short press that cycles DPI is left to the firmware.
+    /// Any other short press needs no stages, and stays MacRazer's.
+    func testLockedStagesLeaveADpiCycleToTheFirmware() {
+        func need(_ action: RemapAction, locked: Bool) -> DpiDriverModeNeed {
+            DpiDriverModeNeed(privateKeys: true, action: action, stagesLocked: locked, permissions: true,
+                              inputMonitoring: { true }, keysBlocked: false)
+        }
+        let cycles = RemapAction.gesture(.defaults(click: .dpiCycle))
+        XCTAssertEqual(need(cycles, locked: true), .stagesLocked)
+        XCTAssertEqual(need(cycles, locked: false), .ready)
+        XCTAssertEqual(need(.gesture(.defaults(click: .doubleClick)), locked: true), .ready)
+        XCTAssertEqual(need(.doubleClick, locked: true), .ready)
+        XCTAssertFalse(DpiDriverModeNeed.stagesLocked.wantsDriverMode)
+    }
+
+    /// Driver mode is given up as soon as the stages read as locked, and taken back with a short
+    /// press that needs none.
+    func testLockedStagesGiveDriverModeBack() {
+        var wanted: [Bool] = []
+        let r = ButtonRemapper(defaults: defaults(#function), actionEmitter: { _ in }, privateKeys: FakeSource(),
+                               inputMonitoring: { true })
+        r.setActiveDevice("COBRA-BT", deviceID: cobra)
+        r.saveDpiSoftwareAction(r.newDpiGesture)
+        r.onDpiDriverModeWanted = { wanted.append($0) }
+        r.lookAtPermissionsForTesting(granted: true)
+        XCTAssertEqual(wanted, [true])
+        r.dpiStagesLockedChanged(true)
+        XCTAssertEqual(wanted, [true, false])
+        XCTAssertTrue(r.dpiActionStatus.contains("the mouse keeps handling the DPI button"), r.dpiActionStatus)
+        r.saveDpiSoftwareAction(.gesture(.defaults(click: .doubleClick)))
+        XCTAssertEqual(wanted, [true, false, true])
     }
 
     /// Input Monitoring turned on while MacRazer runs took effect only once it was reopened
@@ -766,7 +799,7 @@ final class DpiButtonPrivateKeyTests: XCTestCase {
     /// 3-second look never ended). So a missing Input Monitoring asks for a reopen, as a grant
     /// not yet applied does. Accessibility applies to the running app, and asks for none.
     func testInputMonitoringAsksForAReopenAndAccessibilityDoesNot() {
-        let all: [DpiDriverModeNeed] = [.none, .ready, .accessibility, .inputMonitoring, .relaunch]
+        let all: [DpiDriverModeNeed] = [.none, .stagesLocked, .ready, .accessibility, .inputMonitoring, .relaunch]
         XCTAssertEqual(all.filter(\.needsReopen), [.inputMonitoring, .relaunch])
         XCTAssertTrue(DpiDriverModeNeed.inputMonitoring.rechecksPermissions(paused: false),
                       "still looked at, harmless if macOS ever applies it to the running app")
@@ -1333,7 +1366,7 @@ final class DpiButtonPrivateKeyTests: XCTestCase {
         XCTAssertEqual(status(.engaging), "Setting up the DPI button…")
         XCTAssertEqual(status(.off), "Setting up the DPI button…", "wanted, not yet started")
         XCTAssertEqual(status(.unavailable("The mouse didn't accept it.")), "The mouse didn't accept it.")
-        let needs: [DpiDriverModeNeed] = [.ready, .accessibility, .inputMonitoring, .relaunch]
+        let needs: [DpiDriverModeNeed] = [.ready, .stagesLocked, .accessibility, .inputMonitoring, .relaunch]
         for mode: DpiDriverModeState in [.engaged, .engaging, .off] {
             for text in needs.map({ status(mode, need: $0) }) {
                 XCTAssertFalse(text.contains("\u{2014}"), text)

@@ -93,6 +93,8 @@ struct WaveSpeedSlider: View {
 /// The brightness slider, sun to sun.
 struct BrightnessSlider: View {
     @Binding var value: Double
+    /// For VoiceOver: which light, where there's a slider for each.
+    var label = "Brightness"
     let onCommit: (Int) -> Void
 
     var body: some View {
@@ -103,6 +105,7 @@ struct BrightnessSlider: View {
             }
             .tint(.razerGreen)
             .controlSize(.small)
+            .accessibilityLabel(label)
             .holidaySliderStripes(value / 100)
             .scrollAdjusts($value, in: 0...100, snap: 1) { onCommit(Int($0)) }
             Image(systemName: "sun.max.fill").font(.system(size: 11)).foregroundStyle(.secondary)

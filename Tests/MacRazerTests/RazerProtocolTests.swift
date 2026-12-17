@@ -179,6 +179,19 @@ final class RazerCommandsTests: XCTestCase {
         let decoded = try? JSONDecoder().decode([MouseProfile].self, from: Data(legacy.utf8))
         XCTAssertEqual(decoded?.count, 1)
         XCTAssertNil(decoded?[0].dpiStages)
+        XCTAssertEqual(decoded?[0].appliesPollRate, true, "older profiles set their rate as before")
+    }
+
+    /// Saved where the rate can't be known: it isn't shown or applied on any link, and older
+    /// builds, which need `pollRate`, can still read the profile.
+    func testAProfileCanLeaveThePollingRateAlone() throws {
+        let profile = MouseProfile(name: "Dongle", dpi: 800, pollRate: 1000, brightness: 60, effect: "",
+                                   color: RGB(r: 0, g: 0, b: 0), buttonMappings: [:], setsPollRate: false)
+        let data = try JSONEncoder().encode(profile)
+        let decoded = try JSONDecoder().decode(MouseProfile.self, from: data)
+        XCTAssertFalse(decoded.appliesPollRate)
+        XCTAssertEqual(decoded.summary(), "800 DPI")
+        XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("\"pollRate\":1000"))
     }
 
     func testParseSerial() {
@@ -241,6 +254,85 @@ final class RazerCommandsTests: XCTestCase {
         XCTAssertEqual(classic.map(\.commandId), [0x05])
         XCTAssertEqual(RazerCommands.pollingRateRead(usesPollingRate2: true).report.commandId, 0xC0)
         XCTAssertEqual(RazerCommands.pollingRateRead(usesPollingRate2: false).report.commandId, 0x85)
+    }
+
+    /// OpenRazer's razer_chroma_misc_{get,set}_idle_time: class 0x07, ids 0x83 / 0x03, two
+    /// bytes of seconds big-endian, clamped to 60-900.
+    func testIdleTimeMatchesOpenRazer() {
+        let get = RazerCommands.getIdleTime()
+        XCTAssertEqual([get.commandClass, get.commandId, get.dataSize], [0x07, 0x83, 0x02])
+        let set = RazerCommands.setIdleTime(seconds: 300)
+        XCTAssertEqual([set.commandClass, set.commandId, set.dataSize], [0x07, 0x03, 0x02])
+        XCTAssertEqual(Array(set.arguments.prefix(3)), [0x01, 0x2C, 0x00], "300 s is 0x012C, high byte first")
+        XCTAssertEqual(Array(RazerCommands.setIdleTime(seconds: 60).arguments.prefix(2)), [0x00, 0x3C])
+        XCTAssertEqual(Array(RazerCommands.setIdleTime(seconds: 900).arguments.prefix(2)), [0x03, 0x84])
+        XCTAssertEqual(RazerCommands.idleTimeRange, 60...900)
+        // Past the ends it goes out as the end, as the driver's clamp() sends it.
+        for (asked, sent) in [(59, 60), (0, 60), (-1, 60), (901, 900), (100_000, 900)] {
+            XCTAssertEqual(RazerCommands.parseIdleTime(RazerCommands.setIdleTime(seconds: asked)), sent, "\(asked)")
+        }
+    }
+
+    func testIdleTimeAnswerIsBigEndianAndUnfiltered() {
+        var answer = RazerReport(commandClass: 0x07, commandId: 0x83, dataSize: 0x02)
+        answer.arguments[0] = 0x01; answer.arguments[1] = 0x2C
+        XCTAssertEqual(RazerCommands.parseIdleTime(answer), 300)
+        answer.arguments[0] = 0x00; answer.arguments[1] = 0x00
+        XCTAssertEqual(RazerCommands.parseIdleTime(answer), 0, "what the mouse says, in range or not")
+        answer.arguments[0] = 0xFF; answer.arguments[1] = 0xFF
+        XCTAssertEqual(RazerCommands.parseIdleTime(answer), 65535)
+    }
+
+    /// A value the mouse holds past the controls' span is published as it is, so the controls
+    /// stay usable: the slider sits on the nearer end and no chip is picked, while the row
+    /// shows the real number.
+    func testAHeldValueOutsideTheSpanPinsTheSliderAndPicksNoChip() {
+        let idle = RazerCommands.idleTimeRange
+        XCTAssertEqual(RazerCommands.sliderPosition(held: 30, in: idle), 60)
+        XCTAssertEqual(RazerCommands.sliderPosition(held: 1200, in: idle), 900)
+        XCTAssertEqual(RazerCommands.sliderPosition(held: 120, in: idle), 120)
+        XCTAssertNil(RazerCommands.chipSelection(held: 30, sliderValue: 60, in: idle), "not the 1 min chip")
+        XCTAssertEqual(RazerCommands.chipSelection(held: 60, sliderValue: 60, in: idle), 60)
+        XCTAssertNil(RazerCommands.chipSelection(held: nil, sliderValue: 300, in: idle), "nothing read yet")
+
+        let low = RazerCommands.lowBatteryThresholdRange
+        XCTAssertEqual(RazerCommands.sliderPosition(held: 50, in: low), 25)
+        XCTAssertEqual(RazerCommands.sliderPosition(held: 2, in: low), 5)
+        XCTAssertNil(RazerCommands.chipSelection(held: 50, sliderValue: 25, in: low), "not the 25% chip")
+        XCTAssertEqual(RazerCommands.chipSelection(held: 25, sliderValue: 25, in: low), 25)
+        XCTAssertEqual(RazerCommands.chipSelection(held: 15, sliderValue: 20, in: low), 20, "follows a drag in range")
+    }
+
+    /// OpenRazer's razer_chroma_misc_{get,set}_low_battery_threshold: class 0x07, ids 0x81 /
+    /// 0x01, one byte, clamped to 0x0C-0x3F. Its comment gives 0x3F = 25%, 0x26 = 15%, 0x0C = 5%.
+    func testLowBatteryThresholdMatchesOpenRazer() {
+        let get = RazerCommands.getLowBatteryThreshold()
+        XCTAssertEqual([get.commandClass, get.commandId, get.dataSize], [0x07, 0x81, 0x01])
+        XCTAssertNotEqual(get.commandId, 0x82, "0x82 is OpenRazer's dock brightness read")
+        let set = RazerCommands.setLowBatteryThreshold(percent: 15)
+        XCTAssertEqual([set.commandClass, set.commandId, set.dataSize], [0x07, 0x01, 0x01])
+        XCTAssertEqual(set.arguments[0], 0x26)
+        XCTAssertEqual(RazerCommands.lowBatteryThresholdByte(percent: 5), 0x0C)
+        XCTAssertEqual(RazerCommands.lowBatteryThresholdByte(percent: 25), 0x3F)
+        XCTAssertEqual(RazerCommands.lowBatteryThresholdRange, 5...25)
+        // The driver clamps the byte, so a percentage past the ends goes out as the end.
+        for (asked, byte) in [(0, UInt8(0x0C)), (4, 0x0C), (26, 0x3F), (100, 0x3F), (-3, 0x0C)] {
+            XCTAssertEqual(RazerCommands.lowBatteryThresholdByte(percent: asked), byte, "\(asked)")
+        }
+    }
+
+    /// The daemon writes floor(percent / 100 * 255) and reads back round(byte / 255 * 100), so
+    /// every percentage the controls offer comes back as itself, and the probe's `confirmed`
+    /// can be exact.
+    func testEveryOfferedLowBatteryPercentReadsBackAsItself() {
+        for percent in RazerCommands.lowBatteryThresholdRange {
+            let sent = RazerCommands.setLowBatteryThreshold(percent: percent)
+            XCTAssertTrue(RazerCommands.lowBatteryThresholdBytes.contains(sent.arguments[0]), "\(percent)")
+            XCTAssertEqual(RazerCommands.parseLowBatteryThreshold(sent), percent, "\(percent)")
+        }
+        var answer = RazerReport(commandClass: 0x07, commandId: 0x81, dataSize: 0x01)
+        answer.arguments[0] = 0x7F
+        XCTAssertEqual(RazerCommands.parseLowBatteryThreshold(answer), 50, "a value past 25% is shown as held")
     }
 
     // MARK: One-byte DPI

@@ -144,6 +144,7 @@ struct WrapUpSnow: View {
     var count = 24
 
     var body: some View {
+        // idle: paused when still, and only ticks while the wrap-up window is drawn.
         TimelineView(.animation(minimumInterval: 1 / 20, paused: still)) { context in
             Canvas { ctx, size in
                 let t = still ? 0 : context.date.timeIntervalSinceReferenceDate
@@ -230,6 +231,7 @@ struct RunningCrew: View {
     ]
 
     var body: some View {
+        // idle: paused when still, and only ticks while the wrap-up window is drawn.
         TimelineView(.animation(minimumInterval: 1 / 20, paused: still)) { context in
             GeometryReader { g in
                 let t = context.date.timeIntervalSinceReferenceDate
@@ -648,6 +650,7 @@ struct ThanksPage: View {
     }
 
     private var crew: some View {
+        // idle: paused when still, and only ticks while the wrap-up window is drawn.
         TimelineView(.animation(minimumInterval: 1 / 20, paused: still)) { context in
             crewScene(t: still ? 0 : context.date.timeIntervalSinceReferenceDate)
         }

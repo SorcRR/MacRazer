@@ -13,6 +13,7 @@ final class BluetoothChecksTests: XCTestCase {
         var brightness: [UInt8: UInt8] = [:]
         var effects: [UInt8: [UInt8]] = [:]
         var refuseWrites = false
+        var sendsWholeTable = false
         private(set) var writes: [[UInt8]] = []
 
         func read(_ key: BLEProtocol.Key) throws -> Data {
@@ -20,7 +21,7 @@ final class BluetoothChecksTests: XCTestCase {
             switch (b[0], b[1]) {
             case (0x0B, 0x84):
                 guard let stages else { throw HIDDevice.HIDError.notSupported }
-                return Data(stages.dropLast())
+                return Data(sendsWholeTable ? stages : stages.dropLast())
             case (0x10, 0x85):
                 guard let value = brightness[b[3]] else { throw HIDDevice.HIDError.commandFailed }
                 return Data([value])
@@ -61,7 +62,8 @@ final class BluetoothChecksTests: XCTestCase {
             XCTAssertEqual(key.bytes[1] & 0x80, 0, "\(key.bytes) is a get")
         }
         XCTAssertEqual(DeviceTestSteps.bluetoothWriteKeys.map(\.bytes), [
-            [0x0B, 0x04, 0x01, 0x00], [0x10, 0x05, 0x01, 0x01], [0x10, 0x05, 0x01, 0x04], [0x10, 0x04, 0x00, 0x00],
+            [0x0B, 0x04, 0x01, 0x00], [0x10, 0x05, 0x01, 0x01], [0x10, 0x05, 0x01, 0x04],
+            [0x10, 0x05, 0x01, 0x0A], [0x10, 0x04, 0x00, 0x00],
         ])
     }
 
@@ -71,7 +73,7 @@ final class BluetoothChecksTests: XCTestCase {
         XCTAssertFalse(DeviceTestSteps.mayWrite(.powerTimeoutSet))
         XCTAssertFalse(DeviceTestSteps.mayWrite(.dpiButtonSet))
         XCTAssertFalse(DeviceTestSteps.mayWrite(.deviceModeSet))
-        XCTAssertFalse(DeviceTestSteps.mayWrite(.brightnessSet(led: 0x0A)), "not a light the app sets")
+        XCTAssertFalse(DeviceTestSteps.mayWrite(.brightnessSet(led: 0x05)), "not a light the app sets")
     }
 
     // MARK: DPI
@@ -92,14 +94,39 @@ final class BluetoothChecksTests: XCTestCase {
         XCTAssertEqual(mouse.writes.count, 2)
     }
 
-    /// A table the app's encoding would change (here a Y unlike X) is never written.
+    /// A Y unlike X and the mouse's own numbering go back as they came.
+    func testDPIKeepsASeparateYAndItsNumbering() {
+        let mouse = cobra()
+        mouse.stages = [0x03, 0x02, 0x03, 0x90, 0x01, 0x20, 0x03, 0, 0, 0x05, 0x20, 0x03, 0x40, 0x06, 0, 0]
+        let before = mouse.stages
+        let record = DeviceTestSteps.bluetoothDPI(mouse)
+        XCTAssertEqual(record.outcome, .passed)
+        XCTAssertEqual(record.data?.test, 800)
+        XCTAssertEqual(mouse.writes.count, 2)
+        XCTAssertEqual(mouse.stages, before)
+    }
+
+    /// A table the app's encoding would change (here one with more after its stages) is never written.
     func testDPILeavesATableItCantWriteBackAlone() {
         let mouse = cobra()
-        mouse.stages?[3] = 0x20
+        mouse.stages? += [0x01, 0x02]
         let record = DeviceTestSteps.bluetoothDPI(mouse)
         XCTAssertEqual(record.outcome, .skipped)
         XCTAssertEqual(mouse.writes, [])
         XCTAssertNotNil(record.data?.stages, "what it read is still reported")
+    }
+
+    /// Trailing bytes go back as they came. Without the last of them, nothing is written.
+    func testDPIKeepsTrailingBytesOrLeavesTheTableAlone() {
+        let mouse = cobra()
+        mouse.stages = [0x01, 0x02, 0x01, 0x90, 0x01, 0x90, 0x01, 0x90, 0x01, 0x02, 0x20, 0x03, 0x20, 0x03, 0x20, 0x03]
+        let before = mouse.stages
+        XCTAssertEqual(DeviceTestSteps.bluetoothDPI(mouse).outcome, .skipped, "the last byte didn't come")
+        XCTAssertEqual(mouse.writes, [])
+        mouse.sendsWholeTable = true
+        XCTAssertEqual(DeviceTestSteps.bluetoothDPI(mouse).outcome, .passed)
+        XCTAssertEqual(mouse.writes.count, 2)
+        XCTAssertEqual(mouse.stages, before)
     }
 
     func testDPIWithOneStageHasNothingToSelect() {
@@ -169,7 +196,9 @@ final class BluetoothChecksTests: XCTestCase {
         var waits = 0
         var record = DeviceTestSteps.bluetoothLighting(mouse, seconds: 3) { _ in waits += 1 }
         XCTAssertEqual(waits, 2)
-        XCTAssertEqual(record.data?.groups, ["LOGO": 84], "only the lights the app dims")
+        XCTAssertEqual(record.data?.groups, ["LOGO": 84, "UNDERGLOW": 84])
+        XCTAssertTrue(mouse.writes.contains(BLEProtocol.Key.brightnessSet(led: 0x0A).bytes), "the underglow dims too")
+        XCTAssertEqual(mouse.brightness[0x0A], 84)
         XCTAssertEqual(record.data?.dimShown, true)
         XCTAssertEqual(record.data?.redShown, true)
         XCTAssertNil(record.data?.redSkipped)
@@ -194,6 +223,16 @@ final class BluetoothChecksTests: XCTestCase {
         XCTAssertEqual(mouse.effects[0x04], spectrum)
         DeviceTestSteps.answered(dimmed: true, turnedRed: nil, &record)
         XCTAssertEqual(record.outcome, .passed, "the dim is all that was shown")
+    }
+
+    /// The Naga Pro answers for zone 0x0A with no bytes: there's no such light to leave red.
+    func testLightingPassesOverAZoneThatAnswersEmpty() {
+        let mouse = cobra()
+        mouse.effects[0x0A] = []
+        mouse.brightness[0x0A] = nil
+        let record = DeviceTestSteps.bluetoothLighting(mouse, seconds: 0) { _ in }
+        XCTAssertNil(record.data?.redSkipped)
+        XCTAssertEqual(record.data?.redShown, true)
     }
 
     /// Zones in different colours: one static colour write can't put both back.
@@ -234,11 +273,11 @@ final class BluetoothChecksTests: XCTestCase {
 
     func testLightingWithNoLitLightWritesNothing() {
         let mouse = cobra()
-        mouse.brightness = [0x04: 0, 0x0A: 84]
+        mouse.brightness = [0x04: 0, 0x05: 84, 0x0A: 0]
         let record = DeviceTestSteps.bluetoothLighting(mouse, seconds: 0) { _ in }
         XCTAssertEqual(record.outcome, .skipped)
         XCTAssertNil(record.data)
-        XCTAssertEqual(mouse.writes, [], "0x0A isn't a light the app sets over Bluetooth")
+        XCTAssertEqual(mouse.writes, [], "0x05 isn't a light the app sets over Bluetooth")
     }
 
     func testStaticColourIsReadOnlyFromThatLayout() {
@@ -268,10 +307,13 @@ final class BluetoothChecksTests: XCTestCase {
         dark.response = [0]
         var underglow = logo
         underglow.led = 0x0A
+        var backlight = logo
+        backlight.led = 0x05
         XCTAssertTrue(DeviceTestSteps.offersBluetoothChecks(report(reads: [stages])))
         XCTAssertTrue(DeviceTestSteps.offersBluetoothChecks(report(reads: [logo])))
         XCTAssertFalse(DeviceTestSteps.offersBluetoothChecks(report(reads: [dark])), "nothing lit")
-        XCTAssertFalse(DeviceTestSteps.offersBluetoothChecks(report(reads: [underglow])), "not a light the app sets")
+        XCTAssertTrue(DeviceTestSteps.offersBluetoothChecks(report(reads: [underglow])))
+        XCTAssertFalse(DeviceTestSteps.offersBluetoothChecks(report(reads: [backlight])), "not a light the app sets")
         XCTAssertFalse(DeviceTestSteps.offersBluetoothChecks(report(identify: .notSupported, reads: [stages])))
         var cable = report(reads: [stages])
         cable.device.connection = .cable

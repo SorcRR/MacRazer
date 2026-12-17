@@ -33,9 +33,13 @@ enum DeviceReportSender {
         return request(body: Data(body.utf8), to: endpoint)
     }
 
-    /// A JSON POST to the Worker. Shared with issue reports, which go the same way.
+    /// Longer than the Worker's other answers get: it may be handing the report to a slow mail
+    /// server, and giving up early says "wasn't sent" about a report that was.
+    static let timeout: TimeInterval = 30
+
+    /// A JSON POST to the Worker. Shared with issue and crash reports, which go the same way.
     static func request(body: Data, to endpoint: URL) -> URLRequest {
-        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("MacRazer/\(AppInfo.displayVersion)", forHTTPHeaderField: "User-Agent")
@@ -62,13 +66,14 @@ enum DeviceReportSender {
 }
 
 /// How the app talks to the Worker, for device reports and usage stats alike.
-/// Ephemeral, so nothing leaves cookies or cache behind, and quick to give up: someone may be
-/// watching a spinner, and a ping that fails is simply due again later.
+/// Ephemeral, so nothing leaves cookies or cache behind, and quick to give up, except on a
+/// report: someone may be watching a spinner, and a ping that fails is simply due again later.
 enum WorkerSession {
     static let shared: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 10
-        configuration.timeoutIntervalForResource = 20
+        // Caps every request, whatever it asks for itself, so it can't be under a report's.
+        configuration.timeoutIntervalForResource = DeviceReportSender.timeout
         configuration.waitsForConnectivity = false
         configuration.httpShouldSetCookies = false
         return URLSession(configuration: configuration)

@@ -4,8 +4,9 @@
 import Foundation
 
 // Entry point. No arguments launches the menu bar app; subcommands are CLI diagnostics
-// against real hardware (battery / dpi / poll / rgb / brightness / buttons / info) plus render-*
-// commands that draw UI pages and icons to PNGs for visual inspection without a device.
+// against real hardware (battery / dpi / poll / idle / lowbattery / rgb / brightness /
+// buttons / info) plus render-* commands that draw UI pages and icons to PNGs for visual
+// inspection without a device.
 // Battery reads may time out over the wireless dongle — the known issue from
 // openrazer/openrazer#2583.
 
@@ -351,6 +352,7 @@ case "render-ui":
     if args.contains("held") { controller.setPreviewHeldByAnotherApp() }
     if args.contains("held-at-launch") { controller.setPreviewHeldAtLaunch() }
     if args.contains("bluetooth") { controller.setPreviewBluetooth() }
+    if args.contains("viper") { controller.setPreviewViperUltimate() }
     if args.contains("bluetooth-connected") { controller.setPreviewBluetoothConnected() }
     // `razer-software`: Synapse's helpers are running and a change just failed.
     if args.contains("razer-software") {
@@ -413,6 +415,28 @@ case "render-ui":
     defer { clearRenderRemapSuite() }
     let popoverRemapper = renderRemapper()
     popoverRemapper.loadPreviewState()
+    // `lights` (and `mixed`, at different levels) has the Cobra's two lights read, so the main
+    // page gets the button. `lights-page` draws the page it opens, and `naga` with it a
+    // three-light mouse, which no supported model offers yet.
+    if args.contains("lights") || args.contains("mixed") {
+        controller.setPreviewSeparateLights([Razer.logoLed: args.contains("mixed") ? 30 : 80, Razer.underglowLed: 80])
+    }
+    if args.contains("lights-page") {
+        let mixed = args.contains("mixed")
+        let lights: [SeparateLight] = args.contains("naga")
+            ? [.init(led: Razer.logoLed, place: .logo, level: mixed ? 30 : 80),
+               .init(led: Razer.scrollLed, place: .scrollWheel, level: 80),
+               .init(led: Razer.backlightLed, place: .sidePanel, level: mixed ? 55 : 80)]
+            : [.init(led: Razer.logoLed, place: .logo, level: mixed ? 30 : 80),
+               .init(led: Razer.underglowLed, place: .underneath, level: 80)]
+        let glow: AccessoryIcon.Glow = args.contains("wave") ? .rainbow : args.contains("unlit") ? .unlit
+            : .color(controller.lightingColor.swiftUIColor)
+        writeHostedPNG(LightsPage(lights: lights, glow: glow, enabled: !args.contains("offline"), failedWrite: nil,
+                                  onBack: {}, onSet: { _, _ in }, onMatchAll: { _ in })
+                        .frame(width: PopoverLayout.oneColumnWidth),
+                       look: renderLook(args), to: path)
+        break
+    }
     let rootView: AnyView = args.contains("color")
         ? AnyView(ColorPickerPage(color: .constant(.blue),
                                   device: accessoryPIDs.isEmpty ? nil
@@ -528,8 +552,17 @@ case "render-leaderboard":
     // `MACRAZER_HOLIDAY_LEADERBOARD=mock` (or `few`, `empty`) and a season date in
     // `MACRAZER_HOLIDAY_DATE`; `joined` plays as a festive name first.
     if args.contains("joined") { HolidayLeaderboard.shared.previewJoin("Frosty Gingerbread") } else { HolidayLeaderboard.shared.previewBoard() }
-    writeHostedPNG(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth),
+    // At a popover's height: a long list scrolls in its own box, so it needs one to fill.
+    // `short` is the shortest a sub-page gets, 560.
+    writeHostedPNG(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth, height: args.contains("short") ? 560 : 760),
                    look: renderLook(args), to: outputPath(args.dropFirst(), default: "leaderboard-preview.png"))
+
+case "render-presents":
+    _ = NSApplication.shared
+    // The presents window. Set `MACRAZER_HOLIDAY_DATE` (Dec 24 to 26 for the boxes),
+    // `MACRAZER_HOLIDAY_PRESENTS=2` to open some and `MACRAZER_HOLIDAY_POWERUP=rush` for a used one.
+    writeHostedPNG(HolidayPresentsView(), look: renderLook(args),
+                   to: outputPath(args.dropFirst(), default: "presents-preview.png"))
 
 case "render-wrapup":
     _ = NSApplication.shared
@@ -553,7 +586,7 @@ case "render-device-test":
     let stages: [String: DeviceTestModel.Stage] = [
         "intro": .intro, "permission": .permission, "identify": .identify, "battery": .battery,
         "dpi": .dpi, "polling": .polling, "lighting": .lighting, "buttons": .buttons, "review": .review,
-        "dpibutton": .dpiButton,
+        "dpibutton": .dpiButton, "sidekeypad": .sideKeypad,
     ]
     let stage = args.dropFirst().compactMap { stages[$0] }.first ?? .intro
     let controller = MouseController()
@@ -564,7 +597,7 @@ case "render-device-test":
     // `unknown` and `partly` pick the intro: a model off the registry, and the Basilisk V4 Pro,
     // whose polling rate is still unverified. `unlit` and `wiredonly` show the steps for what a
     // mouse doesn't have: the Viper V3 HyperSpeed's lights and the Naga Trinity's battery.
-    let pid = args.contains("dock") ? 0x00A4 : args.contains("unknown") ? 0x9999 : args.contains("partly") ? 0x00E3
+    let pid = stage == .sideKeypad ? 0x008F : args.contains("dock") ? 0x00A4 : args.contains("unknown") ? 0x9999 : args.contains("partly") ? 0x00E3
         : args.contains("unlit") ? 0x00B8 : args.contains("wiredonly") ? 0x0067 : 0x00DB
     model.loadPreview(stage, pid: pid, ranSteps: args.contains("ran"))
     // `several` shows the intro's hint with two devices plugged in: a Mouse Dock and its dongle.
@@ -584,6 +617,15 @@ case "render-device-test":
         let phase = DeviceReport.DpiButtonPhase(events: events, askedAt: 0)
         model.loadPreviewDpiButton(args.contains("done") ? .init(driver: phase, driverWrite: .written, restored: true) : nil,
                                    heard: args.contains("listening") ? phase.presses : nil)
+    }
+    // `sidekeypad` is the Naga Pro's keypad screen before it starts; `listening` during the
+    // write part, `done` after it.
+    if stage == .sideKeypad {
+        let entry = DeviceReport.SideKeypadEntry(id: 0x40, original: Array(DeviceTestSteps.typesOne.map(Int.init)), standIn: 0x6B,
+                                                 written: true, readBack: true, restored: true)
+        model.loadPreviewSideKeypad(args.contains("done") ? .init(seize: ["e00002c1", "e00002c1"], slot: 1, entries: [entry],
+                                                                   heard: ["07:6b"], tapSaw: ["07:6b"], restored: true) : nil,
+                                    listening: args.contains("listening"))
     }
     // `checkup` shows the intro as the check-up ask opens it.
     if args.contains("checkup") { model.checkup = true }
@@ -904,6 +946,66 @@ case "poll":
         exit(2)
     }
 
+case "idle":
+    // Seconds before the mouse goes into powersave (OpenRazer's device_idle_time).
+    guard let dev = openDevice() else { exit(1) }
+    defer { dev.close() }
+    if !RazerDevices.supportsIdleTime(pid: dev.productID) {
+        status("Note: the registry doesn't list idle time for \(dev.productName) (0x\(String(dev.productID, radix: 16))): trying it anyway.")
+    }
+    do {
+        let before = try DeviceProbe.readIdleTime(dev)
+        print("Idle time before sleep: \(before.value)s  (args[0..1] = \(before.response.arguments[0..<2].map { String(format: "%02x", $0) }.joined(separator: " ")), status = 0x\(String(before.response.status, radix: 16)))")
+        if let arg = args.dropFirst().first {
+            let range = RazerCommands.idleTimeRange
+            guard let seconds = Int(arg), range.contains(seconds) else {
+                print("Usage: idle [seconds]   (\(range.lowerBound)-\(range.upperBound), e.g. `idle 300` for 5 minutes)")
+                exit(64)
+            }
+            print("Setting idle time to \(seconds)s …")
+            let check = try DeviceProbe.writeIdleTime(dev, seconds: seconds)
+            print("  set status = 0x\(String(check.setResponse.status, radix: 16))")
+            print("Read-back: \(check.readBack.value)s")
+            print(check.confirmed ? "✓ Idle time write confirmed" : "⚠︎ Read-back doesn't match.")
+        } else {
+            print("(pass seconds to set, \(RazerCommands.idleTimeRange.lowerBound)-\(RazerCommands.idleTimeRange.upperBound), e.g. `idle 300`)")
+        }
+    } catch {
+        print("Idle-time command failed: \(error)")
+        printPermissionHintIfDenied(error)
+        exit(2)
+    }
+
+case "lowbattery":
+    // The charge at which the mouse flags a low battery (OpenRazer's charge_low_threshold).
+    guard let dev = openDevice() else { exit(1) }
+    defer { dev.close() }
+    if !RazerDevices.supportsLowBatteryThreshold(pid: dev.productID) {
+        status("Note: the registry doesn't list a low battery threshold for \(dev.productName) (0x\(String(dev.productID, radix: 16))): trying it anyway.")
+    }
+    do {
+        let before = try DeviceProbe.readLowBatteryThreshold(dev)
+        print("Low battery threshold: \(before.value)%  (raw byte = \(before.response.arguments[0]), status = 0x\(String(before.response.status, radix: 16)))")
+        if let arg = args.dropFirst().first {
+            let range = RazerCommands.lowBatteryThresholdRange
+            guard let percent = Int(arg), range.contains(percent) else {
+                print("Usage: lowbattery [percent]   (\(range.lowerBound)-\(range.upperBound), the range OpenRazer's driver takes)")
+                exit(64)
+            }
+            print("Setting low battery threshold to \(percent)% (byte 0x\(String(RazerCommands.lowBatteryThresholdByte(percent: percent), radix: 16))) …")
+            let check = try DeviceProbe.writeLowBatteryThreshold(dev, percent: percent)
+            print("  set status = 0x\(String(check.setResponse.status, radix: 16))")
+            print("Read-back: \(check.readBack.value)%  (raw byte = \(check.readBack.response.arguments[0]))")
+            print(check.confirmed ? "✓ Low battery threshold write confirmed" : "⚠︎ Read-back doesn't match.")
+        } else {
+            print("(pass a percent to set, \(RazerCommands.lowBatteryThresholdRange.lowerBound)-\(RazerCommands.lowBatteryThresholdRange.upperBound), e.g. `lowbattery 15`)")
+        }
+    } catch {
+        print("Low-battery command failed: \(error)")
+        printPermissionHintIfDenied(error)
+        exit(2)
+    }
+
 case "brightness":
     guard let dev = openDevice() else { exit(1) }
     defer { dev.close() }
@@ -915,7 +1017,9 @@ case "brightness":
         // expected on some models (the Basilisk V3 X HyperSpeed lights only its scroll wheel
         // and answers 0x03 for LOGO), so the sweep reports it and carries on: the whole point
         // is to discover which LEDs answer on a model we don't know yet.
-        for answer in DeviceProbe.brightnessSweep(dev) {
+        // Then the zones the app also writes on this model, like the underglow.
+        let zones = DeviceProbe.zoneGroups(pid: dev.productID)
+        for answer in DeviceProbe.brightnessSweep(dev) + DeviceProbe.brightnessSweep(dev, groups: zones) {
             let label = "GET brightness (led \(answer.name)=0x\(String(format: "%02x", answer.led)))"
             switch answer.result {
             case .success(let reading):
@@ -926,15 +1030,26 @@ case "brightness":
             }
         }
         if let arg = args.dropFirst().first, let pct = Int(arg) {
-            let led = RazerDevices.brightnessLed(pid: dev.productID)
-            // The sweep records a refusal per group and carries on; this write throws on one
-            // instead, because here it is a real failure to report, not a group that simply
-            // doesn't answer.
+            // Every zone the app writes, or the row's one zone on a model without brightness,
+            // which is how to find out whether it takes any. All are written, whatever one
+            // says. A confirmed zone that fails is a real failure, thrown at the end; the
+            // others are best effort, as in the app.
             let raw = RazerCommands.brightnessRaw(fromPercent: pct)
-            print("SET brightness \(pct)% (raw \(raw)) on led 0x\(String(format: "%02x", led)) …")
-            let check = try DeviceProbe.writeBrightness(dev, raw: raw, led: led)
-            print("  set: \(dump(check.setResponse))")
-            print("  read-back: \(dump(check.readBack.response)) → \(RazerCommands.brightnessPercent(fromRaw: check.readBack.value))%")
+            let leds = RazerDevices.brightnessLeds(pid: dev.productID)
+            let confirmed = RazerDevices.confirmedBrightnessLeds(pid: dev.productID)
+            var failure: Error?
+            for led in leds.isEmpty ? [RazerDevices.brightnessLed(pid: dev.productID)] : leds {
+                print("SET brightness \(pct)% (raw \(raw)) on led 0x\(String(format: "%02x", led)) …")
+                do {
+                    let check = try DeviceProbe.writeBrightness(dev, raw: raw, led: led)
+                    print("  set: \(dump(check.setResponse))")
+                    print("  read-back: \(dump(check.readBack.response)) → \(RazerCommands.brightnessPercent(fromRaw: check.readBack.value))%")
+                } catch {
+                    print("  failed — \(error)")
+                    if confirmed.contains(led) { failure = failure ?? error }
+                }
+            }
+            if let failure { throw failure }
         }
     } catch {
         // The sweep above handles its own refusals per LED, so only the optional write can
@@ -1006,7 +1121,8 @@ case "devicetest":
         polling: step { DeviceTestSteps.polling($0, usesPollingRate2: RazerDevices.usesPollingRate2(pid: dev.productID)) },
         lighting: step(slotted: true) {
             DeviceTestSteps.lighting($0, sweep: lightSweep, restoreEffect: nil,
-                                     zoneGroups: DeviceProbe.effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: dev.productID)),
+                                     zoneGroups: DeviceProbe.zoneGroups(pid: dev.productID),
+                                     confirmedLeds: RazerDevices.confirmedBrightnessLeds(pid: dev.productID),
                                      seconds: 2)
         },
         buttons: .init(),
@@ -1112,6 +1228,6 @@ case "rgb":
 
 default:
     print("Unknown command: \(command)")
-    print("Available: info, discover, devicetest, bluetoothtest, battery, dpi [x] [y], poll [hz], stages [d1,d2,…] [active], rgb <static rrggbb|breathing [rrggbb [rrggbb]]|spectrum|wave [speed]|off>, brightness [pct], login-item [on|off]")
+    print("Available: info, discover, devicetest, bluetoothtest, battery, dpi [x] [y], poll [hz], idle [seconds], lowbattery [percent], stages [d1,d2,…] [active], rgb <static rrggbb|breathing [rrggbb [rrggbb]]|spectrum|wave [speed]|off>, brightness [pct], login-item [on|off]")
     exit(64)
 }

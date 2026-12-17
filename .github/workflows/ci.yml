@@ -49,6 +49,12 @@ jobs:
       # them — this is the only thing that will.
       - name: Check changelog structure
         run: ./Tests/Scripts/changelog-test.sh
+      # The app runs for weeks in the menu bar, mostly unseen. Anything that repeats says how
+      # it stays cheap then, and withAnimation in a sleeping loop (the #220 freeze) is refused.
+      - name: Check nothing ticks with nobody looking
+        run: |
+          ./Tests/Scripts/idle-check-test.sh
+          Scripts/idle-check.sh
       - name: Build
         run: swift build
       # Releases ship one universal binary. Building the Intel half here catches anything that

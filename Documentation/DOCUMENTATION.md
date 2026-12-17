@@ -94,6 +94,8 @@ Built in [`RazerCommands.swift`](../Sources/MacRazer/RazerCommands.swift). VID `
 | Get / Set DPI | `0x04` / `0x85` / `0x05` | `0x07` | VARSTORE + big-endian x/y; clamp **100-45000** (arbitrary DPI). |
 | Get / Set poll | `0x00` / `0x85` / `0x05` | `0x01` | 1000->`0x01`, 500->`0x02`, 125->`0x08` (basic set only). |
 | Get / Set device mode | `0x00` / `0x84` / `0x04` | `0x02` | `args[0]` is the mode, `03` driver and `00` normal, `args[1]` is `00`. Sent only to a mouse with `dpiButtonPrivateKeys`, once per read or write (§6.3.3). Confirmed on a Cobra HyperSpeed by cable (transaction id `0x1f`). |
+| Get / Set idle time | `0x07` / `0x83` / `0x03` | `0x02` | Seconds before the mouse goes into powersave: `args[0..1]`, big-endian, 60-900 (OpenRazer `razer_chroma_misc_{get,set}_idle_time`, the `device_idle_time` attribute). Over USB only; Bluetooth has its own command (`BLEProtocol.sleepTimeoutPayload`). Verified on the Viper Ultimate dongle (0x007B: 60, 75, 120 and 900 s read back, status `0x02`); the wired 0x007A is untested. |
+| Get / Set low battery threshold | `0x07` / `0x81` / `0x01` | `0x01` | One byte, `floor(percent * 255 / 100)`, clamped by OpenRazer to `0x0C`-`0x3F` (5%-25%; `razer_chroma_misc_{get,set}_low_battery_threshold`, the `charge_low_threshold` attribute). The get is `0x81`, not `0x82`, which is the dock brightness read. Verified on the Viper Ultimate dongle (0x007B: 15, 20 and 25% read back, status `0x02`); the wired 0x007A is untested, as is the mouse's behaviour at the threshold. |
 | Lighting effect | `0x0F` / `0x02` | varies | extended-matrix on **ZERO_LED (0x00)**; effect ids: none `0x00`, static `0x01`, breathing `0x02`, spectrum `0x03`, wave `0x04`. Breathing takes one colour (arg size `0x09`), two (`0x0C`) or none for random (`0x06`). |
 | Get / Set brightness | `0x0F` / `0x84` / `0x04` | `0x03` | value 0-255. LED group is **per model** (`RazerDevices.brightnessLed`), never ZERO_LED — see quirk below. |
 
@@ -102,14 +104,15 @@ Built in [`RazerCommands.swift`](../Sources/MacRazer/RazerCommands.swift). VID `
  real fix was the 31 ms wait + targeting the correct interface.
 - **Brightness lives on a different LED group than effects, and which one is per model.**
  Colors/effects are driven on ZERO_LED for every model so far, but brightness is not: the
- Cobra family answers only on `LOGO_LED` (0x04), while the Basilisk V3 X HyperSpeed — whose
+ Cobra family answers on `LOGO_LED` (0x04), while the Basilisk V3 X HyperSpeed — whose
  only lit zone is the scroll wheel — answers only on `SCROLL_LED` (0x01). Every other group
  returns status `0x03` (failure), so a wrong id is not a silent no-op: the brightness slider
  simply stops working. The id is a registry field (`RazerDevices.brightnessLed`, default
  `LOGO_LED`); `swift run MacRazer brightness` sweeps all four groups to find it on a new
- model. Both verified live.
-- **Lighting is one group.** The "4 zones" in marketing aren't independently addressable;
- everything is driven together via ZERO_LED.
+ model. Both verified live. Further zones with a brightness of their own go in
+ `extraBrightnessLeds`: the Cobra HyperSpeed's underglow (0x0A) stayed lit at 0 without it.
+- **Effects on the Cobra HyperSpeed are one group.** A colour sent to ZERO_LED reaches the
+ logo and the underglow. Brightness doesn't: each keeps its own.
 - **Transient garbage on reconnect.** Right after a USB reconnect the battery can read 0x00
  (0%) or 0xFF (100%) before settling. The controller distrusts these (see §5.1).
 - **Two product IDs:** `0x00DA` (wired) and `0x00DB` (wireless dongle).
@@ -148,7 +151,9 @@ plugged in.)
 Over Bluetooth the mouse is a plain HID pointer (feature report size 1, no control
 interface). Razer's control protocol lives in a separate **vendor GATT service**
 (`52401523-F97C-7F90-0E7F-6C6F4E36DB1C`), reverse-engineered by @ungrav in #32 and confirmed
-on the Cobra HyperSpeed (Bluetooth PID `0x00DC`, vendor `0x068E`).
+on the Cobra HyperSpeed (Bluetooth PID `0x00DC`, vendor `0x068E`). The Naga Pro (`0x0092`),
+Orochi V2 (`0x0095`) and Basilisk X HyperSpeed (`0x0082`) keep the USB vendor id `0x1532` on
+Bluetooth, so either counts (`BLEProtocol.razerVendorIds`).
 
 - **Framing.** A request is a header `[id, payloadLength, 0, 0, class, command, arg, arg]`
  written to `…1524`, then the payload in 20-byte writes. The reply arrives as notifications
@@ -158,9 +163,12 @@ on the Cobra HyperSpeed (Bluetooth PID `0x00DC`, vendor `0x068E`).
 - **Commands (verified on the Cobra HyperSpeed):** battery `05 81 00 01` (0-255, same scale
  as USB), serial `01 83 00 00` (the same serial as over the dongle), DPI stages get/set
  `0B 84 01 00` / `0B 04 01 00`, brightness get/set `10 85 01 <led>` / `10 05 01 <led>` (LOGO
- `04` on the Cobra, like USB), static colour `10 04 00 00`.
-- **Stage table.** `[activeID, count]` then per stage `[id, x_lo, x_hi, y_lo, y_hi, 0, 0]`,
- ids from 1, little-endian. Replies drop the last reserved byte. There is no direct "set
+ `04` and underglow `0A` on the Cobra, like USB), static colour `10 04 00 00`.
+- **Stage table.** `[activeID, count]` then per stage `[id, x_lo, x_hi, y_lo, y_hi, a, b]`,
+ ids from 1, little-endian. Replies drop the last byte. `a` and `b` are zero on most mice. On
+ some the first stage's repeat its DPI, and what they mean isn't known, so a write sends them
+ back as they came, like a Y unlike X and the mouse's own stage ids. If the mouse uses them and its reply lacks the last one, the table isn't
+ written at all. There is no direct "set
  DPI", so selecting a DPI rewrites the table with a new active stage, then reads it back.
 - **Device mode** (`BLEProtocol.DeviceMode`): read `01 82 00 00`, set `01 02 00 00` with the
  little-endian u16 `03 00` (driver) or `00 00` (normal). In driver mode the firmware reports its
@@ -222,6 +230,18 @@ On a connection-state transition (after the first baseline poll), plays a system
 **Pop** on connect, **Submarine** on disconnect (`NSSound`, names are constants). Settings ›
 General can turn them off (`connectionSoundsEnabled`).
 
+### 5.2a Lights off with the display
+`DisplaySleepLights` (#246), opt-in. When the display sleeps,
+each zone in `brightnessLeds` is read, its raw value saved per mouse (`DimmedLightsStore`), and
+only then set to 0. When the display wakes, each goes back to its own value. A zone that reads
+0 or refuses the read is left alone. The saved values stay until a restore lands, so a crash,
+an unplug or a sleeping mouse is put right at the next answered read, even with the setting
+off. Meanwhile `readSettingsSync` reports the saved brightness, so the popover and the active
+profile never see the 0. Setting a brightness or applying a profile drops the saved values.
+Nothing polls for it. If the display wakes within 5 seconds of a dim with no input, twice in a
+row, `DimWakeGuard` stops the dimming for that run: macOS can count writes to the mouse as
+user activity (#142).
+
 ### 5.3 Writes
 `setDPI`, `setPollRate`, `setBrightness`, `setStatic/Breathing/Spectrum/Wave/LightingOff`, each
 dispatches a command on the io queue and re-publishes the new value optimistically. While
@@ -270,7 +290,9 @@ the popover is open, `setPopoverVisible(true)` polls DPI/poll every 2 s so on-mo
 Maps PID to a `RazerDeviceInfo`: name, `unverified` (the features still waiting for a
 report; empty means `fullySupported`), `hasBattery`, `hasLighting`,
 `maxDPI`, transaction ids, the link (`connection`), the header silhouette, and the discharge
-curve key. The connected device's **name comes from its own USB product string** (works for
+curve key, and the USB power settings it takes (`supportsIdleTime`, `supportsLowBatteryThreshold`:
+only the PIDs OpenRazer's `device_idle_time` / `charge_low_threshold` switches list, with the id
+the row already sends). The connected device's **name comes from its own USB product string** (works for
 any Razer mouse); the registry adds what has been verified about the model. Unknown mice show their name +
 "limited support". This is the extension point for universal support (see §8).
 
@@ -299,7 +321,7 @@ any Razer mouse); the registry adds what has been verified about the model. Unkn
  is up. A new window only has to conform to be counted.
 
 ### 6.2 Popover, `PopoverView.swift`
-A **380 pt** wide navigable container (760 pt in two columns), as tall as its content, with a main page and sub-pages (colour, Buttons,
+A **380 pt** wide navigable container (760 pt in two columns), as tall as its content, with a main page and sub-pages (colour, Lights, Buttons,
 Usage, Profiles, What's new) and a push/pop slide animation; each page is a `ScrollView` (so
 long content scrolls without resizing the popover):
 
@@ -335,7 +357,14 @@ long content scrolls without resizing the popover):
  command, lower is faster; `WaveSpeed` maps the slider geometrically to 0xC8...0x08, so the
  standard 0x28 sits in the middle and speed changes evenly along it. It can't be read back, so the last one set is kept (`mouseWaveSpeed`, and in
  a profile). Each accessory card has the same slider.
- - **Power Management** (Basilisk V3 X over Bluetooth): the sleep timer.
+ - **Power Management**: the sleep timer (the Basilisk V3 X over Bluetooth; over USB, the idle
+ time on a mouse with `supportsIdleTime`) and the low battery level (`supportsLowBatteryThreshold`,
+ a slider and chips for 5%-25%, the range OpenRazer's driver takes). Each shows only where the
+ mouse has it, and the row's value shows both. Both are read with the other settings and
+ written with a read-back; a write the mouse doesn't keep shows an error under its control.
+ Today only the Viper Ultimate (dongle and cable) has the two, from OpenRazer's PID lists.
+ They are checked on the dongle; the cable is untested. Neither is part of a profile: they are how the mouse itself
+ behaves, not a setup to switch between, and a refused write would fail every profile apply.
  - **Buttons**: opens the buttons page; shows how many buttons are remapped, or "Needs access"
  when saved remaps can't fire without Accessibility permission.
  - Offline, the section rows still open to show last-known settings; their controls and the
@@ -421,6 +450,24 @@ long content scrolls without resizing the popover):
 - **Colour page**, `ColorPickerPage.swift`: an inline **hue/saturation colour wheel** +
  brightness slider + live preview, applied to the mouse live (throttled). Replaces the old
  system `NSColorPanel`.
+- **Lights page**, `LightsPage.swift`: a brightness slider per light (`SeparateLight`) under a
+ generic drawing of a mouse with each light at its level. Opened by the button at the end of
+ the main brightness slider, which shows only on models in `RazerDevices.separateLights`
+ (today the Cobra HyperSpeed: logo 0x04, underneath 0x0A) and once two lights have answered.
+ - `MouseController.lightLevels` holds each light's percent, and `brightness` is the brightest
+ of them, so "Off", the battery hint and an accessory following the mouse go by that one.
+ - Setting one light also sends the others the level they have. The Cobra HyperSpeed dims its
+ lights while it moves, and one left out of a change made meanwhile stays dark after it stops.
+ - Main slider: sets every light. While they differ the Lighting row says "Mixed", a line under
+ the slider says what moving it does, and letting go where it was changes nothing.
+ - **Match all (80%)**, shown while they differ, sets every light to the brightest one's level.
+ - A profile saved while they differ keeps each level (`MouseProfile.lightLevels`). Without
+ them, as in older profiles, every light gets the profile's one brightness.
+ - To add a model: a device report or a person has to see its lights hold different levels
+ first. Then list every confirmed zone in `separateLights` with its place (`LightPlace`). The
+ drawing knows the logo, scroll wheel, underneath and side panel; side strips need adding.
+ - Brightness only. Over Bluetooth the static colour command names no zone, so a colour per
+ light could only work over USB, and nobody has tried it.
 - **Buttons page**, `RemapView.swift` embedded (see §6.3).
 
 ### 6.3 Button remapping, `ButtonRemapper.swift` + `RemapView.swift`
@@ -468,7 +515,8 @@ buttons are handled onboard and never reach macOS.
  side button gets through, the page names any such app that's running
  (`ButtonRemapper.competingTapApps`, from `CGGetEventTapList`, Apple's own processes left out).
 
-**Onboard reset**, `SideButtonReset.swift`. Over Bluetooth (Cobra HyperSpeed) it reads entries
+**Onboard reset**, `SideButtonReset.swift`. Over Bluetooth (Cobra HyperSpeed, and the Cobra Pro,
+where the write is untried) it reads entries
 0x04/0x05 with their factory blocks and writes the factory one back to every profile slot
 that holds the remap. Over USB (Viper Ultimate, `resetsOnboardSideButtonsOverUSB`) the reply
 carries the current block only, so the factory one is taken to be the side button itself, and
@@ -1172,7 +1220,9 @@ come from GitHub Releases.
  Escape and ⌘W close it. Pages:
  - **General**: Start at login, connection sounds (`connectionSoundsEnabled`), battery % in the
  menu bar (hidden for mice without a battery), crash reports (hidden while crash reporting is
- off, §6.9), Ask me to help test my mouse (§6.5).
+ off, §6.9), Ask me to help test my mouse (§6.5), and Turn off mouse lights with the display
+ (`lightsOffWithDisplay`, **off by default**, hidden for a connected mouse with no brightness
+ to set).
  - **Privacy** (only in a build with the Worker): usage stats and deleting what's stored (§6.6).
  - **Appearance**: Theme, Glass effect and Two-column popover (§6.2).
  - **Updates**: Install updates automatically, the version, and Check Now.
@@ -1261,9 +1311,11 @@ swift run MacRazer battery # read battery %
 swift run MacRazer dpi [x] [y] # read / set DPI
 swift run MacRazer stages # read (and optionally write) the onboard DPI stage table
 swift run MacRazer poll [125|500|1000]
+swift run MacRazer idle [seconds] # read / set the idle time before sleep (60-900)
+swift run MacRazer lowbattery [percent] # read / set the low battery threshold (5-25)
 swift run MacRazer rgb static ff0000 # or: spectrum | wave [speed hex, lower is faster] | off
 swift run MacRazer rgb breathing ff0000 # one colour; two for dual, none for random
-swift run MacRazer brightness [0-100] # sweeps LOGO/SCROLL/ZERO/BACKLIGHT LEDs
+swift run MacRazer brightness [0-100] # reads LOGO/SCROLL/ZERO/BACKLIGHT and the zones the app writes; sets those zones
 swift run MacRazer discover # which transaction ids the mouse answers to
 swift run MacRazer devicetest # the device test without its window, as JSON on stdout
 MacRazer.app/Contents/MacOS/MacRazer bluetoothtest # the read-only Bluetooth test, as JSON; needs the bundle's Info.plist, and the app quit
@@ -1307,6 +1359,7 @@ that path draws the content but needs an explicit size, since there is no window
 | `HIDDevice.swift` | IOKit HID open/enumerate + request/response send. |
 | `HIDDeviceSelection.swift` | Which device and interface to open; tells mice from keyboards. |
 | `HIDMonitor.swift` | IOKit service notifications for plug/unplug. |
+| `DisplaySleepLights.swift` | Mouse lights off while the display sleeps, and back on after (§5.2a). |
 | `SliderScroll.swift` | Scroll wheel and trackpad scrolling on the popover's sliders. |
 | `RazerAccessories.swift` | Keyboards and mousepads whose lighting MacRazer sets (PID, kind, transaction id, LEDs, effects), their interface pick, Synapse detection. |
 | `AccessoryController.swift` | `Accessories`, the list of plugged-in accessories, and one `AccessoryController` each: its own device and queue, follow-the-mouse, who sets colours while Synapse runs. |

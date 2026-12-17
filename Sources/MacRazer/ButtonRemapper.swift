@@ -40,6 +40,12 @@ enum RemapAction: Codable, Equatable, Sendable {
         if case .gesture = self { return true }
         return false
     }
+
+    /// A press and release in place steps the DPI stages.
+    var shortPressCyclesDpi: Bool {
+        if case .gesture(let bindings) = self { return bindings.click == .dpiCycle }
+        return self == .dpiCycle
+    }
 }
 
 /// What a gesture button does: one action for a press and release in place, one for a
@@ -268,6 +274,9 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// and whenever the permissions are looked at again and the device opens
     /// (`retryBlockedPrivateKeys`).
     @Published private(set) var privateKeyInputBlocked = false
+    /// The mouse's DPI stages can't be written back (`MouseController.dpiStagesReadOnly`), so
+    /// MacRazer can't cycle them for the DPI button (`DpiDriverModeNeed.stagesLocked`).
+    @Published private(set) var dpiStagesLocked = false
     /// Driver mode for the DPI button waits only for a permission (`DpiDriverModeNeed.waitsForPermission`)
     /// while the mouse is connected, and so the permissions are looked at every
     /// `permissionRecheckInterval` (`permissionRecheckTimer`).
@@ -466,9 +475,9 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     var hasMultiFunctionTrigger: Bool {
         activeKey != "none" && (activeDeviceID.map(RazerDevices.hasMultiFunctionTrigger(pid:)) ?? false)
     }
-    /// The connected mouse's side keypad types number keys (`RazerDevices.sideKeysTypeNumbers`).
-    var sideKeysTypeNumbers: Bool {
-        activeKey != "none" && (activeDeviceID.map(RazerDevices.sideKeysTypeNumbers(pid:)) ?? false)
+    /// The connected mouse has a side keypad that types number keys (`RazerDevices.hasSideKeypad`).
+    var hasSideKeypad: Bool {
+        activeKey != "none" && (activeDeviceID.map(RazerDevices.hasSideKeypad(pid:)) ?? false)
     }
     var remappingPermissionsGranted: Bool {
         #if DEBUG
@@ -1381,10 +1390,23 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
                 self.configureDpiCycle(.softwareBridge, softwareAction: action, controller: controller)
             }.store(in: &dpiObservers)
 
+        controller.$dpiStagesReadOnly
+            .receive(on: RunLoop.main)
+            .sink { [weak self] locked in self?.dpiStagesLockedChanged(locked) }
+            .store(in: &dpiObservers)
+
         controller.$dpiDriverMode
             .receive(on: RunLoop.main)
             .sink { [weak self] state in self?.dpiDriverModeChanged(state) }
             .store(in: &dpiObservers)
+        refreshDpiDriverModeWant()
+    }
+
+    /// The mouse's stages were read, and can or can't be written back. Internal so tests can
+    /// call it.
+    func dpiStagesLockedChanged(_ locked: Bool) {
+        guard locked != dpiStagesLocked else { return }
+        dpiStagesLocked = locked
         refreshDpiDriverModeWant()
     }
 
@@ -1606,6 +1628,9 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     static func dpiPrivateKeyStatus(need: DpiDriverModeNeed, paused: Bool,
                                     driverMode: DpiDriverModeState) -> String {
         switch need {
+        case .stagesLocked:
+            return "MacRazer can't switch this mouse's DPI stages, so the mouse keeps handling the DPI button. "
+                + "To use this action, choose something other than DPI Cycle for a short press."
         case .accessibility:
             return "MacRazer needs Accessibility to carry out this action."
         case .inputMonitoring:
@@ -1685,7 +1710,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     }
 
     private func dpiDriverModeNeed(inputMonitoring: () -> Bool) -> DpiDriverModeNeed {
-        DpiDriverModeNeed(privateKeys: supportsDpiPrivateKeys, action: dpiCycleSoftwareAction,
+        DpiDriverModeNeed(privateKeys: supportsDpiPrivateKeys, action: dpiCycleSoftwareAction, stagesLocked: dpiStagesLocked,
                           permissions: remappingPermissionsGranted, inputMonitoring: inputMonitoring,
                           keysBlocked: privateKeyInputBlocked)
     }
@@ -1772,6 +1797,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
             Self.askForInputMonitoring()
         }
         if waits, permissionRecheckTimer == nil {
+            // idle: only while the DPI button waits for a permission; invalidated once it doesn't.
             let timer = Timer(timeInterval: Self.permissionRecheckInterval, repeats: true) { [weak self] _ in
                 self?.refreshAccessibility(prompt: false)
             }

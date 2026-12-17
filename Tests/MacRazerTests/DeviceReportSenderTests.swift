@@ -88,6 +88,14 @@ final class DeviceReportSenderTests: XCTestCase {
             verdict: nil, comment: "Works on my Mac.\nSide buttons too.", credit: "@someone",
             replyEmail: "person@example.com", exchangesDropped: ["lighting"])
         report.polling.error = "an example error"
+        // Every field, both kinds of entry: one that took the stand-in and came back, one the
+        // mouse didn't take.
+        report.sideKeypad = .init(seize: ["e00002c1", "0"], seizedHeard: true, seizedReachedMac: false, slot: 2,
+                                  entries: [.init(id: 0x40, original: [2, 2, 0, 0x1E, 0, 0, 0], standIn: 0x6B,
+                                                  written: true, readBack: true, restored: true),
+                                            .init(id: 0x50, original: [2, 2, 0, 0x1E, 0, 0, 0], standIn: 0x6C,
+                                                  written: false, readBack: false, restored: true)],
+                                  heard: ["07:6b", "07:1e"], tapSaw: ["07:6b"], restored: true)
         report.verdict = report.currentVerdict()
         return report
     }
@@ -126,12 +134,19 @@ final class DeviceReportSenderTests: XCTestCase {
         let request = DeviceReportSender.request(Self.fullReport(), to: endpoint)
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
-        XCTAssertEqual(request.timeoutInterval, 10)
+        XCTAssertEqual(request.timeoutInterval, DeviceReportSender.timeout)
         let body = try XCTUnwrap(request.httpBody)
         let decoded = try JSONDecoder().decode(DeviceReport.self, from: body)
         XCTAssertEqual(decoded.replyEmail, "person@example.com", "Send is the one way out that carries it")
         XCTAssertEqual(decoded, Self.fullReport())
         XCTAssertFalse(String(decoding: body, as: UTF8.self).contains("\n  "), "compact, not pretty")
+    }
+
+    /// The session's cap on a whole request beats the request's own, longer wait.
+    func testTheSessionLetsAReportWaitItsFullTime() {
+        let session = WorkerSession.shared.configuration
+        XCTAssertGreaterThanOrEqual(session.timeoutIntervalForResource, DeviceReportSender.timeout)
+        XCTAssertEqual(session.timeoutIntervalForRequest, 10, "everything else still gives up quickly")
     }
 
     func testTheRequestAlwaysFitsTheWorkersCap() throws {

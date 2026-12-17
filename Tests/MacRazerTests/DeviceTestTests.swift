@@ -348,6 +348,57 @@ final class DeviceTestTests: XCTestCase {
         XCTAssertEqual(record.outcome, .passed, "the colour question doesn't apply")
     }
 
+    func testDimOnlyLightingTurnsAnOffLightOnFirst() throws {
+        // A green-only light at brightness 0 can't be seen to dim. It comes on, goes dark,
+        // and ends off again, as the owner had it.
+        let mouse = FakeMouse()
+        mouse.holds(RazerCommands.setBrightness(0, led: Razer.logoLed))
+        mouse.refuse = { $0.commandClass == 0x0F && $0.commandId == 0x84 && $0.arguments[1] != Razer.logoLed }
+        var waits: [Double] = []
+        let record = DeviceTestSteps.lighting(mouse, sweep: sweep(mouse), restoreEffect: nil,
+                                              seconds: 2, wait: { waits.append($0) })
+        XCTAssertEqual(waits, [2, 2], "on, then dark")
+        XCTAssertEqual(record.data?.dimShown, true)
+        XCTAssertEqual(record.data?.restored, true)
+        XCTAssertEqual(try logoBrightness(mouse), 0, "back off")
+    }
+
+    func testAnOffLightComesOnThoughAnotherGroupReadsAsLit() throws {
+        // SCROLL answers 255 and may have no light behind it, so it can't vouch for LOGO.
+        let mouse = FakeMouse()
+        mouse.holds(RazerCommands.setBrightness(0, led: Razer.logoLed))
+        mouse.holds(RazerCommands.setBrightness(90, led: Razer.scrollLed))
+        mouse.refuse = { $0.commandClass == 0x0F && $0.commandId == 0x84 && ![Razer.logoLed, Razer.scrollLed].contains($0.arguments[1]) }
+        var waits: [Double] = []
+        let record = DeviceTestSteps.lighting(mouse, sweep: sweep(mouse), restoreEffect: nil,
+                                              seconds: 2, wait: { waits.append($0) })
+        XCTAssertEqual(waits, [2, 2], "on, then dark")
+        let writes = mouse.sent.filter { $0.commandClass == 0x0F && $0.commandId == 0x04 }
+        XCTAssertEqual(writes.filter { $0.arguments[1] == Razer.logoLed }.map { $0.arguments[2] }, [255, 0, 0])
+        XCTAssertEqual(writes.filter { $0.arguments[1] == Razer.scrollLed }.map { $0.arguments[2] }, [0, 90])
+        XCTAssertEqual(record.data?.restored, true)
+    }
+
+    func testALitLightIsNotRaisedBeforeTheDim() throws {
+        let mouse = logoOnlyMouse()
+        var waits: [Double] = []
+        _ = DeviceTestSteps.lighting(mouse, sweep: sweep(mouse), restoreEffect: nil,
+                                     seconds: 2, wait: { waits.append($0) })
+        XCTAssertEqual(waits, [2], "already on: straight to the dim")
+    }
+
+    func testAGreenOnlyLightGetsNoRedCheck() {
+        // Two 0.12.1 reports on the DeathAdder Essential (2026-12-10, two Macs) saw the dim
+        // and not the red, which its one green light can't show.
+        let appSetting = [RazerCommands.setStatic(rgb: RGB(r: 0x44, g: 0xD6, b: 0x2C))]
+        XCTAssertNil(DeviceTestModel.redCheckRestore(pid: 0x0098, restore: appSetting))
+        XCTAssertNil(DeviceTestModel.redCheckRestore(pid: 0x006E, restore: appSetting))
+        XCTAssertNil(DeviceTestModel.redCheckRestore(pid: 0x0071, restore: appSetting))
+        XCTAssertEqual(DeviceTestModel.redCheckRestore(pid: 0x005C, restore: appSetting)?.count, 1,
+                       "a mouse with colours keeps the red check")
+        XCTAssertEqual(DeviceTestModel.redCheckRestore(pid: nil, restore: appSetting)?.count, 1)
+    }
+
     func testDimAndColourBothRunAndBothGoBack() throws {
         let mouse = logoOnlyMouse()
         let appSetting = RazerCommands.setStatic(rgb: RGB(r: 0x44, g: 0xD6, b: 0x2C))

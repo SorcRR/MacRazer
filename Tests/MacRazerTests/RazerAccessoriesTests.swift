@@ -122,6 +122,21 @@ final class RazerAccessoriesTests: XCTestCase {
         XCTAssertEqual(AccessoryKind.dock.label, "Dock")
     }
 
+    /// The Mouse Dock Chroma as OpenRazer drives it: 0x3F on ZERO_LED, no wave. Its PID is
+    /// the light ring only, so it's a dock accessory and never a mouse. Every effect it has
+    /// was seen on hardware.
+    func testMouseDockChromaFollowsOpenRazer() throws {
+        let dock = try XCTUnwrap(RazerAccessories.info(pid: 0x007E))
+        XCTAssertEqual(dock.kind, .dock)
+        XCTAssertEqual(dock.transactionId, 0x3F)
+        XCTAssertEqual(dock.effectLed, Razer.zeroLed)
+        XCTAssertEqual(dock.brightnessLed, Razer.zeroLed)
+        XCTAssertEqual(dock.effects, [.staticColor, .breathing, .spectrum, .off])
+        XCTAssertFalse(dock.supports(.wave))
+        for effect in dock.effects { XCTAssertTrue(dock.isTested(effect), effect.rawValue) }
+        XCTAssertNil(RazerDevices.known.first { $0.pid == 0x007E }, "the dock is not a mouse")
+    }
+
     /// The Huntsman Mini, both layouts, as OpenRazer drives it: like the Cynosa Chroma, 0x3F
     /// on BACKLIGHT_LED. The US layout passed a lighting test; the JP one is untested, so its
     /// card offers the test.
@@ -139,14 +154,25 @@ final class RazerAccessoriesTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(RazerAccessories.info(pid: 0x0269)).verified)
     }
 
-    /// OpenRazer's keyboards take effects and brightness on BACKLIGHT_LED. The Joro is the
-    /// exception, from its report: its static colour was seen landing on ZERO_LED.
+    /// OpenRazer's keyboards take effects and brightness on BACKLIGHT_LED. The Joro and
+    /// the DeathStalker V2 Pro TKL are the exceptions, from their reports: their static colour
+    /// was seen landing on ZERO_LED.
     func testKeyboardsLightTheBacklight() {
         for kb in RazerAccessories.known where kb.kind == .keyboard {
-            XCTAssertEqual(kb.effectLed, kb.pid == 0x02CD ? Razer.zeroLed : Razer.backlightLed, kb.name)
+            XCTAssertEqual(kb.effectLed, [0x02CD, 0x0296].contains(kb.pid) ? Razer.zeroLed : Razer.backlightLed, kb.name)
             XCTAssertEqual(kb.brightnessLed, Razer.backlightLed, kb.name)
             XCTAssertEqual(kb.effects, LightingEffect.allCases, kb.name)
         }
+    }
+
+    /// It answers on 0xFF and 0x80 only, so the usual 0x1F or 0x3F would time out.
+    func testDeathStalkerV2ProTKL() throws {
+        let kb = try XCTUnwrap(RazerAccessories.info(pid: 0x0296))
+        XCTAssertEqual(kb.kind, .keyboard)
+        XCTAssertTrue(kb.verified)
+        XCTAssertEqual(kb.transactionId, 0xFF)
+        XCTAssertTrue(kb.isTested(.staticColor))
+        XCTAssertFalse(kb.isTested(.wave), "only static and brightness were tried")
     }
 
     /// No row may also be a mouse: a PID in both tables would rank first for the mouse.

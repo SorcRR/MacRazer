@@ -57,6 +57,19 @@ final class HolidayPresentsTests: XCTestCase {
         }
     }
 
+    func testEveryoneGetsASlowMo() {
+        // Every roll 0.999: mouse pad, then the last ones in the list. None is Slow-mo on its own.
+        let fixed = HolidayGift.pickThree(random: { 0.999 })
+        XCTAssertTrue(fixed.contains { $0.powerUps.contains(.slowMo) })
+        XCTAssertEqual(Set(fixed).count, 3)
+        var seeded = SeededRandom(seed: 11)
+        for _ in 0..<2_000 {
+            let gifts = HolidayGift.pickThree(random: { seeded.next() })
+            XCTAssertTrue(gifts.contains { $0.powerUps.contains(.slowMo) }, "\(gifts)")
+            XCTAssertEqual(Set(gifts).count, 3)
+        }
+    }
+
     func testRareGiftsAreRoughlyAsRareAsPlanned() {
         var seeded = SeededRandom(seed: 9)
         var mouse = 0, chocolate = 0

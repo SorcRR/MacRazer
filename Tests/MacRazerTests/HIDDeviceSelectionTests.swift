@@ -124,6 +124,19 @@ final class HIDDeviceSelectionTests: XCTestCase {
         XCTAssertFalse(HIDDeviceSelection.couldBeMouse(productName: "Razer Firefly V2"))
     }
 
+    /// Listing mice leaves out the accessories MacRazer lights, by PID, as well as the product
+    /// lines that are never mice. The Mouse Dock Chroma reports the Mouse usage and a name
+    /// that could be a mouse's, so only its PID tells it apart.
+    func testListingMiceLeavesOutAccessories() {
+        XCTAssertTrue(HIDDeviceSelection.couldBeMouse(productName: "Razer Mouse Dock"))
+        XCTAssertFalse(HIDDeviceSelection.listsAsMouse(pid: 0x007E, productName: "Razer Mouse Dock"))
+        XCTAssertFalse(HIDDeviceSelection.listsAsMouse(pid: 0x0F52, productName: "Razer Thunderbolt 5 Dock Chroma"))
+        XCTAssertFalse(HIDDeviceSelection.listsAsMouse(pid: 0x0099, productName: "Razer Firefly V2"))
+        XCTAssertTrue(HIDDeviceSelection.listsAsMouse(pid: 0x007B, productName: "Razer Viper Ultimate Dongle"))
+        XCTAssertTrue(HIDDeviceSelection.listsAsMouse(pid: 0x00A4, productName: "Razer Mouse Dock Pro"),
+                      "the Mouse Dock Pro is the receiver for the mouse on it")
+    }
+
     /// An unknown device opened first gives way when a known mouse is plugged in, and only then.
     func testUnknownDeviceGivesWayToAKnownMouse() {
         XCTAssertTrue(MouseController.isOutranked(currentPID: 0x0C04, currentLocation: 1, best: (0x0099, 2)))

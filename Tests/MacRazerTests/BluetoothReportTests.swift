@@ -51,6 +51,30 @@ final class BluetoothReportTests: XCTestCase {
         }
     }
 
+    /// Every byte of the stage table goes in the report, so a mouse whose stages the DPI check
+    /// left alone shows why. Other answers are still cut short.
+    func testTheWholeStageTableIsKept() {
+        let table: [UInt8] = [1, 5] + (UInt8(1)...5).flatMap { [$0, 0x90, 1, 0x90, 1, 0x90, 1] }
+        func kept(_ payload: [UInt8]) -> [UInt8]? {
+            let mouse = Mouse()
+            mouse.answers = [BLEProtocol.Key.dpiStagesGet.bytes: payload]
+            return DeviceTestSteps.bluetoothCapabilities(mouse).reads.first { $0.name == "dpiStages" }?.response
+        }
+        XCTAssertEqual(kept(table), table)
+        XCTAssertEqual(kept(table.dropLast()), table.dropLast(), "the mouse left its last byte off")
+        XCTAssertEqual(kept(table + [7, 7]), table + [7, 7], "more than its stages take")
+        XCTAssertEqual(kept(table + Array(repeating: 7, count: 60))?.count, DeviceTestSteps.stageTableBytes)
+        XCTAssertLessThanOrEqual(DeviceTestSteps.stageTableBytes, 48, "what the Worker accepts (MAX_CAPABILITY_RESPONSE)")
+
+        let mouse = Mouse()
+        let long = [UInt8](repeating: 1, count: 40)
+        mouse.answers = [[0x10, 0x83, 0x01, 0x04]: long, DeviceTestSteps.bluetoothButtonRead(0x04).bytes: long]
+        let data = DeviceTestSteps.bluetoothCapabilities(mouse)
+        XCTAssertEqual(data.reads.first { $0.name == "zoneEffect" && $0.led == 0x04 }?.response?.count,
+                       DeviceTestSteps.capabilityResponseBytes)
+        XCTAssertEqual(data.buttonTable?.first?.block.count, DeviceTestSteps.capabilityResponseBytes)
+    }
+
     func testNoButtonTableWithoutAProbeAnswer() {
         XCTAssertNil(DeviceTestSteps.bluetoothCapabilities(Mouse()).buttonTable)
     }

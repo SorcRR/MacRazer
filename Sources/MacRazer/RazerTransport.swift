@@ -78,6 +78,7 @@ extension HIDDevice: DeviceModeLink {
 enum RazerRetry {
     static func run<T>(attempts: Int, _ body: () throws -> T) throws -> T {
         var lastError: Error = HIDDevice.HIDError.timeout
+        // idle: a few tries of one command, with short backoffs; nothing repeats on its own.
         for attempt in 0..<attempts {
             do {
                 return try body()

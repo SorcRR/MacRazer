@@ -21,6 +21,10 @@ enum DpiDriverModeState: Equatable, Sendable {
 enum DpiDriverModeNeed: Equatable, Sendable, CustomStringConvertible {
     /// Not wanted: a mouse without private keys, or no action of MacRazer's for its DPI button.
     case none
+    /// The mouse's DPI stages can't be written back (`MouseController.dpiStagesReadOnly`) and the
+    /// action's short press is DPI Cycle. In driver mode only MacRazer could step the stages, so
+    /// the button would do nothing: it stays with the firmware, which still can.
+    case stagesLocked
     /// Wanted, with everything it takes.
     case ready
     /// Wanted, but Accessibility is off or the event tap couldn't be made. A grant applies to
@@ -42,10 +46,12 @@ enum DpiDriverModeNeed: Equatable, Sendable, CustomStringConvertible {
     /// Without those the button is better left cycling DPI in the firmware than doing nothing.
     /// Input Monitoring is read in the running process (`IOHIDCheckAccess`), which may not see
     /// a grant made after it started (see `inputMonitoring`).
-    init(privateKeys: Bool, action: RemapAction?, permissions: Bool, inputMonitoring: () -> Bool,
-         keysBlocked: Bool) {
+    init(privateKeys: Bool, action: RemapAction?, stagesLocked: Bool = false, permissions: Bool,
+         inputMonitoring: () -> Bool, keysBlocked: Bool) {
         if !privateKeys || action == nil {
             self = .none
+        } else if stagesLocked, action?.shortPressCyclesDpi == true {
+            self = .stagesLocked
         } else if !permissions {
             self = .accessibility
         } else if !inputMonitoring() {
@@ -78,6 +84,7 @@ enum DpiDriverModeNeed: Equatable, Sendable, CustomStringConvertible {
     var description: String {
         switch self {
         case .none: "not needed"
+        case .stagesLocked: "DPI stages it can write"
         case .ready: "ready"
         case .accessibility: "Accessibility"
         case .inputMonitoring: "Input Monitoring"

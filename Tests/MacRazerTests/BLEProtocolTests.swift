@@ -108,6 +108,52 @@ final class BLEProtocolTests: XCTestCase {
         XCTAssertEqual(try BLEProtocol.DPIStageTable(decoding: table.encoded()), table)
     }
 
+    /// Two stages whose trailing bytes repeat their DPI, the first of them as device test
+    /// reports read it (400 as `90 01`).
+    private let trailingBytes: [UInt8] = [0x01, 0x02, 0x01, 0x90, 0x01, 0x90, 0x01, 0x90, 0x01,
+                                          0x02, 0x20, 0x03, 0x20, 0x03, 0x20, 0x03]
+
+    /// Selecting a stage changes the first byte and nothing else.
+    func testSelectingAStageKeepsTheTrailingBytes() throws {
+        let table = try BLEProtocol.DPIStageTable(decoding: trailingBytes)
+        XCTAssertEqual(table.values, [400, 800])
+        XCTAssertTrue(table.usesTrailingBytes)
+        XCTAssertFalse(table.missesTrailingByte)
+        XCTAssertEqual(table.encoded(), trailingBytes)
+        let expected = [0x02] + trailingBytes.dropFirst()
+        XCTAssertEqual(table.nextStage()?.encoded(), expected)
+        let select = BLEProtocol.request(for: RazerCommands.setDPI(x: 800, y: 800), stages: table)
+        XCTAssertEqual(select?.payload, expected)
+    }
+
+    /// A separate Y and the mouse's own numbering survive a selection. A new DPI sets X and Y.
+    func testSelectingAStageKeepsItsYAndNumbering() throws {
+        let raw: [UInt8] = [0x03, 0x02, 0x03, 0x90, 0x01, 0x20, 0x03, 0, 0, 0x05, 0x20, 0x03, 0x40, 0x06, 0, 0]
+        var table = try BLEProtocol.DPIStageTable(decoding: raw)
+        let select = BLEProtocol.request(for: RazerCommands.setDPI(x: 800, y: 800), stages: table)
+        XCTAssertEqual(select?.payload, [0x05] + raw.dropFirst())
+        table.setStage(0, to: 1600)
+        XCTAssertEqual(table.encoded(), [0x03, 0x02, 0x03, 0x40, 0x06, 0x40, 0x06, 0, 0] + raw.suffix(7))
+    }
+
+    /// The reply lacks its last byte, and the others say it isn't zero: nothing is written.
+    func testATableMissingATrailingByteIsNeverWritten() throws {
+        let table = try BLEProtocol.DPIStageTable(decoding: trailingBytes.dropLast())
+        XCTAssertTrue(table.missesTrailingByte)
+        XCTAssertEqual(table.nextStage()?.missesTrailingByte, true)
+        XCTAssertNil(BLEProtocol.request(for: RazerCommands.setDPI(x: 800, y: 800), stages: table))
+        let plain = try BLEProtocol.DPIStageTable(decoding: BLEProtocol.DPIStageTable(active: 0, values: [400, 800]).encoded().dropLast())
+        XCTAssertFalse(plain.missesTrailingByte, "every other mouse leaves off a zero")
+        XCTAssertNotNil(BLEProtocol.request(for: RazerCommands.setDPI(x: 800, y: 800), stages: plain))
+    }
+
+    /// New stage values never replace ones with trailing bytes.
+    func testNewStagesDontReplaceTrailingBytes() throws {
+        let report = RazerCommands.setDPIStages([800, 1600], activeStage: 0)
+        XCTAssertNil(BLEProtocol.request(for: report, stages: try BLEProtocol.DPIStageTable(decoding: trailingBytes)))
+        XCTAssertNotNil(BLEProtocol.request(for: report, stages: BLEProtocol.DPIStageTable(active: 0, values: [400, 800])))
+    }
+
     func testDpiButtonBindingsRoundTrip() throws {
         for binding in BLEProtocol.DPIButtonBinding.allCases + [.softwareBridge] {
             let payload = BLEProtocol.dpiButtonPayload(for: binding)

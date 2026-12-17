@@ -88,7 +88,7 @@ final class SupportPromptWordingTests: XCTestCase {
     /// those runs its own test there, like a USB row.
     func testBluetoothRowMissingSettingsRunsItsOwnTest() {
         XCTAssertTrue(RazerDevices.needsReport(pid: 0x00CE), "the 35K's DPI and lighting over Bluetooth")
-        let card = SupportPromptView.card(pid: 0x00EC)
+        let card = SupportPromptView.card(pid: 0x00CE)
         XCTAssertFalse(card.otherLinksOnly, "the Bluetooth test can confirm them")
         XCTAssertEqual(card.title, "Help finish support for this mouse")
         XCTAssertTrue(card.detail.hasPrefix("DPI, Lighting still need testing"), card.detail)

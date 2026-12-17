@@ -25,7 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     private lazy var permissions = PermissionsModel(remapper: remapper, controller: controller)
     private lazy var permissionsWindow = PermissionsWindowController(model: permissions, controller: controller)
     private lazy var deviceTestWindow = DeviceTestWindowController(
-        model: DeviceTestModel(controller: controller, permissions: permissions))
+        // The pretend Naga's reports never reach the Worker.
+        model: DeviceTestModel(controller: controller, permissions: permissions,
+                               reportEndpoint: SideKeypadMock.fromEnvironment == nil ? WorkerEndpoint.deviceReports : nil))
     private lazy var accessoryTestWindow = AccessoryTestWindowController(model: AccessoryTestModel())
     private let updateChecker = UpdateChecker()
     private let launchAtLogin = LaunchAtLogin()
@@ -45,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         onClosed: { [weak self] in self?.autoInstallIfEnabled() })
     private let usageStats = UsageStats.shared
     private lazy var holidayWrapUpWindow = HolidayWrapUpWindowController()
+    private lazy var holidayPresentsWindow = HolidayPresentsWindowController()
     /// The details it offers are the mice the usage stats see, which they know whether or
     /// not stats are on.
     private lazy var issueReportWindow = IssueReportWindowController(model: IssueReportModel(details: {
@@ -300,10 +303,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             if self.popover.isShown { self.popover.performClose(nil) }
             self.present(self.holidayWrapUpWindow)
         }
+        // The popover's presents line: the presents and their power-ups in their own window.
+        HolidayPresents.shared.onShowWindow = { [weak self] in
+            guard let self else { return }
+            if self.popover.isShown { self.popover.performClose(nil) }
+            self.present(self.holidayPresentsWindow)
+        }
 
         controller.start()
         // Only after a crash in the device test's DPI button check.
         if DpiButtonLeftover.name() != nil { deviceTestWindow.model.recoverLeftoverMode() }
+        // Only after a quit or a crash in the side keypad check, with a button still changed.
+        if SideKeypadLeftover.record() != nil { deviceTestWindow.model.recoverSideKeypadLeftover() }
+        // Debug builds only: `MACRAZER_MOCK_MOUSE=naga` opens straight on the pretend Naga.
+        if SideKeypadMock.fromEnvironment != nil { present(deviceTestWindow) }
 
         // Instant plug/unplug detection via IOKit; polling remains the fallback for the
         // wireless-sleep case where the dongle stays present.
@@ -312,7 +325,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             vendorId: Razer.vendorId,
             // Small settle delay on appear so the dongle has re-probed before the first read
             // (avoids a transient 0% right after reconnect).
-            onAppear: { [weak self] _ in
+            onAppear: { [weak self] pids in
+                // A Naga Pro on Bluetooth carries this vendor id too (`isBluetoothModel`).
+                if pids.contains(where: RazerDevices.bluetoothPIDs.contains) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { ctrl.beginBluetoothWakeRecovery() }
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { ctrl.forceCheck(immediateOffline: false) }
                 MainActor.assumeIsolated {
                     self?.relistRazerMice()
@@ -323,6 +340,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                 MainActor.assumeIsolated {
                     self?.relistRazerMice()
                     self?.rescanAccessoriesAfterPlug()
+                }
+                if pids.contains(where: RazerDevices.bluetoothPIDs.contains) {
+                    DispatchQueue.main.async { ctrl.beginBluetoothWakeRecovery(discardBluetoothSession: true) }
+                    // Nothing left to check on USB, unless something else went with it.
+                    if pids.allSatisfy(RazerDevices.bluetoothPIDs.contains) { return }
                 }
                 // Only the connected device's removal is definitive. Matching is vendor-wide,
                 // so unplugging a Razer keyboard (or a different-model mouse) fires this too —
@@ -479,6 +501,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // three hours fires a moment before the throttle opens, because the check it follows
         // finished a little after it started, and so waited a whole extra period each time.
         // A timer also stops counting while the Mac sleeps.
+        // idle: every 15 min, and each tick only asks whether a check is due.
         let timer = Timer(timeInterval: 15 * 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.checkOnlineIfDue()
@@ -629,13 +652,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
 
         // Every connected mouse gets it: on an unverified one it gathers what's needed to
         // support it, on a verified one it confirms it still works. Enabled whenever a Razer
-        // device is plugged in rather than only once connected, so someone missing Input
-        // Monitoring can still reach the screen that asks for it.
+        // mouse is plugged in or on Bluetooth rather than only once connected, so someone
+        // missing Input Monitoring can still reach the screen that asks for it, and a mouse
+        // MacRazer can't control on Bluetooth can still be tested there.
         let verified = controller.connected && controller.deviceSupported
         let test = NSMenuItem(title: verified ? "Test This Mouse…" : "Help Support This Mouse…",
                               action: #selector(openDeviceTest), keyEquivalent: "")
         test.target = self
         test.isEnabled = controller.connected || DeviceTestModel.razerMousePresent
+            || HIDDevice.bluetoothRazerMouse() != nil
         menu.addItem(test)
 
         let setup = NSMenuItem(title: "Setup & Permissions…", action: #selector(openPermissions), keyEquivalent: "")
@@ -745,7 +770,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         let windows: [AppWindowPresenter] = [remapWindow, permissionsWindow, aboutWindow, settingsWindow,
                                              updatedWindow, deviceTestWindow, accessoryTestWindow, crashReportWindow,
                                              usageStatsWindow, supportPromptWindow, issueReportWindow,
-                                             holidayWrapUpWindow]
+                                             holidayWrapUpWindow, holidayPresentsWindow]
         return windows.contains { $0.isVisible }
     }
 
@@ -834,6 +859,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// device test, a crash report or the popover. A new install opens onto the setup window,
     /// and stats are the last thing anyone wants to be asked before the app even works.
     private func askAboutUsageStats() {
+        // idle: only until the question is asked; a few property reads every 3 s.
         let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.askAboutUsageStatsIfClear() }
         }
@@ -874,6 +900,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // A timer for the moment, not the mouse: "clear" (no window, popover or menu) changes
         // without any event this could hang off. Each tick is a few property reads; the
         // device list it needs is kept current by the plug monitor instead.
+        // idle: a few property reads every 5 s, with slack; no device, network or disk work.
         let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.askForDeviceTestIfClear() }
         }
@@ -1088,6 +1115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     /// Hands keyboard focus back to the app the user was in, when the popover session is over
     /// and nothing says to stay. Called a turn after each way that session can end: the popover
     /// closing, and the right-click menu finishing. See `PopoverFocusReturn` for the rules.
+    // idle: only while a click is held after the popover closes, every 0.2 s until it's let go.
     private func returnFocusAfterPopover() {
         let previous = appBeforePopover.flatMap { $0.isTerminated ? nil : $0 }
         let popoverWindow = popover.contentViewController?.view.window
@@ -1210,6 +1238,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // Power-up time played with the popover open, kept as it is now.
+        HolidayPowerUps.shared.flush()
         // A quit or an update's relaunch during a gesture hold: cancel its open swipe, or the
         // Dock stays halfway between two Spaces until the next swipe. Posted at once; the
         // repeats of an end (`DockSwipePoster.endRepeats`) won't come after the app is gone.
@@ -1221,6 +1251,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // Puts the DPI button back to normal mode, so it cycles DPI with MacRazer closed. Only
         // acts when this run may have switched a mouse's DPI button to driver mode.
         controller.restoreDpiDriverModeForQuit()
+        // The same for lights turned off with the display.
+        controller.restoreLightsForQuit()
         controller.flushHistoryToDisk()
     }
 

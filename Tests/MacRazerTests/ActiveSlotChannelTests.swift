@@ -144,7 +144,7 @@ final class ActiveSlotChannelTests: XCTestCase {
     }
 
     func testOnlyTheModelsWithASlotMissOptIn() {
-        XCTAssertEqual(RazerDevices.testsInActiveSlot, [0x0067, 0x0073, 0x0088])
+        XCTAssertEqual(RazerDevices.testsInActiveSlot, [0x0067, 0x0072, 0x0073, 0x0088, 0x0099])
     }
 }
 
@@ -172,6 +172,28 @@ extension ActiveSlotChannelTests {
 }
 
 extension ActiveSlotChannelTests {
+    /// Off on slot 2 and lit on slot 1: it comes on, dims and goes off again, on slot 2 alone.
+    func testALightOffOnTheActiveSlotComesOnThere() throws {
+        let mouse = SlotMouse(active: 2)
+        _ = try mouse.send(RazerCommands.setBrightness(200, led: Razer.logoLed))
+        var slotTwo = RazerCommands.setBrightness(0, led: Razer.logoLed)
+        slotTwo.arguments[0] = 2
+        _ = try mouse.send(slotTwo)
+        let before = mouse.sent.count
+        var swept = RazerCommands.getBrightness(led: Razer.logoLed)
+        swept.arguments[2] = 200
+        let sweep = [DeviceProbe.LEDAnswer(name: "LOGO", led: Razer.logoLed,
+                                           result: .success(.init(value: 200, response: swept)))]
+        let record = DeviceTestSteps.recorded(mouse, standard: 0x1F, matrix: 0x1F, activeSlot: true) {
+            DeviceTestSteps.lighting($0, sweep: sweep, restoreEffect: nil, seconds: 0, wait: { _ in })
+        }
+        let writes = mouse.sent[before...].filter { $0.commandClass == 0x0F && $0.commandId == 0x04 }
+        XCTAssertEqual(writes.map { $0.arguments[2] }, [255, 0, 0], "on, dark, back off")
+        XCTAssertEqual(Set(writes.map { $0.arguments[0] }), [2])
+        XCTAssertEqual(record.data?.restored, true)
+        XCTAssertEqual(mouse.brightness[1], 200, "slot 1 untouched")
+    }
+
     /// A light that won't answer on the active slot is left out, not restored from slot 1.
     func testALightThatDoesntAnswerOnTheSlotIsLeftAlone() {
         let mouse = SlotMouse(active: 2)

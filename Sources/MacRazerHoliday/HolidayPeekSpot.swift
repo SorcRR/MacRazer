@@ -64,6 +64,7 @@ private struct PeekingCharacter: View {
     }
 
     var body: some View {
+        // idle: only while a character is out, a few seconds, on a card on screen.
         TimelineView(.animation(minimumInterval: 1.0 / 20)) { timeline in
             let glow = 0.5 + 0.5 * sin(timeline.date.timeIntervalSinceReferenceDate * 2 * .pi)
             HolidayCharacterArt(character: peek.character, glow: glow)

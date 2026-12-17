@@ -27,6 +27,8 @@ final class DeviceTestWindowController: NSObject, AppWindowPresenter, NSWindowDe
             w.center()
             window = w
         }
+        // Debug builds only: back on the pretend Naga's keypad screen each time it opens.
+        if model.sideKeypadMock != nil, model.stage == .intro { model.loadMockNaga() }
         model.lookForRazerSoftware()
         window?.title = model.isKnownSupported ? "Test This Mouse" : "Help Support This Mouse"
         NSApp.activate(ignoringOtherApps: true)

@@ -819,7 +819,58 @@
     "transactionId" : 31
   },
   "replyEmail" : "person@example.com",
-  "schemaVersion" : 8,
+  "schemaVersion" : 9,
+  "sideKeypad" : {
+    "entries" : [
+      {
+        "id" : 64,
+        "original" : [
+          2,
+          2,
+          0,
+          30,
+          0,
+          0,
+          0
+        ],
+        "readBack" : true,
+        "restored" : true,
+        "standIn" : 107,
+        "written" : true
+      },
+      {
+        "id" : 80,
+        "original" : [
+          2,
+          2,
+          0,
+          30,
+          0,
+          0,
+          0
+        ],
+        "readBack" : false,
+        "restored" : true,
+        "standIn" : 108,
+        "written" : false
+      }
+    ],
+    "heard" : [
+      "07:6b",
+      "07:1e"
+    ],
+    "restored" : true,
+    "seize" : [
+      "e00002c1",
+      "0"
+    ],
+    "seizedHeard" : true,
+    "seizedReachedMac" : false,
+    "slot" : 2,
+    "tapSaw" : [
+      "07:6b"
+    ]
+  },
   "software" : {
     "mouseTaps" : [
       "BetterTouchTool"
