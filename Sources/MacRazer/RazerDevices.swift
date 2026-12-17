@@ -826,7 +826,7 @@ enum RazerDevices {
         // zone effect read answers on 0x00 and 0x0A.
         .init(pid: 0x00EB, name: "Razer Basilisk V4 HyperSpeed (Wired)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true),
         // Pro Click V2 over the dongle (in-app report, no credit given): battery, DPI and stages,
-        // and polling passed with 0x1f. 0xFF and 0x80 time out. No lighting (every group
+        // and polling passed with 0x1f. 0xFF and 0x80 time out. No brightness (every group
         // returns 0x03). 30000 is the vendor spec, as for the Vertical Edition. Its zone effect
         // read answers on 0x00 and 0x0A, though, and a cable report's owner wrote "Lighting no
         // longer working": it may take effects without brightness, like the Vertical. A 0.11.0
@@ -835,7 +835,10 @@ enum RazerDevices {
         // the mouse does have lights. So it is set up as the Vertical is: effects on ZERO_LED
         // and 0x0A (`effectZones`), no slider, lighting unverified until the test's red step lands.
         // It has landed since: three dongle reports saw the red (the last on 0.13.0, 2026-12-16,
-        // no credit given) against one miss, so lighting is verified here.
+        // no credit given) against one miss, so lighting is verified here. The miss sent the same
+        // writes as the passes, from the same spectrum start, with the same Razer software
+        // running, and both zones acked the red. Its owner had seen the red four hours earlier,
+        // so the miss most likely came from the answer, not the mouse.
         .init(pid: 0x00D1, name: "Razer Pro Click V2", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false),
         // Its cable (in-app report on firmware v1.0, no credit given): battery, DPI and stages,
         // and polling passed with 0x1f. Lighting as over the dongle. A 0.13.0 report on the cable
