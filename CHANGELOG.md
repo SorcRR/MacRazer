@@ -49,8 +49,8 @@ expect rough edges until 1.0.
 - **Cobra HyperSpeed: the DPI button on its cable.** Plugged in by cable, the DPI button takes
   the same actions and gestures as over Bluetooth. DPI Cycle stays with the mouse itself. Any
   other choice needs MacRazer running, with Accessibility and Input Monitoring. On the dongle
-  the button keeps cycling DPI. If you unplug the cable while MacRazer is handling the button,
-  MacRazer gives the button back to the mouse once it carries on over the dongle (#194).
+  the button keeps cycling DPI, also right after you unplug the cable. If the mouse ever
+  arrives on the dongle with MacRazer still handling the button, MacRazer gives it back (#194).
 
 ### Fixed
 - **Cobra HyperSpeed: the DPI button's menu says what a press does.** It used to name your

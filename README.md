@@ -451,9 +451,11 @@ How driver mode is handled:
   whether the "DPI Cycle (default)" label is right on the cable if you had written another
   function to the button over Bluetooth (the entry can't be read over USB).
 - **On the dongle.** The DPI button is untested there, so MacRazer never turns driver mode on
-  over the dongle. If the mouse arrives on it still in driver mode (you unplugged the cable
-  while MacRazer was handling the button, or MacRazer crashed), MacRazer reads that and writes
-  normal mode back, and does the same when it quits. The button then cycles DPI again.
+  over the dongle. Unplugging the cable is fine: on a real Cobra the mouse went back to normal
+  mode by itself as it moved to the dongle, and the button cycled DPI at once, with MacRazer
+  running and after it quit. MacRazer still reads the mode when the dongle first answers, and
+  when it quits, and writes normal mode back if it ever finds driver mode there (after a crash,
+  say).
 
 Both mice:
 

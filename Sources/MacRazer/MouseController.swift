@@ -1926,8 +1926,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// private keys, and publishes where that leaves it. A link that only restores
     /// (`RazerDevices.restoresDriverModeOnly`, the Cobra's dongle) is read, and given normal
     /// mode back if it reads as driver mode, but never engaged. Nothing goes to any other
-    /// mouse. The
-    /// connection is Bluetooth or USB alike (`DeviceModeLink`): the Cobra HyperSpeed takes the
+    /// mouse. The connection is Bluetooth or USB alike (`DeviceModeLink`): the Cobra HyperSpeed takes the
     /// mode over its cable as it does over Bluetooth (`RazerCommands.getDeviceMode`).
     ///
     /// The mouse goes back to normal mode by itself when it sleeps, reconnects or is switched

@@ -1471,9 +1471,10 @@ enum RazerDevices {
     /// finds the mouse still in driver mode: the cable's, carried over when it is unplugged and
     /// the mouse goes on over its dongle, or an earlier run's (`DpiDriverModeBook`, `canEngage`).
     /// The Cobra HyperSpeed's dongle: nobody has tried driver mode there, but normal mode is
-    /// the mouse's own state, so writing it back is the harmless direction. Without this, a
-    /// mouse unplugged from its cable in driver mode would have a DPI button that does nothing
-    /// on the dongle until it slept.
+    /// the mouse's own state, so writing it back is the harmless direction. On a real Cobra
+    /// (2026-12-17) the dongle answered the read, and a mouse unplugged from its cable in
+    /// driver mode already read normal mode on the dongle half a second later: the firmware
+    /// drops it itself. This is the safety net for when it doesn't, or after a crash.
     static let driverModeRestoreOnly: Set<Int> = [0x00DB]
     static func restoresDriverModeOnly(pid: Int) -> Bool { driverModeRestoreOnly.contains(pid) }
     static func hasMultiFunctionTrigger(pid: Int) -> Bool { info(pid: pid)?.hasMultiFunctionTrigger ?? false }

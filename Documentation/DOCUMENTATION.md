@@ -803,8 +803,9 @@ HyperSpeed `0x00BA` and the Cobra HyperSpeed `0x00DC`) the DPI button's assignme
 (`DpiCycleBindingSection`, the shared `RemapActionMenu` with the mouse's own functions added).
 The Cobra HyperSpeed on its USB cable (`0x00DA`) has the section too, but only driver mode
 reaches its button there and no entry is written (*The Cobra on its cable*, below). The 2.4 GHz
-dongle is not supported: the firmware handles the Basilisk's button onboard there, and nothing
-has been tried on the Cobra's dongle (`0x00DB`).
+dongle is not supported: the firmware handles the Basilisk's button onboard there, and on the
+Cobra's dongle (`0x00DB`) MacRazer only ever reads the device mode and puts normal mode back
+(*Registry*, below).
 
 - **Choosing** (`ButtonRemapper.dpiButtonAssignment(for:privateKeys:onboardEntry:)`, pure):
  None and `.dpiCycle` are the firmware's DPI Cycle (`dpiCycleBlock`); a keystroke whose key
@@ -999,9 +1000,13 @@ has been tried on the Cobra's dongle (`0x00DB`).
    `canEngage: false`. The book then treats driver mode as not wanted there, whatever
    `ButtonRemapper` says, and only ever reads the mode (`checkLeftover`, at the first answer,
    without `leftoverCheckDelay`) and writes `00 00` back if it reads as driver mode. A cable
-   unplugged in driver mode drops its restore (`connectionChanged`) and arms that read, so the
-   button isn't left dead on the dongle until the mouse sleeps. `restoreDpiDriverModeForQuit`
-   does the read on quit if this run hasn't. `03 00` is never written there.
+   unplugged in driver mode drops its restore (`connectionChanged`) and arms that read.
+   `restoreDpiDriverModeForQuit` does the read on quit if this run hasn't. `03 00` is never
+   written there. On a real Cobra (2026-12-17) the dongle answered `00 84` with status 02 and
+   `00 00`. With driver mode engaged and held on the cable, the cable was unplugged: the
+   dongle's first read, half a second later, already answered `00 00`. The mouse drops driver
+   mode itself when it moves to the dongle, so the read is a safety net (a crash, another
+   firmware), and the button cycled DPI with MacRazer running and after it quit.
   - **What the page offers** (`ButtonRemapper.dpiButtonSection(pid:bluetooth:)`):
    `.onboardEntry` for a mouse with an entry to write over Bluetooth, `.driverModeOnly` for
    private keys without one (the Cobra by cable). `offersDpiButton` is what loads and keeps the
