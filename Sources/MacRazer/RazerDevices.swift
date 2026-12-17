@@ -371,6 +371,8 @@ enum RazerDevices {
         // back, with the trailing bytes zero. Zones 0x00 and 0x0A answer the effect read, but
         // brightness fails on 0x00 and reads 0 on 0x0A, so nothing was dimmed or turned red.
         // Lighting stays hidden until a Bluetooth test sees the colour. 30000 as on its dongle.
+        // #35's Vertical had no Razer service on Bluetooth, only the standard ones. A mouse like
+        // that is shown as one to use over its dongle or cable (`BluetoothServiceMemory`).
         .init(pid: 0x00C9, name: "Razer Pro Click V2 Vertical Edition (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // DeathAdder V2 X HyperSpeed over Bluetooth (in-app report on 0.13.0, 2026-12-17, no
         // credit given). It advertises as "DA V2 X" and has Razer's Bluetooth service. Battery
