@@ -13,7 +13,8 @@ final class BluetoothServiceMemoryTests: XCTestCase {
     }
 
     func testTheRazerPeripheralWithTheMousesNameIsOpened() {
-        XCTAssertEqual(choose(["BlackWidow V3 Mini", "PCV2 Ver"], ["PCV2 Ver"]), .razer(1))
+        XCTAssertEqual(choose(["BlackWidow V3 Mini", "PCV2 Ver"], ["PCV2 Ver"]), .razer([1, 0]),
+                       "the one with the mouse's name first, the rest after it")
     }
 
     func testConnectedOnlyThroughTheStandardServicesLacksIt() {
@@ -24,15 +25,21 @@ final class BluetoothServiceMemoryTests: XCTestCase {
     /// A Razer keyboard with the service is never taken for the mouse.
     func testAnotherRazerDeviceIsNotTakenForAMouseWithoutTheService() {
         XCTAssertEqual(choose(["BlackWidow V3 Mini"], ["BlackWidow V3 Mini", "PCV2 Ver"]), .lacksService)
-        XCTAssertEqual(choose(["BlackWidow V3 Mini", "Cobra HS"], ["PCV2 Ver"], mayBeMissing: false), .notFound,
-                       "two to choose from and no name to tell them apart")
+    }
+
+    /// With no name to tell them apart, each Razer peripheral is tried in turn: its PnP ID turns
+    /// down a keyboard or another mouse before anything is sent (`BluetoothDevice.attach`). A
+    /// mouse whose name differs on the service is still reached with a keyboard connected.
+    func testEveryRazerPeripheralIsTriedWhenNoneHasTheName() {
+        XCTAssertEqual(choose(["BlackWidow V3 Mini", "Cobra HS"], ["PCV2 Ver"], mayBeMissing: false), .razer([0, 1]))
+        XCTAssertEqual(choose(["Cobra HS", nil, "Cobra HS"], [], mayBeMissing: false), .razer([0, 1, 2]))
     }
 
     /// A model that always has the service is never marked: right after a wake, the service may
     /// not be listed yet. A lone Razer peripheral is still taken, as its name may differ.
     func testOtherModelsAreNeverMarked() {
         XCTAssertEqual(choose([], ["PCV2 Ver"], mayBeMissing: false), .notFound)
-        XCTAssertEqual(choose(["Razer Mouse"], ["PCV2 Ver"], mayBeMissing: false), .razer(0))
+        XCTAssertEqual(choose(["Razer Mouse"], ["PCV2 Ver"], mayBeMissing: false), .razer([0]))
     }
 
     /// No peripheral by that name says nothing: the mouse may have gone to sleep.
