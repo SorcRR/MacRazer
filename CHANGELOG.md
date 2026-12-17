@@ -46,8 +46,17 @@ expect rough edges until 1.0.
   drawing that shows which is which. The main slider still sets both. While they differ, the
   Lighting row says "Mixed", and Match all on the Lights page brings them level. A profile
   remembers each light. Other mice get the button once a test shows their lights can differ.
+- **Cobra HyperSpeed: the DPI button on its cable.** Plugged in by cable, the DPI button takes
+  the same actions and gestures as over Bluetooth. DPI Cycle stays with the mouse itself. Any
+  other choice needs MacRazer running, with Accessibility and Input Monitoring. On the dongle
+  the button keeps cycling DPI, also right after you unplug the cable. If the mouse ever
+  arrives on the dongle with MacRazer still handling the button, MacRazer gives it back (#194).
 
 ### Fixed
+- **Cobra HyperSpeed: the DPI button's menu says what a press does.** It used to name your
+  saved action even while MacRazer couldn't carry it out, for example with Input Monitoring
+  missing. Now it names that action only while MacRazer is handling the button, and otherwise
+  what the mouse does by itself. The line under the menu says why the action waits.
 - **The lighting test works on a mouse whose lights start off.** It turns them on before it
   dims them, side strips included, and leaves them off again at the end. Before, there was
   nothing to see go dark, so the test failed. The report now also says which colour each light

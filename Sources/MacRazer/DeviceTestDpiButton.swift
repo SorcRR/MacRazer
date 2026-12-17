@@ -48,7 +48,7 @@ extension DeviceReport {
         var both: Bool { kinds == 2 }
     }
 
-    /// How the switch to driver mode went (`BluetoothDevice.setDeviceMode`).
+    /// How the switch to driver mode went (`DeviceModeChange.apply`).
     enum DriverWrite: String, Codable, Sendable {
         case written, alreadySet, unreadable, notTaken, notReadBack
     }
@@ -375,7 +375,7 @@ extension DeviceTestSteps {
                                 beforeWrite: () -> Void, wait: () -> Void) -> DriverRun {
         var run = DriverRun(phase: .init(), write: .written, restored: nil)
         do {
-            let change = try BluetoothDevice.setDeviceMode(.driver, readFirst: true, read: { try readMode(channel) }, write: {
+            let change = try DeviceModeChange.apply(.driver, readFirst: true, read: { try readMode(channel) }, write: {
                 beforeWrite()
                 try channel.writeDeviceMode($0)
             })

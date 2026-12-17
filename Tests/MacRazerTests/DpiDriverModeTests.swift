@@ -5,7 +5,7 @@ import XCTest
 @testable import MacRazer
 
 /// The DPI button's driver mode on a mouse with private keys: when it is read and written
-/// (`DpiDriverModeBook`), how one change goes (`BluetoothDevice.setDeviceMode`, driven with a
+/// (`DpiDriverModeBook`), how one change goes (`DeviceModeChange.apply`, driven with a
 /// mouse made of closures), and what the page says when it fails. Nothing here talks to a
 /// mouse: the mode is volatile and writing it changes how the real button behaves, so every
 /// rule about when it is written is checked here instead.
@@ -44,7 +44,7 @@ final class DpiDriverModeTests: XCTestCase {
     }
 
     /// A new connection, or a wake, may have lost the mode: it is engaged again at once
-    /// (`BluetoothDevice.setDeviceMode` reads first, so a mouse still in it isn't written). A
+    /// (`DeviceModeLink.setDeviceMode` reads first, so a mouse still in it isn't written). A
     /// wake keeps the connection, which may still hold driver mode, so quitting would still
     /// write normal mode back; a new connection starts in normal mode, so it has nothing to
     /// give back until it is engaged again.
@@ -627,6 +627,48 @@ final class DpiDriverModeTests: XCTestCase {
         XCTAssertEqual(woke.step(for: .mouseAnswered, now: 2), .restore, "a wake is a fresh chance for the restore")
     }
 
+    /// A link that only restores (the Cobra's dongle, `RazerDevices.restoresDriverModeOnly`):
+    /// driver mode is never engaged or checked there, even while `ButtonRemapper` still wants
+    /// it from the cable. Unplugging the cable in driver mode drops the cable's restore, and the
+    /// dongle's first answer reads the mode at once, with no `leftoverCheckDelay`. Normal mode
+    /// is written back only if it reads as driver mode.
+    func testALinkThatOnlyRestoresIsReadAtOnceAndNeverEngaged() {
+        var book = Book()
+        book.setWanted(true)
+        book.engaged(at: 0)
+        book.connectionChanged()
+        XCTAssertEqual(book.step(for: .wantChanged, now: 1, canEngage: false), .nothing, "never engaged")
+        XCTAssertEqual(book.step(for: .earlyCheck, now: 1, canEngage: false), .nothing)
+        book.answered(at: 2)
+        XCTAssertEqual(book.step(for: .mouseAnswered, now: 2, canEngage: false), .checkLeftover, "read at once")
+        XCTAssertEqual(book.step(for: .mouseAnswered, now: 2), .engage, "the same book on the cable engages")
+        XCTAssertTrue(book.leftoverRead(BLEProtocol.DeviceMode.driver.value), "carried over from the cable")
+        XCTAssertEqual(book.step(for: .mouseAnswered, now: 2, canEngage: false), .restore)
+        book.restored()
+        for now in [3.0, 100, 1000] {
+            for occasion in [Book.Occasion.mouseAnswered, .wantChanged, .earlyCheck] {
+                XCTAssertEqual(book.step(for: occasion, now: now, canEngage: false), .nothing, "done for this run")
+            }
+        }
+
+        var normal = Book()
+        normal.answered(at: 0)
+        XCTAssertEqual(normal.step(for: .mouseAnswered, now: 0, canEngage: false), .checkLeftover,
+                       "once a run, as after a crash")
+        XCTAssertFalse(normal.leftoverRead(BLEProtocol.DeviceMode.normal.value), "normal mode: nothing written")
+        XCTAssertEqual(normal.step(for: .mouseAnswered, now: 1, canEngage: false), .nothing)
+    }
+
+    /// Only the Cobra's dongle restores without ever engaging. It has no private keys, so
+    /// nothing else of the DPI button's driver mode reaches it.
+    func testOnlyTheCobrasDongleRestoresWithoutEngaging() {
+        XCTAssertTrue(RazerDevices.restoresDriverModeOnly(pid: 0x00DB))
+        XCTAssertNil(RazerDevices.dpiButtonPrivateKeys(pid: 0x00DB))
+        for pid in [0x00DA, 0x00DC, 0x00B9, 0x00BA, 0x9999] {
+            XCTAssertFalse(RazerDevices.restoresDriverModeOnly(pid: pid), String(format: "0x%04X", pid))
+        }
+    }
+
     // MARK: How
 
     /// A mouse made of closures: the mode it reads, what it does with a write, and every
@@ -652,8 +694,8 @@ final class DpiDriverModeTests: XCTestCase {
             if !ignoresWrites { self.mode = mode.value }
         }
 
-        func set(_ mode: BLEProtocol.DeviceMode, readFirst: Bool = true) throws -> BluetoothDevice.DeviceModeChange {
-            try BluetoothDevice.setDeviceMode(mode, readFirst: readFirst, read: read, write: write)
+        func set(_ mode: BLEProtocol.DeviceMode, readFirst: Bool = true) throws -> DeviceModeChange {
+            try DeviceModeChange.apply(mode, readFirst: readFirst, read: read, write: write)
         }
     }
 

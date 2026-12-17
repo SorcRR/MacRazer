@@ -196,7 +196,7 @@ struct DpiDriverModeBook: Equatable, Sendable {
 
     enum Step: Equatable, Sendable {
         case nothing
-        /// Read the mode and write driver mode if it isn't (`BluetoothDevice.setDeviceMode`).
+        /// Read the mode and write driver mode if it isn't (`DeviceModeChange.apply`).
         /// It isn't known to be engaged now, so the page shows it being set up.
         case engage
         /// The same, while it is known to be engaged: a quiet check that the mouse is still in
@@ -246,9 +246,13 @@ struct DpiDriverModeBook: Equatable, Sendable {
     /// When MacRazer last changed the DPI itself (`ownDpiChange`).
     private(set) var lastOwnDpiChangeAt: TimeInterval?
 
-    /// What to do now.
-    func step(for occasion: Occasion, now: TimeInterval) -> Step {
-        if wanted {
+    /// What to do now. `canEngage` false is a connection driver mode is never written to
+    /// (`RazerDevices.restoresDriverModeOnly`): it is treated as not wanted, whatever
+    /// `ButtonRemapper` says, so the most it gets is the leftover read and, if that finds
+    /// driver mode, normal mode written back. Its leftover read goes at the first answer: the
+    /// delay is for a want still being decided, and there is none to wait for.
+    func step(for occasion: Occasion, now: TimeInterval, canEngage: Bool = true) -> Step {
+        if wanted, canEngage {
             if let verifiedAt {
                 if occasion != .wantChanged, earlyCheckDue(at: now) != nil { return .recheck }
                 let lastCheck = max(verifiedAt, uncheckedSince ?? verifiedAt)
@@ -259,8 +263,9 @@ struct DpiDriverModeBook: Equatable, Sendable {
         }
         guard occasion != .earlyCheck else { return .nothing }
         if maybeSet { return mayTry(occasion, now: now) ? .restore : .nothing }
+        let delay = canEngage ? Self.leftoverCheckDelay : 0
         guard !leftoverChecked, occasion == .mouseAnswered, let answeringSince,
-              now - answeringSince >= Self.leftoverCheckDelay else { return .nothing }
+              now - answeringSince >= delay else { return .nothing }
         return mayTry(occasion, now: now) ? .checkLeftover : .nothing
     }
 
@@ -430,5 +435,66 @@ struct DpiDriverModeBook: Equatable, Sendable {
         if verifiedAt != nil { return .engaged }
         if failures > 0, let lastError { return .unavailable(lastError) }
         return .off
+    }
+}
+
+/// A connection the device mode is read and written over, whichever link the mouse is on:
+/// Razer's Bluetooth service (`BluetoothDevice`, key `01 82` and `01 02`) or the USB feature
+/// report (`HIDDevice`, command 00/84 and 00/04 on the control interface). Both carry the
+/// same two bytes, `03 00` for driver mode and `00 00` for normal (`BLEProtocol.DeviceMode`),
+/// so `MouseController` runs one `DpiDriverModeBook` for either.
+protocol DeviceModeLink: AnyObject {
+    var productID: Int { get }
+    /// The mode as the u16 the mouse answers with: 0 normal, 3 driver. Sent once.
+    func readDeviceMode() throws -> UInt16
+    /// Sends the write once. Throws unless the mouse answers it with success.
+    func writeDeviceMode(_ mode: BLEProtocol.DeviceMode) throws
+}
+
+extension DeviceModeLink {
+    /// Puts the mouse in `mode` (`DeviceModeChange.apply`). `beforeWrite` runs just before a
+    /// write goes out, so the caller can count the mode as possibly set even if the reply is
+    /// lost.
+    @discardableResult
+    func setDeviceMode(_ mode: BLEProtocol.DeviceMode, readFirst: Bool,
+                       beforeWrite: () -> Void = {}) throws -> DeviceModeChange {
+        try DeviceModeChange.apply(mode, readFirst: readFirst, read: { try readDeviceMode() }, write: { mode in
+            beforeWrite()
+            try writeDeviceMode(mode)
+        })
+    }
+}
+
+/// What `DeviceModeLink.setDeviceMode` did.
+enum DeviceModeChange: Equatable, Sendable {
+    /// The read before showed the mouse already in the mode, so nothing was written.
+    case alreadySet
+    /// The mode was written once and read back.
+    case written
+
+    /// The device-mode change, apart from the device so tests can drive it: `read` reads the
+    /// mode (`DeviceModeLink.readDeviceMode`), `write` sends the write
+    /// (`DeviceModeLink.writeDeviceMode`). The same on every link.
+    ///
+    /// With `readFirst` the mode is read before anything is written, and a mouse already in
+    /// `mode` is left alone; a read that fails then throws `unreadable`, and nothing was
+    /// written. The write is sent once. Then the mode is read back, and anything but `mode`
+    /// throws `notReadBack`; no second write follows. Without `readFirst` (going back to normal
+    /// mode, which is harmless to write again) the write goes first.
+    static func apply(_ mode: BLEProtocol.DeviceMode, readFirst: Bool,
+                      read: () throws -> UInt16,
+                      write: (BLEProtocol.DeviceMode) throws -> Void) throws -> DeviceModeChange {
+        if readFirst {
+            guard let current = try? read() else { throw BLEProtocol.DeviceModeError.unreadable }
+            if current == mode.value { return .alreadySet }
+        }
+        do {
+            try write(mode)
+        } catch {
+            throw BLEProtocol.DeviceModeError.notTaken
+        }
+        let back = try? read()
+        guard back == mode.value else { throw BLEProtocol.DeviceModeError.notReadBack(back) }
+        return .written
     }
 }

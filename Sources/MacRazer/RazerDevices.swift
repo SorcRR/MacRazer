@@ -139,6 +139,14 @@ struct RazerDeviceInfo {
     /// What the hardware does wins over what the protocol suggests: another project saw its
     /// Bluetooth link fail when writing driver mode on a Basilisk V3 X HyperSpeed, so this is
     /// set only for a mouse seen doing all of the above.
+    ///
+    /// On a cable or dongle the same mode is command 00/04 (`RazerCommands.setDeviceMode`), and
+    /// the keys come in report 4 of the mouse's keyboard interface (`PrivateKeyInterface`). The
+    /// Cobra HyperSpeed's cable (0x00DA) took driver mode, read it back and went back to normal
+    /// mode, and a trace of real presses showed its button sends the same keys there as over
+    /// Bluetooth. Such a row has no `supportsDpiButtonBinding`: nothing is written to the
+    /// button's entry, so only actions MacRazer carries out are offered beside DPI Cycle. Its
+    /// dongle (0x00DB) isn't set: nothing has been tried on it.
     var dpiButtonPrivateKeys: DpiButtonPrivateKeys? = nil
     /// The Basilisk V3 X's Multi-function (HyperShift) trigger, an onboard modifier its
     /// Bluetooth firmware doesn't let anything remap. The Buttons page says so.
@@ -247,7 +255,13 @@ enum RazerDevices {
         // Eduard). Colours reach it through ZERO_LED. Writing 0x0A is hardware-verified: read
         // back on the dongle, and seen going dark over Bluetooth.
         .init(pid: 0x00DB, name: "Razer Cobra HyperSpeed", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.underglowLed], connection: .wirelessDongle, silhouette: .cobraPro, dischargeCurveModelKey: "cobra-hyperspeed"),
-        .init(pid: 0x00DA, name: "Razer Cobra HyperSpeed (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.underglowLed], connection: .wired, silhouette: .cobraPro, dischargeCurveModelKey: "cobra-hyperspeed"),
+        // The DPI button by cable: driver mode only (`dpiButtonPrivateKeys`). Command 00/04 took
+        // `03 00`, read back as driver mode and held over seconds, and `00 00` went back the
+        // same way (firmware v1.0, control interface, 0x1f). The keys are the ones seen over
+        // Bluetooth: a trace of real presses on the cable showed 0x52 and 0xD2. No entry 0x60 is
+        // written over USB, so `supportsDpiButtonBinding` stays off: the firmware keeps its DPI
+        // Cycle and every other action is MacRazer's.
+        .init(pid: 0x00DA, name: "Razer Cobra HyperSpeed (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.underglowLed], connection: .wired, silhouette: .cobraPro, dischargeCurveModelKey: "cobra-hyperspeed", dpiButtonPrivateKeys: .cobraHyperSpeed),
         // Over Bluetooth (vendor 0x068E). Hardware-verified with this app: battery, serial,
         // DPI stages and brightness on LOGO_LED, the same LED as over USB. Transaction ids
         // don't apply: BLE frames carry their own request id.
@@ -1453,6 +1467,16 @@ enum RazerDevices {
     static func supportsDpiButtonBinding(pid: Int) -> Bool { info(pid: pid)?.supportsDpiButtonBinding ?? false }
     /// Nil for an unknown mouse: driver mode is written only where it was seen working.
     static func dpiButtonPrivateKeys(pid: Int) -> DpiButtonPrivateKeys? { info(pid: pid)?.dpiButtonPrivateKeys }
+    /// Links driver mode is never engaged on, but normal mode is written back to when a read
+    /// finds the mouse still in driver mode: the cable's, carried over when it is unplugged and
+    /// the mouse goes on over its dongle, or an earlier run's (`DpiDriverModeBook`, `canEngage`).
+    /// The Cobra HyperSpeed's dongle: nobody has tried driver mode there, but normal mode is
+    /// the mouse's own state, so writing it back is the harmless direction. On a real Cobra
+    /// (2026-12-17) the dongle answered the read, and a mouse unplugged from its cable in
+    /// driver mode already read normal mode on the dongle half a second later: the firmware
+    /// drops it itself. This is the safety net for when it doesn't, or after a crash.
+    static let driverModeRestoreOnly: Set<Int> = [0x00DB]
+    static func restoresDriverModeOnly(pid: Int) -> Bool { driverModeRestoreOnly.contains(pid) }
     static func hasMultiFunctionTrigger(pid: Int) -> Bool { info(pid: pid)?.hasMultiFunctionTrigger ?? false }
     static func sideKeysTypeNumbers(pid: Int) -> Bool { info(pid: pid)?.sideKeysTypeNumbers ?? false }
     /// Whether the Buttons page explains that the side keypad can't be remapped. Every Naga has
