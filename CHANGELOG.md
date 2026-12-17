@@ -12,6 +12,10 @@ expect rough edges until 1.0.
   which changes nothing on the mouse. Then it sets side button 1 to a spare key (F16 to F19)
   in the mouse's memory, asks you to press it, and puts it back. If MacRazer quits before
   putting it back, it does so the next time it runs with that mouse plugged in. You can skip it.
+- **Diamondback Chroma.** DPI and polling rate passed a device test. Its lights don't take
+  the commands MacRazer sends, so lighting stays hidden.
+- **Pro Click V2: lighting confirmed.** The device test's red colour reached the mouse on the
+  dongle and on the cable, so the test no longer asks about lighting.
 - **DeathAdder 2000 on its cable.** DPI and polling rate passed two device tests. Its lights
   don't take the commands MacRazer sends, so lighting stays hidden.
 - **Naga Pro over Bluetooth.** Battery and DPI passed a Bluetooth test. Lighting stays hidden

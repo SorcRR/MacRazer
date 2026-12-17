@@ -524,6 +524,14 @@ enum RazerDevices {
         // hidden and unverified, as on the Naga Hex V2.
         // 2000 is OpenRazer's DPI_MAX; it took 45000 without clamping.
         .init(pid: 0x004F, name: "Razer DeathAdder 2000", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 2000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // Diamondback Chroma (in-app report on 0.13.0, firmware v1.0, 2026-12-16, no credit
+        // given). It calls itself "Razer Diamondback"; the full name is OpenRazer's. DPI and
+        // polling passed with 0x1f, and every id answers. Battery reads all zeros: it's wired and
+        // has none. Every lighting zone from 0x00 to 0x11 answers the effect read with zeros, and
+        // each brightness write is acked but reads back 0, so nothing landed. Its lights need
+        // commands nothing here builds, so lighting stays hidden and unverified, as on the
+        // DeathAdder 2000. 16000 is OpenRazer's DPI_MAX.
+        .init(pid: 0x004C, name: "Razer Diamondback Chroma", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Abyssus Essential (in-app report on 0.12.1, firmware v1.1, 2026-12-10, no credit
         // given): DPI and polling passed with 0x1f. No battery (0x05). LOGO and SCROLL take
         // brightness. The owner saw the dim but left the red unanswered, so lighting stays
@@ -818,7 +826,7 @@ enum RazerDevices {
         // zone effect read answers on 0x00 and 0x0A.
         .init(pid: 0x00EB, name: "Razer Basilisk V4 HyperSpeed (Wired)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true),
         // Pro Click V2 over the dongle (in-app report, no credit given): battery, DPI and stages,
-        // and polling passed with 0x1f. 0xFF and 0x80 time out. No lighting (every group
+        // and polling passed with 0x1f. 0xFF and 0x80 time out. No brightness (every group
         // returns 0x03). 30000 is the vendor spec, as for the Vertical Edition. Its zone effect
         // read answers on 0x00 and 0x0A, though, and a cable report's owner wrote "Lighting no
         // longer working": it may take effects without brightness, like the Vertical. A 0.11.0
@@ -826,10 +834,17 @@ enum RazerDevices {
         // brightness 0x03 on every group, zone reads on 0x00 and 0x0A, and the owner wrote that
         // the mouse does have lights. So it is set up as the Vertical is: effects on ZERO_LED
         // and 0x0A (`effectZones`), no slider, lighting unverified until the test's red step lands.
-        .init(pid: 0x00D1, name: "Razer Pro Click V2", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false),
+        // It has landed since: three dongle reports saw the red (the last on 0.13.0, 2026-12-16,
+        // no credit given) against one miss, so lighting is verified here. The miss sent the same
+        // writes as the passes, from the same spectrum start, with the same Razer software
+        // running, and both zones acked the red. Its owner had seen the red four hours earlier,
+        // so the miss most likely came from the answer, not the mouse.
+        .init(pid: 0x00D1, name: "Razer Pro Click V2", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false),
         // Its cable (in-app report on firmware v1.0, no credit given): battery, DPI and stages,
-        // and polling passed with 0x1f. Lighting as over the dongle.
-        .init(pid: 0x00D0, name: "Razer Pro Click V2 (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false),
+        // and polling passed with 0x1f. Lighting as over the dongle. A 0.13.0 report on the cable
+        // (2026-12-16, no credit given) passed everything, the red included. One pass is enough
+        // here because the dongle passed on the same zones, as on the Vertical's cable.
+        .init(pid: 0x00D0, name: "Razer Pro Click V2 (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, hasBrightness: false),
         // Pro Click over the dongle and on the cable (in-app reports on firmware v1.2, no credit
         // given): battery, DPI and stages, and polling passed with 0x1f, and every id answers.
         // No lighting: every group answers 0x05. The firmware echoed a 45000 DPI write; 16000

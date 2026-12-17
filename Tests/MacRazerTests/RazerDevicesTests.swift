@@ -290,14 +290,15 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.connection(pid: 0x00B6), .wired)
         XCTAssertTrue(RazerDevices.canCharge(pid: 0x00B7), "the V3 Pro's dongle now has a cable to charge on")
         // Lighting still to confirm: hidden until a report shows it works and is safe.
-        for pid in [0x0040, 0x004F, 0x0050, 0x006B, 0x0088] {
+        for pid in [0x0040, 0x004C, 0x004F, 0x0050, 0x006B, 0x0088] {
             XCTAssertEqual(RazerDevices.unverified(pid: pid), [.lighting], String(format: "0x%04X", pid))
             XCTAssertFalse(RazerDevices.info(pid: pid)!.hasLighting)
         }
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x0040), 8200)
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x006B), 7200)
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x004F), 2000)
-        for pid in [0x0040, 0x004F, 0x006B] {
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x004C), 16000)
+        for pid in [0x0040, 0x004C, 0x004F, 0x006B] {
             XCTAssertEqual(RazerDevices.notOnMouse(pid: pid), [.battery], String(format: "0x%04X", pid))
             XCTAssertEqual(RazerDevices.connection(pid: pid), .wired)
         }
@@ -647,9 +648,9 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EA), [bluetooth])
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00EB), [.init(connection: .wirelessDongle, missing: [.polling]), bluetooth])
 
-        // Pro Click V2: effects only, like the Vertical, until the red step lands.
+        // Pro Click V2: effects only, like the Vertical. The red step landed on both links.
         for pid in [0x00D0, 0x00D1] {
-            XCTAssertEqual(RazerDevices.unverified(pid: pid), [.lighting], String(format: "0x%04X", pid))
+            XCTAssertEqual(RazerDevices.unverified(pid: pid), [], String(format: "0x%04X", pid))
             XCTAssertTrue(RazerDevices.hasLighting(pid: pid), "its owner says it has lights")
             XCTAssertFalse(RazerDevices.hasBrightness(pid: pid), "every group refuses brightness")
             XCTAssertEqual(RazerDevices.info(pid: pid)?.notOnMouse, [])
@@ -660,7 +661,7 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.unverified(pid: 0x0067), [.lighting])
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x0067))
         XCTAssertEqual(RazerDevices.effectLeds(pid: 0x0067), [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed])
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00D1), [.init(connection: .wired, missing: [.lighting])], "the cable still needs the light")
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00D1), [], "both links verified")
 
         XCTAssertTrue(RazerDevices.fullySupported(pid: 0x00A7), "Naga V2 Pro")
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x00A7))
