@@ -146,7 +146,7 @@ says so.
 | Razer DeathAdder Elite | DPI, polling, lighting, brightness | anonymous reports |
 | Razer DeathAdder V3 | DPI, DPI stages, polling (1000 Hz and 500 Hz tested; it has no battery or lighting) | anonymous reports |
 | Razer Naga V2 Pro (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous report |
-| Razer Pro Click V2 (wired + wireless) | Battery, DPI, DPI stages, polling, a static color, effects (it has no brightness) | anonymous reports |
+| Razer Pro Click V2 (wired + wireless) | Battery, DPI, DPI stages, polling, a static color; effects offered but untested (it has no brightness) | anonymous reports |
 | Razer Pro Click (wired + wireless) | Battery, DPI, DPI stages, polling (it has no lighting) | anonymous reports |
 | Razer Viper | DPI, DPI stages, polling, lighting, brightness (wired only) | anonymous report |
 | Razer Viper Mini | DPI, polling, lighting, brightness (wired only) | anonymous report |
