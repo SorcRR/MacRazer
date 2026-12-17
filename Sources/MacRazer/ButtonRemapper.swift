@@ -1532,7 +1532,11 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// being set up or couldn't be, while Accessibility or Input Monitoring is missing or a
     /// reopen is due, and while the mouse is away. So the title is the entry's own, as with no
     /// action saved, and the status line under the menu says why the saved one waits
-    /// (`dpiActionStatus`). On the Basilisk V3 X the F20 bridge's title is as it was.
+    /// (`dpiActionStatus`). On the Basilisk V3 X the F20 bridge's title is as it was. A Cobra's
+    /// entry never holds F20 from MacRazer: before driver mode (#175) it had no DPI button
+    /// section, and since then a saved action leaves DPI Cycle in the entry
+    /// (`dpiButtonAssignment(for:privateKeys:onboardEntry:)`). So the old title naming the saved
+    /// action over F20 isn't kept for it.
     func dpiCycleLabel(for binding: BLEProtocol.DPIButtonBinding) -> String {
         let action = supportsDpiPrivateKeys && !dpiDriverModeInEffect ? nil : dpiCycleSoftwareAction
         if supportsDpiPrivateKeys, let action {
