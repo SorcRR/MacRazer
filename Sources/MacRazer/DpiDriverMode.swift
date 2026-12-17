@@ -246,9 +246,13 @@ struct DpiDriverModeBook: Equatable, Sendable {
     /// When MacRazer last changed the DPI itself (`ownDpiChange`).
     private(set) var lastOwnDpiChangeAt: TimeInterval?
 
-    /// What to do now.
-    func step(for occasion: Occasion, now: TimeInterval) -> Step {
-        if wanted {
+    /// What to do now. `canEngage` false is a connection driver mode is never written to
+    /// (`RazerDevices.restoresDriverModeOnly`): it is treated as not wanted, whatever
+    /// `ButtonRemapper` says, so the most it gets is the leftover read and, if that finds
+    /// driver mode, normal mode written back. Its leftover read goes at the first answer: the
+    /// delay is for a want still being decided, and there is none to wait for.
+    func step(for occasion: Occasion, now: TimeInterval, canEngage: Bool = true) -> Step {
+        if wanted, canEngage {
             if let verifiedAt {
                 if occasion != .wantChanged, earlyCheckDue(at: now) != nil { return .recheck }
                 let lastCheck = max(verifiedAt, uncheckedSince ?? verifiedAt)
@@ -259,8 +263,9 @@ struct DpiDriverModeBook: Equatable, Sendable {
         }
         guard occasion != .earlyCheck else { return .nothing }
         if maybeSet { return mayTry(occasion, now: now) ? .restore : .nothing }
+        let delay = canEngage ? Self.leftoverCheckDelay : 0
         guard !leftoverChecked, occasion == .mouseAnswered, let answeringSince,
-              now - answeringSince >= Self.leftoverCheckDelay else { return .nothing }
+              now - answeringSince >= delay else { return .nothing }
         return mayTry(occasion, now: now) ? .checkLeftover : .nothing
     }
 

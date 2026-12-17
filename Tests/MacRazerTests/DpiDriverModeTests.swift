@@ -627,6 +627,48 @@ final class DpiDriverModeTests: XCTestCase {
         XCTAssertEqual(woke.step(for: .mouseAnswered, now: 2), .restore, "a wake is a fresh chance for the restore")
     }
 
+    /// A link that only restores (the Cobra's dongle, `RazerDevices.restoresDriverModeOnly`):
+    /// driver mode is never engaged or checked there, even while `ButtonRemapper` still wants
+    /// it from the cable. Unplugging the cable in driver mode drops the cable's restore, and the
+    /// dongle's first answer reads the mode at once, with no `leftoverCheckDelay`. Normal mode
+    /// is written back only if it reads as driver mode.
+    func testALinkThatOnlyRestoresIsReadAtOnceAndNeverEngaged() {
+        var book = Book()
+        book.setWanted(true)
+        book.engaged(at: 0)
+        book.connectionChanged()
+        XCTAssertEqual(book.step(for: .wantChanged, now: 1, canEngage: false), .nothing, "never engaged")
+        XCTAssertEqual(book.step(for: .earlyCheck, now: 1, canEngage: false), .nothing)
+        book.answered(at: 2)
+        XCTAssertEqual(book.step(for: .mouseAnswered, now: 2, canEngage: false), .checkLeftover, "read at once")
+        XCTAssertEqual(book.step(for: .mouseAnswered, now: 2), .engage, "the same book on the cable engages")
+        XCTAssertTrue(book.leftoverRead(BLEProtocol.DeviceMode.driver.value), "carried over from the cable")
+        XCTAssertEqual(book.step(for: .mouseAnswered, now: 2, canEngage: false), .restore)
+        book.restored()
+        for now in [3.0, 100, 1000] {
+            for occasion in [Book.Occasion.mouseAnswered, .wantChanged, .earlyCheck] {
+                XCTAssertEqual(book.step(for: occasion, now: now, canEngage: false), .nothing, "done for this run")
+            }
+        }
+
+        var normal = Book()
+        normal.answered(at: 0)
+        XCTAssertEqual(normal.step(for: .mouseAnswered, now: 0, canEngage: false), .checkLeftover,
+                       "once a run, as after a crash")
+        XCTAssertFalse(normal.leftoverRead(BLEProtocol.DeviceMode.normal.value), "normal mode: nothing written")
+        XCTAssertEqual(normal.step(for: .mouseAnswered, now: 1, canEngage: false), .nothing)
+    }
+
+    /// Only the Cobra's dongle restores without ever engaging. It has no private keys, so
+    /// nothing else of the DPI button's driver mode reaches it.
+    func testOnlyTheCobrasDongleRestoresWithoutEngaging() {
+        XCTAssertTrue(RazerDevices.restoresDriverModeOnly(pid: 0x00DB))
+        XCTAssertNil(RazerDevices.dpiButtonPrivateKeys(pid: 0x00DB))
+        for pid in [0x00DA, 0x00DC, 0x00B9, 0x00BA, 0x9999] {
+            XCTAssertFalse(RazerDevices.restoresDriverModeOnly(pid: pid), String(format: "0x%04X", pid))
+        }
+    }
+
     // MARK: How
 
     /// A mouse made of closures: the mode it reads, what it does with a write, and every

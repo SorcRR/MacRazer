@@ -1923,7 +1923,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     }
 
     /// `io` only. Does what `driverMode` says for the open connection, if it is to a mouse with
-    /// private keys, and publishes where that leaves it. Nothing goes to any other mouse. The
+    /// private keys, and publishes where that leaves it. A link that only restores
+    /// (`RazerDevices.restoresDriverModeOnly`, the Cobra's dongle) is read, and given normal
+    /// mode back if it reads as driver mode, but never engaged. Nothing goes to any other
+    /// mouse. The
     /// connection is Bluetooth or USB alike (`DeviceModeLink`): the Cobra HyperSpeed takes the
     /// mode over its cable as it does over Bluetooth (`RazerCommands.getDeviceMode`).
     ///
@@ -1944,8 +1947,9 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         // Whatever this leaves the book with, the next early check is lined up for it, and one
         // the book has dropped is called off.
         defer { scheduleDpiDriverModeEarlyCheck() }
-        guard let link = device as? any DeviceModeLink,
-              RazerDevices.dpiButtonPrivateKeys(pid: link.productID) != nil else {
+        let link = device as? any DeviceModeLink
+        let restoreOnly = link.map { RazerDevices.restoresDriverModeOnly(pid: $0.productID) } ?? false
+        guard let link, restoreOnly || RazerDevices.dpiButtonPrivateKeys(pid: link.productID) != nil else {
             // Another mouse, or none open: whatever was engaged was on a connection now gone.
             if driverModeConnection != nil || occasion == .wantChanged { dpiDriverModeConnectionLost() }
             return
@@ -1956,7 +1960,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         }
         let now = ProcessInfo.processInfo.systemUptime
         if occasion == .mouseAnswered { driverMode.answered(at: now) }
-        let step = driverMode.step(for: occasion, now: now)
+        let step = driverMode.step(for: occasion, now: now, canEngage: !restoreOnly)
         switch step {
         case .nothing:
             break
@@ -2163,19 +2167,31 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// mode, writes normal mode back before quitting, so the DPI button cycles DPI again with
     /// MacRazer closed. Waits at most `driverModeRestoreTimeout`: like `flushHistoryToDisk`,
     /// `io` may be busy, and quitting isn't held for it. The mouse loses the mode when it next
-    /// sleeps anyway.
+    /// sleeps anyway. On a link that only restores (`RazerDevices.restoresDriverModeOnly`), the
+    /// mode is read first if this run hasn't yet, and written back only if it reads as driver
+    /// mode: quitting right after the cable was unplugged mustn't leave the button dead.
     func restoreDpiDriverModeForQuit() {
-        guard driverModeLock.withLock({ driverModeMaybeSet }) else { return }
+        let restoreOnly = deviceID.map(RazerDevices.restoresDriverModeOnly(pid:)) ?? false
+        guard restoreOnly || driverModeLock.withLock({ driverModeMaybeSet }) else { return }
         let done = DispatchSemaphore(value: 0)
         userCommand { [weak self] in
             defer { done.signal() }
             guard let self else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            if let link = self.device as? any DeviceModeLink, RazerDevices.restoresDriverModeOnly(pid: link.productID) {
+                if self.driverMode.maybeSet {
+                    self.restoreNormalMode(on: link, now: now)
+                } else if !self.driverMode.leftoverChecked {
+                    self.checkForLeftoverDriverMode(on: link, now: now)
+                }
+                return
+            }
             guard let link = self.device as? any DeviceModeLink,
                   RazerDevices.dpiButtonPrivateKeys(pid: link.productID) != nil else {
                 GestureDebugLog.log("DEVMODE quit: no connection to the mouse to write normal mode on")
                 return
             }
-            self.restoreNormalMode(on: link, now: ProcessInfo.processInfo.systemUptime)
+            self.restoreNormalMode(on: link, now: now)
         }
         if done.wait(timeout: .now() + Self.driverModeRestoreTimeout) == .timedOut {
             GestureDebugLog.log("DEVMODE quit: gave up waiting for the device queue; normal mode may not have been written")

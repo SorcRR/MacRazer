@@ -1467,6 +1467,15 @@ enum RazerDevices {
     static func supportsDpiButtonBinding(pid: Int) -> Bool { info(pid: pid)?.supportsDpiButtonBinding ?? false }
     /// Nil for an unknown mouse: driver mode is written only where it was seen working.
     static func dpiButtonPrivateKeys(pid: Int) -> DpiButtonPrivateKeys? { info(pid: pid)?.dpiButtonPrivateKeys }
+    /// Links driver mode is never engaged on, but normal mode is written back to when a read
+    /// finds the mouse still in driver mode: the cable's, carried over when it is unplugged and
+    /// the mouse goes on over its dongle, or an earlier run's (`DpiDriverModeBook`, `canEngage`).
+    /// The Cobra HyperSpeed's dongle: nobody has tried driver mode there, but normal mode is
+    /// the mouse's own state, so writing it back is the harmless direction. Without this, a
+    /// mouse unplugged from its cable in driver mode would have a DPI button that does nothing
+    /// on the dongle until it slept.
+    static let driverModeRestoreOnly: Set<Int> = [0x00DB]
+    static func restoresDriverModeOnly(pid: Int) -> Bool { driverModeRestoreOnly.contains(pid) }
     static func hasMultiFunctionTrigger(pid: Int) -> Bool { info(pid: pid)?.hasMultiFunctionTrigger ?? false }
     static func sideKeysTypeNumbers(pid: Int) -> Bool { info(pid: pid)?.sideKeysTypeNumbers ?? false }
     /// Whether the Buttons page explains that the side keypad can't be remapped. Every Naga has

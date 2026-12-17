@@ -447,10 +447,13 @@ How driver mode is handled:
   other choice, a mouse button or a keyboard shortcut included, is carried out by MacRazer and
   needs it running with Accessibility and Input Monitoring. Tried on a real Cobra on its cable
   (macOS 27.2.1): a short press, a long press and hold and swipe work, and driver mode stayed
-  on across the app's 30-second checks. **Not verified:** sleep and wake on the cable, what
-  happens to driver mode when you unplug the cable and the mouse moves to the dongle, and
+  on across the app's 30-second checks. **Not verified:** sleep and wake on the cable, and
   whether the "DPI Cycle (default)" label is right on the cable if you had written another
   function to the button over Bluetooth (the entry can't be read over USB).
+- **On the dongle.** The DPI button is untested there, so MacRazer never turns driver mode on
+  over the dongle. If the mouse arrives on it still in driver mode (you unplugged the cable
+  while MacRazer was handling the button, or MacRazer crashed), MacRazer reads that and writes
+  normal mode back, and does the same when it quits. The button then cycles DPI again.
 
 Both mice:
 
@@ -460,8 +463,9 @@ Both mice:
   mouse's onboard profile 1, so MacRazer only writes while the mouse is on that profile and asks
   you to switch to it otherwise. The device mode is the only other thing written, and only to
   the Cobra.
-- **Not supported:** the 2.4 GHz dongle, where nothing has been tried on the Cobra, and the
-  Basilisk V3 X on its dongle, where the firmware handles the DPI button onboard.
+- **Not supported:** the 2.4 GHz dongle. On the Cobra it's untested, so the firmware keeps the
+  DPI button there (see *On the dongle* above). On the Basilisk V3 X the firmware handles the
+  DPI button onboard.
 - **What has been tried on a real Cobra:** the entry write, with the read before and the read
   back. A trace on a Cobra over Bluetooth captured the device mode write accepted and read back,
   the link staying stable, the two keys behaving as described and normal mode restored on quit.

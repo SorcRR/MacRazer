@@ -993,8 +993,15 @@ has been tried on the Cobra's dongle (`0x00DB`).
    keys) are neither copied nor looked at.
   - **Registry.** `0x00DA` has `dpiButtonPrivateKeys` (`.cobraHyperSpeed`: a trace of real
    presses on the cable showed the same `0x52` and `0xD2` as over Bluetooth) and not
-   `supportsDpiButtonBinding`, as no entry is written over USB. The dongle, `0x00DB`, is left
-   out: nothing was tried on it.
+   `supportsDpiButtonBinding`, as no entry is written over USB. The dongle, `0x00DB`, has no
+   private keys: driver mode was never tried on it. It is in
+   `RazerDevices.driverModeRestoreOnly`, so `syncDpiDriverMode` lets it through with
+   `canEngage: false`. The book then treats driver mode as not wanted there, whatever
+   `ButtonRemapper` says, and only ever reads the mode (`checkLeftover`, at the first answer,
+   without `leftoverCheckDelay`) and writes `00 00` back if it reads as driver mode. A cable
+   unplugged in driver mode drops its restore (`connectionChanged`) and arms that read, so the
+   button isn't left dead on the dongle until the mouse sleeps. `restoreDpiDriverModeForQuit`
+   does the read on quit if this run hasn't. `03 00` is never written there.
   - **What the page offers** (`ButtonRemapper.dpiButtonSection(pid:bluetooth:)`):
    `.onboardEntry` for a mouse with an entry to write over Bluetooth, `.driverModeOnly` for
    private keys without one (the Cobra by cable). `offersDpiButton` is what loads and keeps the
@@ -1027,7 +1034,7 @@ has been tried on the Cobra's dongle (`0x00DB`).
  short press, a long press and hold and swipe working; the keys `0x52` and `0xD2`, with no
  other code in the trace; and the mode still set across the 30 s re-checks. Not verified on
  the cable: sleep and wake (the settling and notification checks were written from Bluetooth
- traces), unplugging it in driver mode and moving to the dongle, and whether "DPI Cycle
+ traces), and whether "DPI Cycle
  (default)" is the right label there after another function was written to the entry over
  Bluetooth, as the entry can't be read over USB.
 - **Gesture trace** (`GestureDebugLog.swift`). Off by default; `defaults write
