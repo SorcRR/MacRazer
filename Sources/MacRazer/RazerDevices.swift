@@ -365,6 +365,19 @@ enum RazerDevices {
         // given). The USB vendor id again. Battery passed (58%), every lighting read is refused
         // (0x05), and DPI was skipped for the same trailing bytes (five stages, 800 to 16000).
         .init(pid: 0x0082, name: "Razer Basilisk X HyperSpeed (Bluetooth)", unverified: [.dpi], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // Pro Click V2 Vertical Edition over Bluetooth (in-app report on 0.13.0, 2026-12-17, no
+        // credit given). It advertises as "PCV2 Ver" (#35) and has Razer's Bluetooth service.
+        // Battery passed (88%), and so did DPI: the next stage was selected, read back and put
+        // back, with the trailing bytes zero. Zones 0x00 and 0x0A answer the effect read, but
+        // brightness fails on 0x00 and reads 0 on 0x0A, so nothing was dimmed or turned red.
+        // Lighting stays hidden until a Bluetooth test sees the colour. 30000 as on its dongle.
+        .init(pid: 0x00C9, name: "Razer Pro Click V2 Vertical Edition (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // DeathAdder V2 X HyperSpeed over Bluetooth (in-app report on 0.13.0, 2026-12-17, no
+        // credit given). It advertises as "DA V2 X" and has Razer's Bluetooth service. Battery
+        // passed (67%). DPI was skipped, so it stays unverified and the app doesn't write it.
+        // Every lighting read is refused, as over its dongle: no lights. It runs on an AA cell.
+        // 14000 as on its dongle.
+        .init(pid: 0x009D, name: "Razer DeathAdder V2 X HyperSpeed (Bluetooth)", unverified: [.dpi], hasBattery: true, hasLighting: false, maxDPI: 14000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
         // Plain Cobra per razermouse_driver.c: 0xFF for standard/misc (serial :1509,
         // polling :2011/:2193, DPI :2600/:2781) but 0x1f for every extended-matrix
         // command (brightness :4202/:4312, spectrum :4622, static :5085, none :5301).
