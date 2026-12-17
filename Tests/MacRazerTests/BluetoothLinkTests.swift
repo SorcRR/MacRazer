@@ -103,9 +103,9 @@ final class BluetoothLinkTests: XCTestCase {
     }
 
     /// Razer's Bluetooth vendor id is enough, whatever the name: #35's Pro Click V2 Vertical
-    /// Edition is "PCV2 Ver".
+    /// Edition is "PCV2 Ver". A product id not on record is recognised but not controlled.
     func testRazersVendorIdIsRecognisedWithoutAName() {
-        XCTAssertEqual(HIDDevice.classifyBluetoothMouse(vendorID: 0x068E, productID: 0x00C9, name: "PCV2 Ver"),
+        XCTAssertEqual(HIDDevice.classifyBluetoothMouse(vendorID: 0x068E, productID: 0x00FE, name: "PCV2 Ver"),
                        HIDDevice.BluetoothMouse(name: "PCV2 Ver", controllablePID: nil))
     }
 
@@ -113,7 +113,7 @@ final class BluetoothLinkTests: XCTestCase {
     /// primary usage and a name no keyboard line uses.
     func testARazerKeyboardOnBluetoothIsNotTheMouse() {
         XCTAssertNil(HIDDevice.classifyBluetoothMouse(vendorID: 0x068E, productID: 0x0255, name: "BlackWidow V3 Mini"))
-        XCTAssertNil(HIDDevice.classifyBluetoothMouse(vendorID: 0x068E, productID: 0x00C9, name: "PCV2 Ver",
+        XCTAssertNil(HIDDevice.classifyBluetoothMouse(vendorID: 0x068E, productID: 0x00FE, name: "PCV2 Ver",
                                                       primaryUsageIsMouse: false))
         // A mouse with macro keys may list its keyboard first: its name still says mouse.
         XCTAssertEqual(HIDDevice.classifyBluetoothMouse(vendorID: 0x068E, productID: 0x0001, name: "Naga V3 Pro",

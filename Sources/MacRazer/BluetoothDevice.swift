@@ -28,6 +28,16 @@ final class BluetoothDevice: NSObject, RazerTransport, DeviceModeLink, @unchecke
     private let auxiliaryUUID = CBUUID(string: BLEProtocol.auxiliaryUUID)
     private let deviceInfoService = CBUUID(string: "180A")
     private let pnpIDUUID = CBUUID(string: "2A50")
+    /// Standard services every Bluetooth mouse offers, to tell "not connected" from "connected
+    /// without Razer's service".
+    private let hidService = CBUUID(string: "1812")
+    private let batteryService = CBUUID(string: "180F")
+
+    /// The mouse is connected over Bluetooth, but without Razer's service, so nothing here can
+    /// control it.
+    struct NoRazerService: Error, CustomStringConvertible {
+        var description: String { "The mouse doesn't offer Razer's Bluetooth service" }
+    }
 
     // `queue` only.
     private var central: CBCentralManager?
@@ -105,15 +115,17 @@ final class BluetoothDevice: NSObject, RazerTransport, DeviceModeLink, @unchecke
         }
 
         let ready = DispatchSemaphore(value: 0)
-        let found: Bool = queue.sync {
-            guard let central else { return false }
+        let choice: BluetoothServiceMemory.Choice = queue.sync {
+            guard let central else { return .notFound }
             // The mouse is already connected to macOS as a HID device; ask for that
-            // connection rather than scanning. Prefer the one whose name matches the HID
-            // device, in case two Razer mice are paired.
+            // connection rather than scanning, by the HID device's name.
             let candidates = central.retrieveConnectedPeripherals(withServices: [service])
-            guard let match = candidates.first(where: { $0.name == hidName }) ?? candidates.first else {
-                return false
-            }
+            let others = central.retrieveConnectedPeripherals(withServices: [hidService, batteryService])
+            let choice = BluetoothServiceMemory.choose(
+                hidName: hidName, razerNames: candidates.map(\.name), otherNames: others.map(\.name),
+                serviceMayBeMissing: RazerDevices.razerServiceMayBeMissing.contains(productID))
+            guard case .razer(let index) = choice else { return choice }
+            let match = candidates[index]
             onStateChange = { [weak self] in
                 guard let self, self.notifyReady, self.pnpChecked else { return }
                 ready.signal()
@@ -121,9 +133,19 @@ final class BluetoothDevice: NSObject, RazerTransport, DeviceModeLink, @unchecke
             peripheral = match
             match.delegate = self
             central.connect(match)
-            return true
+            return choice
         }
-        guard found else { throw HIDDevice.HIDError.notFound }
+        switch choice {
+        case .razer: break
+        case .lacksService:
+            // Connected to macOS, but not through Razer's service: some firmware doesn't offer
+            // it (#35's Pro Click V2 Vertical Edition). The mouse is shown as one to use over
+            // its dongle or cable until it reconnects (`BluetoothServiceMemory`).
+            BluetoothServiceMemory.markLacking(hidName)
+            throw NoRazerService()
+        case .notFound:
+            throw HIDDevice.HIDError.notFound
+        }
         guard ready.wait(timeout: .now() + Self.connectTimeout) == .success else {
             throw HIDDevice.HIDError.notFound
         }

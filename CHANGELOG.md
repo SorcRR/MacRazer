@@ -16,6 +16,12 @@ expect rough edges until 1.0.
   the commands MacRazer sends, so lighting stays hidden.
 - **Pro Click V2: lighting confirmed.** The device test's red colour reached the mouse on the
   dongle and on the cable, so the test no longer asks about lighting.
+- **Pro Click V2 Vertical Edition over Bluetooth.** Battery and DPI passed a Bluetooth test.
+  Lighting stays hidden until a test shows the colour. Some of these mice don't offer Razer's
+  Bluetooth service. MacRazer then asks you to use the dongle or cable, as before, instead of
+  trying to reach the mouse over and over.
+- **DeathAdder V2 X HyperSpeed over Bluetooth.** Battery passed a Bluetooth test. Changing DPI
+  waits for a test.
 - **DeathAdder 2000 on its cable.** DPI and polling rate passed two device tests. Its lights
   don't take the commands MacRazer sends, so lighting stays hidden.
 - **Naga Pro over Bluetooth.** Battery and DPI passed a Bluetooth test. Lighting stays hidden

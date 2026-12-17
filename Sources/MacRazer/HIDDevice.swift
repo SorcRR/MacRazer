@@ -200,7 +200,7 @@ final class HIDDevice {
                                           primaryUsageIsMouse: intProp(dev, kIOHIDPrimaryUsagePageKey) == 0x01
                                               && intProp(dev, kIOHIDPrimaryUsageKey) == 0x02)
         }
-        return found
+        return BluetoothServiceMemory.applied(to: found)
     }
 
     /// Whether a Bluetooth HID mouse is a Razer one, and one we can control. Control needs
