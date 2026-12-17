@@ -1142,6 +1142,11 @@ enum RazerDevices {
     static func info(pid: Int) -> RazerDeviceInfo? { known.first { $0.pid == pid } }
     /// Product ids reachable over Bluetooth, which `HIDDevice.bluetoothControlDevice()`
     /// looks for before anything touches CoreBluetooth.
+    /// Bluetooth rows whose firmware may not offer Razer's service (#35's Pro Click V2 Vertical
+    /// Edition had only the standard ones). Such a mouse is shown as one to use over its dongle
+    /// or cable (`BluetoothServiceMemory`).
+    static let razerServiceMayBeMissing: Set<Int> = [0x00C9]
+
     static var bluetoothPIDs: Set<Int> { Set(known.filter { $0.connection == .bluetooth }.map(\.pid)) }
 
     /// Whether a Bluetooth device's ids are a model MacRazer can control there. Most carry
