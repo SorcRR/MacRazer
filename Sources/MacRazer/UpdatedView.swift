@@ -35,6 +35,7 @@ struct UpdatedView: View {
                     Label("Leave a Tip", systemImage: "heart.fill")
                 }
                 .buttonStyle(TipButtonStyle())
+                .hoverLift(glow: .tipBurgundy)
                 Spacer(minLength: 0)
                 Button(action: onDone) {
                     Text("Done").frame(minWidth: 96).padding(.vertical, 5)
@@ -43,6 +44,7 @@ struct UpdatedView: View {
                 .buttonStyle(RazerProminentButtonStyle())
                 .controlSize(.large)
                 .font(.system(size: 14, weight: .semibold))
+                .hoverLift(glow: .razerGreen)
             }
         }
         .padding(22)
@@ -117,4 +119,32 @@ private struct TipButtonStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.8 : 1)
             .contentShape(Rectangle())
     }
+}
+
+/// The window's two big buttons rise a little and glow in their own colour while the pointer
+/// is on them, with the pointing-hand cursor. An implicit animation on the hover state: it runs
+/// once per enter or exit and nothing repeats.
+private struct HoverLift: ViewModifier {
+    let glow: Color
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .brightness(hovered ? 0.06 : 0)
+            .shadow(color: glow.opacity(hovered ? 0.5 : 0), radius: hovered ? 10 : 0, y: hovered ? 3 : 0)
+            .scaleEffect(hovered ? 1.04 : 1)
+            .onHover { inside in
+                guard inside != hovered else { return }
+                hovered = inside
+                if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
+            // Done closes the window under the pointer, and no exit comes then: without this
+            // the hand would stay pushed for the rest of the app's life.
+            .onDisappear { if hovered { hovered = false; NSCursor.pop() } }
+            .animation(.spring(response: 0.28, dampingFraction: 0.68), value: hovered)
+    }
+}
+
+private extension View {
+    func hoverLift(glow: Color) -> some View { modifier(HoverLift(glow: glow)) }
 }
