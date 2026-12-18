@@ -45,6 +45,8 @@ final class BluetoothDevice: NSObject, RazerTransport, DeviceModeLink, @unchecke
     private var writeCharacteristic: CBCharacteristic?
     private var notifyReady = false
     private var pnpChecked = false
+    /// The PnP ID named another device, so `attach` moves on.
+    private var pnpRejected = false
     private var onStateChange: (() -> Void)?
     private var pending: Exchange?
     /// Characteristics the gesture trace asked to read, so their values log as reads.
@@ -114,29 +116,22 @@ final class BluetoothDevice: NSObject, RazerTransport, DeviceModeLink, @unchecke
             throw HIDDevice.HIDError.notFound
         }
 
-        let ready = DispatchSemaphore(value: 0)
-        let choice: BluetoothServiceMemory.Choice = queue.sync {
-            guard let central else { return .notFound }
+        let (candidates, choice): ([CBPeripheral], BluetoothServiceMemory.Choice) = queue.sync {
+            guard let central else { return ([], .notFound) }
             // The mouse is already connected to macOS as a HID device; ask for that
             // connection rather than scanning, by the HID device's name.
             let candidates = central.retrieveConnectedPeripherals(withServices: [service])
             let others = central.retrieveConnectedPeripherals(withServices: [hidService, batteryService])
-            let choice = BluetoothServiceMemory.choose(
+            return (candidates, BluetoothServiceMemory.choose(
                 hidName: hidName, razerNames: candidates.map(\.name), otherNames: others.map(\.name),
-                serviceMayBeMissing: RazerDevices.razerServiceMayBeMissing.contains(productID))
-            guard case .razer(let index) = choice else { return choice }
-            let match = candidates[index]
-            onStateChange = { [weak self] in
-                guard let self, self.notifyReady, self.pnpChecked else { return }
-                ready.signal()
-            }
-            peripheral = match
-            match.delegate = self
-            central.connect(match)
-            return choice
+                serviceMayBeMissing: RazerDevices.razerServiceMayBeMissing.contains(productID)))
         }
         switch choice {
-        case .razer: break
+        case .razer(let order):
+            // The first whose PnP ID names this mouse. Another Razer device on the service (a
+            // keyboard, a second mouse) is let go before anything is sent to it.
+            for index in order where try attach(candidates[index]) { return }
+            throw HIDDevice.HIDError.notFound
         case .lacksService:
             // Connected to macOS, but not through Razer's service: some firmware doesn't offer
             // it (#35's Pro Click V2 Vertical Edition). The mouse is shown as one to use over
@@ -146,10 +141,37 @@ final class BluetoothDevice: NSObject, RazerTransport, DeviceModeLink, @unchecke
         case .notFound:
             throw HIDDevice.HIDError.notFound
         }
-        guard ready.wait(timeout: .now() + Self.connectTimeout) == .success else {
-            throw HIDDevice.HIDError.notFound
+    }
+
+    /// Connects to `candidate` and waits for its PnP ID and notifications. True when it is this
+    /// mouse and ready. False when its PnP ID names another device, or it doesn't get ready in
+    /// time: the connection is let go and the next candidate can be tried.
+    private func attach(_ candidate: CBPeripheral) throws -> Bool {
+        let settled = DispatchSemaphore(value: 0)
+        queue.sync {
+            notifyReady = false
+            pnpChecked = false
+            pnpRejected = false
+            writeCharacteristic = nil
+            onStateChange = { [weak self] in
+                guard let self, self.pnpRejected || (self.notifyReady && self.pnpChecked) else { return }
+                settled.signal()
+            }
+            peripheral = candidate
+            candidate.delegate = self
+            central?.connect(candidate)
         }
-        queue.sync { onStateChange = nil }
+        let answered = settled.wait(timeout: .now() + Self.connectTimeout) == .success
+        return queue.sync {
+            onStateChange = nil
+            if answered, pnpChecked, notifyReady { return true }
+            candidate.delegate = nil
+            central?.cancelPeripheralConnection(candidate)
+            peripheral = nil
+            writeCharacteristic = nil
+            notifyReady = false
+            return false
+        }
     }
 
     // MARK: - RazerTransport
@@ -560,6 +582,8 @@ extension BluetoothDevice: CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        // A candidate `attach` let go may report its disconnect after the next one connected.
+        guard peripheral === self.peripheral else { return }
         notifyReady = false
         if let pending { finish(pending, error: HIDDevice.HIDError.notFound) }
     }
@@ -619,7 +643,8 @@ extension BluetoothDevice: CBCentralManagerDelegate, CBPeripheralDelegate {
                 && RazerDevices.isBluetoothModel(vendorID: Int(b[1]) | Int(b[2]) << 8, productID: productID)
                 && Int(b[3]) | Int(b[4]) << 8 == productID
             pnpChecked = matches
-            if matches { onStateChange?() }
+            pnpRejected = !matches
+            onStateChange?()
             return
         }
         guard characteristic.uuid == notifyUUID, let pending else {

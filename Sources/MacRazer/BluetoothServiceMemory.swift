@@ -32,24 +32,27 @@ enum BluetoothServiceMemory {
 
     /// Which connected peripheral to open for the Bluetooth HID mouse named `hidName`.
     enum Choice: Equatable {
-        /// The peripheral at this index among those with Razer's service.
-        case razer(Int)
+        /// The peripherals with Razer's service to try, by index, in order. The first whose
+        /// PnP ID names the mouse is the one (`BluetoothDevice.connect`).
+        case razer([Int])
         /// The mouse is connected, but only through the standard services.
         case lacksService
         case notFound
     }
 
-    /// The Razer-service peripheral with the HID mouse's name. Without one, a model whose
-    /// firmware may lack the service (`RazerDevices.razerServiceMayBeMissing`) and is connected
-    /// by that name through the standard services lacks it. Otherwise a lone Razer-service
-    /// peripheral is taken, as its name may differ from the HID one. With two or more and no
-    /// name to tell them apart, none is: one may be a Razer keyboard. A name seen nowhere proves
-    /// nothing (the mouse may have gone to sleep), so that is an ordinary "not found".
+    /// The Razer-service peripherals with the HID mouse's name, then every other one. Without one
+    /// by that name, a model whose firmware may lack the service
+    /// (`RazerDevices.razerServiceMayBeMissing`) and is connected by that name through the
+    /// standard services lacks it. Otherwise each Razer-service peripheral is tried, as the
+    /// mouse's name there may differ from the HID one. One of them may be a Razer keyboard: its
+    /// PnP ID turns it down before anything is sent to it. A name seen nowhere proves nothing
+    /// (the mouse may have gone to sleep), so that is an ordinary "not found".
     static func choose(hidName: String, razerNames: [String?], otherNames: [String?],
                        serviceMayBeMissing: Bool) -> Choice {
-        if let index = razerNames.firstIndex(where: { $0 == hidName }) { return .razer(index) }
-        if serviceMayBeMissing, otherNames.contains(where: { $0 == hidName }) { return .lacksService }
-        return razerNames.count == 1 ? .razer(0) : .notFound
+        let named = razerNames.indices.filter { razerNames[$0] == hidName }
+        if named.isEmpty, serviceMayBeMissing, otherNames.contains(where: { $0 == hidName }) { return .lacksService }
+        let order = named + razerNames.indices.filter { !named.contains($0) }
+        return order.isEmpty ? .notFound : .razer(order)
     }
 
     /// `mice` with control taken away from any known to lack the service. A mouse no longer

@@ -88,6 +88,9 @@ expect rough edges until 1.0.
 - **Reports no longer say they weren't sent when they were.** Passing a report on can take the
   server close to ten seconds, and MacRazer stopped waiting after ten. It now waits up to 30.
   This covers device, issue and crash reports, and holiday feedback.
+- **Bluetooth: a mouse is found with another Razer device connected.** With a Razer keyboard
+  or a second mouse also on Bluetooth, MacRazer tried only the first one it saw, and the mouse
+  could stay out of reach. It now tries each in turn and takes the one that is your mouse.
 
 ## [0.13.0] — 2026-12-12
 
