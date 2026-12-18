@@ -159,7 +159,7 @@ final class RazerAccessoriesTests: XCTestCase {
     /// was seen landing on ZERO_LED.
     func testKeyboardsLightTheBacklight() {
         for kb in RazerAccessories.known where kb.kind == .keyboard {
-            XCTAssertEqual(kb.effectLed, [0x02CD, 0x0296].contains(kb.pid) ? Razer.zeroLed : Razer.backlightLed, kb.name)
+            XCTAssertEqual(kb.effectLed, [0x02CD, 0x0296, 0x0298].contains(kb.pid) ? Razer.zeroLed : Razer.backlightLed, kb.name)
             XCTAssertEqual(kb.brightnessLed, Razer.backlightLed, kb.name)
             XCTAssertEqual(kb.effects, LightingEffect.allCases, kb.name)
         }
@@ -171,6 +171,17 @@ final class RazerAccessoriesTests: XCTestCase {
         XCTAssertEqual(kb.kind, .keyboard)
         XCTAssertTrue(kb.verified)
         XCTAssertEqual(kb.transactionId, 0xFF)
+        XCTAssertTrue(kb.isTested(.staticColor))
+        XCTAssertFalse(kb.isTested(.wave), "only static and brightness were tried")
+    }
+
+    /// On its cable it answers every id; the report's writes all went out on 0x1F.
+    func testDeathStalkerV2ProTKLWired() throws {
+        let kb = try XCTUnwrap(RazerAccessories.info(pid: 0x0298))
+        XCTAssertEqual(kb.kind, .keyboard)
+        XCTAssertTrue(kb.verified)
+        XCTAssertEqual(kb.transactionId, 0x1F)
+        XCTAssertEqual(kb.effectLed, Razer.zeroLed)
         XCTAssertTrue(kb.isTested(.staticColor))
         XCTAssertFalse(kb.isTested(.wave), "only static and brightness were tried")
     }

@@ -114,9 +114,16 @@ enum RazerAccessories {
         // 2026-12-14, no credit given). Not in the table before, so the app tested it as a
         // mouse: brightness answered on BACKLIGHT and ZERO, dimmed and came back, and a static
         // red on ZERO_LED landed. It answers 0xFF and 0x80 only; 0x1F and 0x3F get nothing.
-        // Its cable and Bluetooth product ids aren't known here. The other effects haven't
-        // been seen yet.
+        // Its Bluetooth product id isn't known here. The other effects haven't been seen yet.
         .init(pid: 0x0296, name: "Razer DeathStalker V2 Pro TKL", kind: .keyboard, verified: true, transactionId: 0xFF,
+              effectLed: Razer.zeroLed, brightnessLed: Razer.backlightLed,
+              untestedEffects: [.breathing, .spectrum, .wave, .off]),
+        // The same keyboard on its cable (OpenRazer's TKL_WIRED), from a 0.13.0 report
+        // (firmware v1.7, 2026-12-18, no credit given), tested as a mouse. Unlike the dongle,
+        // every transaction id answers; the test picked 0x1F. Brightness answered on BACKLIGHT
+        // and ZERO, dimmed and came back, and a static red on ZERO_LED landed. The battery read
+        // 59% and charging. The other effects haven't been seen yet.
+        .init(pid: 0x0298, name: "Razer DeathStalker V2 Pro TKL (Wired)", kind: .keyboard, verified: true, transactionId: 0x1F,
               effectLed: Razer.zeroLed, brightnessLed: Razer.backlightLed,
               untestedEffects: [.breathing, .spectrum, .wave, .off]),
 

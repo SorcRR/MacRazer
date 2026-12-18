@@ -296,6 +296,8 @@ enum RazerDevices {
         // Two more reports of one mouse (0.13.0, 2026-12-13, one sent in by email) passed DPI: the
         // next stage was selected, read back and put back. Lighting was skipped, because that
         // build's check didn't try 0x0A, the only brightness this mouse answers.
+        // A third (0.13.0, 2026-12-18, no credit given) passed DPI again, 800 to 1600 and back.
+        // Lighting was skipped for the same reason.
         .init(pid: 0x00EC, name: "Razer Basilisk V4 HyperSpeed (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Cobra Pro over Bluetooth (Eduard's report on 0.12.1, 2026-12-06). It advertises as
         // "Cobra Pro" and has Razer's Bluetooth service, as the Cobra HyperSpeed does. The
@@ -357,6 +359,9 @@ enum RazerDevices {
         // selected, read back and put back, with all the trailing bytes zero. The app now sends
         // those bytes back as they came, so DPI is on. The lights were off (every zone read 0),
         // so lighting was skipped again.
+        // A third (0.13.0, 2026-12-17, no credit given, Razer software running) dimmed LOGO and
+        // SCROLL, but the red was skipped again. DPI was skipped this time: the trailing stage
+        // bytes read `144, 1`, not zero, a table no write has been seen to pass on.
         .init(pid: 0x00E4, name: "Razer Basilisk V4 Pro (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Basilisk V3 Pro over Bluetooth (in-app report on 0.13.0, 2026-12-16, no credit given).
         // It advertises as "BSK V3 PRO". Battery (100%) and DPI passed: the next stage was
