@@ -6,6 +6,8 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-12-18
+
 ### Added
 - **A side keypad check in the device test, for Nagas.** It finds out how MacRazer could
   remap the number keys on a Naga's side. First it tries to take the keypad for itself,
