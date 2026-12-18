@@ -514,6 +514,10 @@ enum RazerDevices {
         // light at 0, so the dim couldn't show, and the side strips stayed off through the red.
         // LOGO and SCROLL went to 255 and took the red, and the owner still didn't see it. The
         // test now turns lights that are off on first and reads each zone's effect after the red.
+        // The first 0.14.0 report (2026-12-18, firmware v1.6, slot 1, no Razer software) began
+        // with every light at 38, so nothing needed turning on. The dim showed and the red
+        // didn't, again. The report was trimmed to fit, and the effect read after the red was
+        // dropped with it. Lighting stays hidden.
         .init(pid: 0x0088, name: "Razer Basilisk Ultimate (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its cable (two in-app reports on 0.9.0, firmware v1.3 and v1.8, no credit given):
         // battery (charging), DPI and stages, and polling passed with 0x1f, and every id
