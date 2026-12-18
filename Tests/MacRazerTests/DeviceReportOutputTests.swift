@@ -126,6 +126,29 @@ final class DeviceReportOutputTests: XCTestCase {
         XCTAssertEqual(fitted.comment, "short")
     }
 
+    func testLightingKeepsItsEffectReadsWhenItsOtherEvidenceGoes() {
+        // The 0x0088 report of 2026-12-18 lost the reads after the red with the rest.
+        func exchange(_ id: UInt8) -> RecordingChannel.Exchange {
+            RecordingChannel.Exchange(commandClass: 0x0F, commandId: id, transactionId: 0x1F, status: 0x02,
+                                      response: [0, 1, 1, 0, 0, 1, 255, 0], error: nil, milliseconds: 40)
+        }
+        var r = report(comment: "short")
+        r.identify.exchanges = Array(repeating: exchange(0x82), count: 20)
+        r.lighting.exchanges = Array(repeating: exchange(0x02), count: 40) + [exchange(0x82), exchange(0x82)]
+        let fitted = DeviceReportOutput.fitted(r, maxBytes: DeviceReportOutput.size(r) - 1)
+        XCTAssertEqual(fitted.exchangesDropped, ["lighting"])
+        XCTAssertEqual(fitted.lighting.exchanges, [exchange(0x82), exchange(0x82)])
+        XCTAssertEqual(fitted.identify.exchanges.count, 20, "Identify's reads are not lighting's")
+
+        // When every other step's evidence is gone and it still doesn't fit, they go too,
+        // before the comment does.
+        var tight = r
+        tight.lighting.exchanges = Array(repeating: exchange(0x82), count: 40)
+        let squeezed = DeviceReportOutput.fitted(tight, maxBytes: DeviceReportOutput.size(report(comment: "short")) + 100)
+        XCTAssertEqual(squeezed.lighting.exchanges, [])
+        XCTAssertEqual(squeezed.comment, "short")
+    }
+
     func testEmailChecks() {
         for ok in ["", "  ", "a@b.co", "first.last+tag@sub.example.org"] {
             XCTAssertNil(DeviceReportOutput.emailProblem(ok), ok)
