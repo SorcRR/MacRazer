@@ -1404,7 +1404,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             if let id = self.activeProfileID,
                let active = self.profiles.first(where: { $0.id == id }) {
                 let dpiDrifted = d.map { $0 != active.dpi } ?? false
-                let pollDrifted = active.appliesPollRate && (p.map { $0 != active.pollRate } ?? false)
+                let pollDrifted = active.appliesPollRate
+                    && (p.map { $0 != RazerDevices.profilePollingRate(active.pollRate, pid: self.deviceID) } ?? false)
                 let brightnessDrifted = self.deviceHasLighting && (levels.isEmpty ? b.map { $0 != active.brightness } ?? false
                                          : levels.contains { $0.value != active.level(of: $0.key) })
                 if dpiDrifted || pollDrifted || brightnessDrifted {
@@ -2786,7 +2787,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             // A profile saved on an 8000 Hz mouse asks no more of this one than it can do.
             // Capped for the mouse this reaches, which may not be the one the profile was
             // applied on if they changed in between.
-            let hz = min(savedHz, RazerDevices.maxPollingRate(pid: dev.productID))
+            let hz = RazerDevices.profilePollingRate(savedHz, pid: dev.productID)
             // Not sent where the rate never lands: it would only count as a failed apply. Nor
             // from a profile saved on such a link, which never knew the rate.
             let skipsPoll = !profile.appliesPollRate || RazerDevices.ignoresPollingWrites(pid: dev.productID)

@@ -622,6 +622,15 @@ final class RazerDevicesTests: XCTestCase {
 
     /// The Basilisk V4 HyperSpeed's dongle refuses polling_rate2 but takes its own command
     /// (k4ton, #55), so its picker shows again. Its cable takes polling_rate2.
+    func testAProfileRateFitsTheBasiliskV4HyperSpeedDongle() {
+        XCTAssertEqual(RazerDevices.profilePollingRate(250, pid: 0x00EA), 125, "a cable profile's 250 Hz")
+        XCTAssertEqual(RazerDevices.profilePollingRate(500, pid: 0x00EA), 500)
+        XCTAssertEqual(RazerDevices.profilePollingRate(8000, pid: 0x00EA), 1000)
+        XCTAssertEqual(RazerDevices.profilePollingRate(250, pid: 0x00EB), 250, "the cable takes 250")
+        XCTAssertEqual(RazerDevices.profilePollingRate(250, pid: 0x00DB), 250, "a classic mouse may read 250")
+        XCTAssertEqual(RazerDevices.profilePollingRate(8000, pid: 0x00DB), 1000)
+    }
+
     func testBasiliskV4HyperSpeedDongleHasAPollingPicker() {
         XCTAssertFalse(RazerDevices.ignoresPollingWrites(pid: 0x00EA))
         XCTAssertFalse(RazerDevices.ignoresPollingWrites(pid: 0x00EB))
