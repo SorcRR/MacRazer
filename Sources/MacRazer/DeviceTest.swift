@@ -54,7 +54,8 @@ struct DeviceReport: Codable, Equatable {
     /// For a reply. Only ever sent to the maintainer; never put in a GitHub issue.
     var replyEmail: String?
     /// Steps whose per-command evidence was left out to keep the report under the size the
-    /// Worker accepts (`DeviceReportOutput.fitted`). Their outcomes and data are all still here.
+    /// Worker accepts (`DeviceReportOutput.fitted`). Their outcomes and data are all still here,
+    /// and "lighting" may still hold its effect reads.
     var exchangesDropped: [String]?
 
     struct Device: Codable, Equatable {
