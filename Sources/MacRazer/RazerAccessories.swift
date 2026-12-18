@@ -51,6 +51,10 @@ struct RazerAccessoryInfo: Equatable, Sendable {
     /// Effects a `verified` model hasn't been seen running yet. The card says so while one
     /// of these is picked.
     var untestedEffects: Set<LightingEffect> = []
+    /// On a cable row: the product id of the same model's dongle. The dongle stays plugged in
+    /// while the keyboard charges on the cable, and the keyboard then listens on the cable,
+    /// so the dongle's card would set nothing (`RazerAccessories.hidingDongles`).
+    var cableOf: Int? = nil
 
     func supports(_ effect: LightingEffect) -> Bool { effects.contains(effect) }
 
@@ -125,7 +129,7 @@ enum RazerAccessories {
         // 59% and charging. The other effects haven't been seen yet.
         .init(pid: 0x0298, name: "Razer DeathStalker V2 Pro TKL (Wired)", kind: .keyboard, verified: true, transactionId: 0x1F,
               effectLed: Razer.zeroLed, brightnessLed: Razer.backlightLed,
-              untestedEffects: [.breathing, .spectrum, .wave, .off]),
+              untestedEffects: [.breathing, .spectrum, .wave, .off], cableOf: 0x0296),
 
         // Mousepads (OpenRazer `razeraccessory_driver.c`): effects on ZERO_LED.
         //
@@ -211,6 +215,14 @@ enum RazerAccessories {
     }
 
     static func info(pid: Int) -> RazerAccessoryInfo? { known.first { $0.pid == pid } }
+
+    /// The units found, less any dongle whose keyboard is on its cable too: one keyboard, one
+    /// card. With two of the model, one on the cable and one on the dongle, the dongle's card
+    /// is hidden too, until the cable comes out.
+    static func hidingDongles<Unit>(_ units: [Unit], pid: (Unit) -> Int) -> [Unit] {
+        let onCable = Set(units.compactMap { info(pid: pid($0))?.cableOf })
+        return units.filter { !onCable.contains(pid($0)) }
+    }
 
     /// The effect command for `effect` on this accessory. The same builders as the mouse's.
     static func report(for effect: LightingEffect, color: RGB, waveSpeed: UInt8 = WaveSpeed.standard,

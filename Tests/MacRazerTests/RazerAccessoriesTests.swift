@@ -186,6 +186,23 @@ final class RazerAccessoriesTests: XCTestCase {
         XCTAssertFalse(kb.isTested(.wave), "only static and brightness were tried")
     }
 
+    /// Charging on the cable with the dongle still in: one card, the cable's.
+    func testCableHidesItsDongle() {
+        XCTAssertEqual(RazerAccessories.info(pid: 0x0298)?.cableOf, 0x0296)
+        XCTAssertEqual(RazerAccessories.hidingDongles([0x0296, 0x0298, 0x022A]) { $0 }, [0x0298, 0x022A])
+        XCTAssertEqual(RazerAccessories.hidingDongles([0x0296, 0x022A]) { $0 }, [0x0296, 0x022A])
+        XCTAssertEqual(RazerAccessories.hidingDongles([Int]()) { $0 }, [])
+    }
+
+    /// Every cable row names a dongle row of the same kind, and never itself.
+    func testCableRowsNameARealDongle() throws {
+        for row in RazerAccessories.known {
+            guard let dongle = row.cableOf else { continue }
+            XCTAssertNotEqual(dongle, row.pid, row.name)
+            XCTAssertEqual(try XCTUnwrap(RazerAccessories.info(pid: dongle), row.name).kind, row.kind, row.name)
+        }
+    }
+
     /// No row may also be a mouse: a PID in both tables would rank first for the mouse.
     func testNoAccessoryIsInTheMouseRegistry() {
         for accessory in RazerAccessories.known {

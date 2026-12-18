@@ -77,11 +77,12 @@ final class Accessories: ObservableObject, @unchecked Sendable {
     /// write → rescan → reapply → write.
     func rescan(reapply: Bool = true) {
         scanQueue.async { [weak self] in
-            let found = HIDDevice.accessoryControlInterfaces().compactMap { device -> FoundAccessory? in
+            let all = HIDDevice.accessoryControlInterfaces().compactMap { device -> FoundAccessory? in
                 guard let info = RazerAccessories.info(pid: HIDDevice.productID(of: device)) else { return nil }
                 return FoundAccessory(id: .init(pid: info.pid, locationID: HIDDevice.locationID(of: device)),
                                       info: info, device: device)
             }
+            let found = RazerAccessories.hidingDongles(all) { $0.info.pid }
             DispatchQueue.main.async { self?.apply(found, reapply: reapply) }
         }
     }
