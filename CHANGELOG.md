@@ -82,10 +82,10 @@ expect rough edges until 1.0.
   because of a light the mouse doesn't have. It now runs.
 - **Bluetooth test reports include all of the mouse's DPI stages.** They were cut off after the
   first, which hid why the DPI check was skipped on some mice.
-- **Basilisk V4 HyperSpeed on its dongle: no more polling rate picker.** The dongle refuses to
-  change the rate, so the picker did nothing. Applying a profile there also no longer fails
-  because of it. The cable still has the picker. A profile saved on the dongle no longer stores
-  a polling rate, so using it on the cable leaves the rate alone.
+- **Basilisk V4 HyperSpeed on its dongle: the polling rate changes.** The dongle ignores the
+  command the cable takes and needs its own, which k4ton found and tested on their mouse.
+  The picker offers 125, 500 and 1000 Hz, and applying a profile no longer fails because of
+  the rate. Thanks to k4ton. The device test still checks it, so more owners can confirm it.
 - **Reports no longer say they weren't sent when they were.** Passing a report on can take the
   server close to ten seconds, and MacRazer stopped waiting after ten. It now waits up to 30.
   This covers device, issue and crash reports, and holiday feedback.
