@@ -30,6 +30,9 @@ extension Color {
     /// A deep green for a chosen chip (`ChipPicker`), with white text on it. The same in light
     /// and dark.
     static let razerGreenDeep = Color(nsColor: NSColor(hex: 0x155C10))
+    /// Burgundy, the fill of the "Leave a Tip" button, with white text on it (about 9:1). The
+    /// same in light and dark, so the one ask in the app looks the same in every theme.
+    static let tipBurgundy = Color(nsColor: NSColor(hex: 0x8F1C33))
     /// The logo's green: brighter than the brand green so it pops on dark, and the darker
     /// text green on light, where a bright green washes out.
     static let razerGreenBright = adaptive(light: NSColor(hex: 0x23891A), dark: NSColor(hex: 0x6BFF40))
@@ -1131,13 +1134,15 @@ struct PopoverView: View {
         .background(Color.razerGreen.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
     }
 
-    private func updateProgress(_ fraction: Double) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ProgressView(value: fraction)
-                .progressViewStyle(.linear)
-                .tint(.razerGreen)
-            Text("Downloading… \(Int(fraction * 100))%")
-                .font(.system(size: 10.5)).foregroundStyle(.secondary).monospacedDigit()
+    private func updateProgress(_ real: Double) -> some View {
+        PacedDownloadFraction(real: real, startedAt: updateChecker.downloadStartedAt) { fraction in
+            VStack(alignment: .leading, spacing: 4) {
+                ProgressView(value: fraction)
+                    .progressViewStyle(.linear)
+                    .tint(.razerGreen)
+                Text("Downloading… \(Int(fraction * 100))%")
+                    .font(.system(size: 10.5)).foregroundStyle(.secondary).monospacedDigit()
+            }
         }
     }
 
