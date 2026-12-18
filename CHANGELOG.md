@@ -36,8 +36,9 @@ expect rough edges until 1.0.
   buttons. A device test passed on both.
 - **Pro Click V2 Vertical Edition: lighting confirmed.** Its colour passed device tests on the
   cable and the dongle, so everything MacRazer offers for this mouse is now verified (#251).
-- **DeathStalker V2 Pro TKL keyboard, on its dongle.** It now gets a card under Other Razer
-  devices, with colour, effect and brightness. MacRazer used to take it for a mouse.
+- **DeathStalker V2 Pro TKL keyboard, on its dongle and its cable.** It now gets a card under
+  Other Razer devices, with colour, effect and brightness. MacRazer used to take it for a mouse.
+  While it charges on the cable with the dongle still plugged in, it shows one card, not two.
 - **Cobra Pro over Bluetooth: side buttons that went dead can be reset.** Razer Synapse can
   leave the side buttons switched off in the mouse's own memory. Configure Buttons now spots
   that on the Cobra Pro and offers to put Back and Forward back.
