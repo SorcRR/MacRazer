@@ -36,6 +36,19 @@ final class BasiliskV4HyperSpeedTests: XCTestCase {
         }
     }
 
+    /// The pair's first argument is the onboard slot, so it follows the one in use.
+    func testPollingFollowsTheActiveSlotOnTheDongle() {
+        XCTAssertEqual(RazerDevices.pollingInActiveSlot, [0x00EA])
+        let read = RazerCommands.pollingRateRead(command: .basiliskV4HyperSpeed).report
+        XCTAssertEqual(ActiveSlotChannel.pointed(read, at: 2).arguments[0], 2)
+        let write = RazerCommands.setPollingRateV4HyperSpeed(500)
+        XCTAssertEqual(Array(ActiveSlotChannel.pointed(write, at: 3).arguments[0...1]), [3, 0x02])
+        // The other polling commands carry no slot.
+        XCTAssertEqual(ActiveSlotChannel.pointed(RazerCommands.getPollingRate(), at: 2).arguments[0],
+                       RazerCommands.getPollingRate().arguments[0])
+        XCTAssertEqual(ActiveSlotChannel.pointed(RazerCommands.setPollingRate2(500, argument: 0x01), at: 2).arguments[0], 0x01)
+    }
+
     func testOtherCommandsAreUnchanged() {
         XCTAssertEqual(RazerCommands.setPollingRateReports(1000, command: .classic).map(\.commandId), [0x05])
         XCTAssertEqual(RazerCommands.setPollingRateReports(1000, command: .rate2).map(\.commandId), [0x40, 0x40])

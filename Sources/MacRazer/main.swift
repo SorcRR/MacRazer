@@ -1118,7 +1118,10 @@ case "devicetest":
         battery: step { DeviceTestSteps.battery($0, expectsBattery: info?.hasBattery) },
         dpi: step(slotted: true) { DeviceTestSteps.dpi($0, maxProbe: false, singleAxis: RazerDevices.singleAxisDPI(pid: dev.productID),
                                                           oneByte: RazerDevices.usesOneByteDPI(pid: dev.productID)) },
-        polling: step { DeviceTestSteps.polling($0, command: RazerDevices.pollingCommand(pid: dev.productID)) },
+        polling: step {
+            DeviceTestSteps.polling(RazerDevices.pollingInActiveSlot.contains(dev.productID) ? ActiveSlotChannel.wrapping($0) : $0,
+                                    command: RazerDevices.pollingCommand(pid: dev.productID))
+        },
         lighting: step(slotted: true) {
             DeviceTestSteps.lighting($0, sweep: lightSweep, restoreEffect: nil,
                                      zoneGroups: DeviceProbe.zoneGroups(pid: dev.productID),

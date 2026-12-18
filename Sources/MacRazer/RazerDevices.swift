@@ -1723,6 +1723,14 @@ enum RazerDevices {
     /// shows the same miss.
     static let dpiInActiveSlot: Set<Int> = [0x0099]
 
+    /// Models whose polling rate the app and the device test read and write on the active
+    /// onboard slot. The Basilisk V4 HyperSpeed dongle: the first argument of its 00:0E / 00:8E
+    /// pair is the slot, like the V4 Pro's settings commands (k4ton, #55). A write to slot 1
+    /// with slot 2 in use would be read back from slot 1 and change nothing. Not tried on a
+    /// mouse outside slot 1 yet. The 05/84 slot read is the V4 Pro's, which this dongle
+    /// answered in k4ton's tests; a refused read means slot 1.
+    static let pollingInActiveSlot: Set<Int> = [0x00EA]
+
     /// Every LED group an effect write goes to. ZERO_LED alone unless `effectZones` lists
     /// the model, which is how every mouse here was driven before.
     static func effectLeds(pid: Int?) -> [UInt8] {

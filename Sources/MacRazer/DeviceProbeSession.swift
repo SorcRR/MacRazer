@@ -66,13 +66,15 @@ struct ActiveSlotChannel: DeviceProbeChannel {
     /// The onboard profile slots a mouse can have.
     static let slots: ClosedRange<UInt8> = 1...5
 
-    /// Lighting (class 0x0F) and the DPI and stage commands (04/05, 04/85, 04/06, 04/86), only
-    /// where the first argument is VARSTORE.
+    /// Lighting (class 0x0F), the DPI and stage commands (04/05, 04/85, 04/06, 04/86) and the
+    /// Basilisk V4 HyperSpeed's polling pair (00/0E, 00/8E), only where the first argument is
+    /// VARSTORE.
     static func takesSlot(_ report: RazerReport) -> Bool {
         guard report.arguments[0] == Razer.varstore else { return false }
         switch report.commandClass {
         case 0x0F: return true
         case 0x04: return [0x05, 0x85, 0x06, 0x86].contains(report.commandId)
+        case 0x00: return [0x0E, 0x8E].contains(report.commandId)
         default: return false
         }
     }

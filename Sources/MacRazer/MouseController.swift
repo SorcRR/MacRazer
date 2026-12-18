@@ -1282,7 +1282,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         // for the writes.
         let followsDPI = RazerDevices.dpiInActiveSlot.contains(dev.productID)
         let followsLighting = RazerDevices.lightsInActiveSlot.contains(dev.productID)
-        let activeSlot = followsDPI || followsLighting
+        let followsPolling = RazerDevices.pollingInActiveSlot.contains(dev.productID)
+        let activeSlot = followsDPI || followsLighting || followsPolling
             ? (read(DeviceTestSteps.activeSlotRead) { ActiveSlotChannel.slot(from: $0) } ?? nil) ?? Razer.varstore
             : Razer.varstore
         let dpiSlot = followsDPI ? activeSlot : Razer.varstore
@@ -1307,7 +1308,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             ? activeDpiStage.map { stages[$0] }
             : read(ActiveSlotChannel.pointed(dpiRead.report, at: dpiSlot)) { Int(dpiRead.parse($0).x) }
         let pollRead = RazerCommands.pollingRateRead(command: RazerDevices.pollingCommand(pid: dev.productID))
-        let p = read(pollRead.report, pollRead.parse)
+        let p = read(ActiveSlotChannel.pointed(pollRead.report, at: followsPolling ? activeSlot : Razer.varstore), pollRead.parse)
         let brightnessLedRead = RazerDevices.brightnessLed(pid: dev.productID)
         let lightSlot = followsLighting ? activeSlot : Razer.varstore
         var bRead = RazerDevices.hasBrightness(pid: dev.productID)
@@ -2434,7 +2435,17 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         guard let hid = dev as? HIDDevice, command != .classic else {
             return (try? dev.sendWithRetry(RazerCommands.setPollingRate(hz))) != nil
         }
-        return (try? DeviceProbe.writePollingRate(hid, hz: hz, command: command))?.confirmed ?? false
+        // A failed slot read fails the change, as for lighting, rather than writing a slot
+        // that may not be in use.
+        guard let slot = try? pollingSlot(of: hid) else { return false }
+        return (try? DeviceProbe.writePollingRate(ActiveSlotChannel(base: hid, slot: slot), hz: hz,
+                                                  command: command))?.confirmed ?? false
+    }
+
+    /// The onboard slot the polling rate goes to, as `lightingSlot` does for lighting, on the
+    /// models in `RazerDevices.pollingInActiveSlot`.
+    static func pollingSlot(of dev: any RazerTransport) throws -> UInt8 {
+        try activeSlot(of: dev, if: RazerDevices.pollingInActiveSlot.contains(dev.productID))
     }
 
     /// The onboard slot lighting goes to: the one in use on a model in

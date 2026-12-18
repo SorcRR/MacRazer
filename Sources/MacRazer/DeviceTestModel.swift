@@ -1206,7 +1206,8 @@ final class DeviceTestModel: ObservableObject {
 
     func runPolling() async {
         let command = RazerDevices.pollingCommand(pid: testedPID)
-        await run(\.polling) { DeviceTestSteps.polling($0, command: command) }
+        let slotted = testedPID.map(RazerDevices.pollingInActiveSlot.contains) ?? false
+        await run(\.polling) { DeviceTestSteps.polling(slotted ? ActiveSlotChannel.wrapping($0) : $0, command: command) }
     }
 
     /// A light with effects but no brightness (the Pro Click V2 Vertical Edition) gets the
