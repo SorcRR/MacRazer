@@ -1282,7 +1282,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         // for the writes.
         let followsDPI = RazerDevices.dpiInActiveSlot.contains(dev.productID)
         let followsLighting = RazerDevices.lightsInActiveSlot.contains(dev.productID)
-        let activeSlot = followsDPI || followsLighting
+        let followsPolling = RazerDevices.pollingInActiveSlot.contains(dev.productID)
+        let activeSlot = followsDPI || followsLighting || followsPolling
             ? (read(DeviceTestSteps.activeSlotRead) { ActiveSlotChannel.slot(from: $0) } ?? nil) ?? Razer.varstore
             : Razer.varstore
         let dpiSlot = followsDPI ? activeSlot : Razer.varstore
@@ -1306,8 +1307,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let d: Int? = dev.isBluetooth
             ? activeDpiStage.map { stages[$0] }
             : read(ActiveSlotChannel.pointed(dpiRead.report, at: dpiSlot)) { Int(dpiRead.parse($0).x) }
-        let pollRead = RazerCommands.pollingRateRead(usesPollingRate2: RazerDevices.usesPollingRate2(pid: dev.productID))
-        let p = read(pollRead.report, pollRead.parse)
+        let pollRead = RazerCommands.pollingRateRead(command: RazerDevices.pollingCommand(pid: dev.productID))
+        let p = read(ActiveSlotChannel.pointed(pollRead.report, at: followsPolling ? activeSlot : Razer.varstore), pollRead.parse)
         let brightnessLedRead = RazerDevices.brightnessLed(pid: dev.productID)
         let lightSlot = followsLighting ? activeSlot : Razer.varstore
         var bRead = RazerDevices.hasBrightness(pid: dev.productID)
@@ -1404,7 +1405,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             if let id = self.activeProfileID,
                let active = self.profiles.first(where: { $0.id == id }) {
                 let dpiDrifted = d.map { $0 != active.dpi } ?? false
-                let pollDrifted = active.appliesPollRate && (p.map { $0 != active.pollRate } ?? false)
+                let pollDrifted = active.appliesPollRate
+                    && (p.map { $0 != RazerDevices.profilePollingRate(active.pollRate, pid: self.deviceID) } ?? false)
                 let brightnessDrifted = self.deviceHasLighting && (levels.isEmpty ? b.map { $0 != active.brightness } ?? false
                                          : levels.contains { $0.value != active.level(of: $0.key) })
                 if dpiDrifted || pollDrifted || brightnessDrifted {
@@ -2429,10 +2431,21 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// OpenRazer's writes, then a read-back, and the read decides (from fn-milans's Basilisk
     /// V4 Pro work, #55). Polling_rate2 is USB only, so that mouse is always an `HIDDevice`.
     private static func sendPollingRate(_ hz: Int, to dev: any RazerTransport) -> Bool {
-        guard let hid = dev as? HIDDevice, RazerDevices.usesPollingRate2(pid: hid.productID) else {
+        let command = RazerDevices.pollingCommand(pid: dev.productID)
+        guard let hid = dev as? HIDDevice, command != .classic else {
             return (try? dev.sendWithRetry(RazerCommands.setPollingRate(hz))) != nil
         }
-        return (try? DeviceProbe.writePollingRate(hid, hz: hz, usesPollingRate2: true))?.confirmed ?? false
+        // A failed slot read fails the change, as for lighting, rather than writing a slot
+        // that may not be in use.
+        guard let slot = try? pollingSlot(of: hid) else { return false }
+        return (try? DeviceProbe.writePollingRate(ActiveSlotChannel(base: hid, slot: slot), hz: hz,
+                                                  command: command))?.confirmed ?? false
+    }
+
+    /// The onboard slot the polling rate goes to, as `lightingSlot` does for lighting, on the
+    /// models in `RazerDevices.pollingInActiveSlot`.
+    static func pollingSlot(of dev: any RazerTransport) throws -> UInt8 {
+        try activeSlot(of: dev, if: RazerDevices.pollingInActiveSlot.contains(dev.productID))
     }
 
     /// The onboard slot lighting goes to: the one in use on a model in
@@ -2785,7 +2798,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             // A profile saved on an 8000 Hz mouse asks no more of this one than it can do.
             // Capped for the mouse this reaches, which may not be the one the profile was
             // applied on if they changed in between.
-            let hz = min(savedHz, RazerDevices.maxPollingRate(pid: dev.productID))
+            let hz = RazerDevices.profilePollingRate(savedHz, pid: dev.productID)
             // Not sent where the rate never lands: it would only count as a failed apply. Nor
             // from a profile saved on such a link, which never knew the rate.
             let skipsPoll = !profile.appliesPollRate || RazerDevices.ignoresPollingWrites(pid: dev.productID)
