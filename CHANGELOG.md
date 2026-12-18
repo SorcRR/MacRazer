@@ -6,6 +6,13 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Changed
+- **The update's progress bar no longer jumps.** On a fast connection the download used to go
+  from 0 to 100% in a blink. Now the bar takes at least 2.5 seconds to fill, and you see it
+  full before the install starts. A slow download still follows the real progress.
+- **A roomier window after an update.** The "Updated to" window is wider, so the release notes
+  wrap less. Done and Leave a Tip are bigger, and Leave a Tip is now burgundy.
+
 ## [0.14.0] — 2026-12-18
 
 ### Added

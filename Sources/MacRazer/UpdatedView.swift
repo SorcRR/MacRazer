@@ -25,27 +25,28 @@ struct UpdatedView: View {
             Divider()
             notes
             UsageStatsCard(stats: usageStats)
-            HStack(alignment: .bottom, spacing: 12) {
-                // Once per update, right after something new arrived for free: the one moment
-                // a tip ask fits, so it's here and nowhere that comes back every day.
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("MacRazer is free and built in my spare time. If it's useful, a tip helps.")
-                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Link(destination: ProjectLinks.tip) {
-                        Label("Leave a Tip", systemImage: "heart")
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(.razerGreenText)
+            // Once per update, right after something new arrived for free: the one moment a
+            // tip ask fits, so it's here and nowhere that comes back every day.
+            Text("MacRazer is free and built in my spare time. If it's useful, a tip helps.")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Link(destination: ProjectLinks.tip) {
+                    Label("Leave a Tip", systemImage: "heart.fill")
                 }
+                .buttonStyle(TipButtonStyle())
                 Spacer(minLength: 0)
-                Button("Done", action: onDone)
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(RazerProminentButtonStyle())
+                Button(action: onDone) {
+                    Text("Done").frame(minWidth: 96).padding(.vertical, 5)
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(RazerProminentButtonStyle())
+                .controlSize(.large)
+                .font(.system(size: 14, weight: .semibold))
             }
         }
         .padding(22)
-        .frame(width: 440)
+        .frame(width: 580)
     }
 
     /// `AppInfo.displayVersion`, not `justUpdatedTo`, for the reason given on the popover's
@@ -101,5 +102,19 @@ struct UpdatedView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Color.razerGreenText)
         }
+    }
+}
+
+/// The "Leave a Tip" button: a burgundy fill, sized to match the large Done beside it.
+private struct TipButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 11)
+            .background(Color.tipBurgundy, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .contentShape(Rectangle())
     }
 }
