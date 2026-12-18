@@ -1010,8 +1010,12 @@ enum RazerDevices {
         // and stages passed. No battery and no lighting. Like the Basilisk V4 models
         // it refuses the classic polling command (0x05) and answers polling_rate2 (`00 08`,
         // 1000 Hz), which it now gets. 30000 is the vendor spec.
-        // 8000 Hz is the vendor spec. Its read answered 1000 Hz; no report has set more.
+        // 8000 Hz is the vendor spec. The first reads answered 1000 Hz.
         // A third report (0.10.0, 2026-11-22) passed polling_rate2: 1000 Hz to 500 Hz and back.
+        // A fourth (0.13.0, firmware v1.2, 2026-12-18) started at 8000 Hz (`00 01`). It was
+        // sent 500 Hz and read back 4000 Hz (`00 02`). Writing 8000 Hz back read back 8000 Hz.
+        // One report can't tell whether the mouse refused 500 Hz from 8000 or answered too
+        // soon. Polling stays verified on the earlier passes.
         .init(pid: 0x00B2, name: "Razer DeathAdder V3", unverified: [], hasBattery: false, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000, notOnMouse: [.battery, .lighting]),
         // DeathAdder V2 X HyperSpeed over its dongle (in-app report on firmware v1.2, no credit
         // given): battery, DPI and stages, and polling passed. It runs on an AA cell,
