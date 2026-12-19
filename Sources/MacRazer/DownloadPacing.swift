@@ -43,11 +43,13 @@ struct PacedDownloadFraction<Content: View>: View {
     @ViewBuilder let content: (Double) -> Content
 
     var body: some View {
-        if let startedAt {
-            // idle: ticks only while this view is drawn, during a download, and pauses once the
-            // time cap is spent; after that the real fraction moves it, through the observed checker.
-            TimelineView(.animation(minimumInterval: 1 / 30,
-                                    paused: Date().timeIntervalSince(startedAt) >= DownloadPacing.minimumDuration)) { context in
+        // Once the cap is spent the real fraction is drawn as it is. A paused timeline would
+        // keep its last tick's date, just short of the cap, and hold the bar at 99%.
+        if let startedAt, Date().timeIntervalSince(startedAt) < DownloadPacing.minimumDuration {
+            // idle: ticks only while this view is drawn during a download, and stops at the
+            // first progress update after the cap is spent, or when the card leaves
+            // "Downloading", whichever comes first.
+            TimelineView(.animation(minimumInterval: 1 / 30)) { context in
                 content(DownloadPacing.shown(real: real, elapsed: context.date.timeIntervalSince(startedAt)))
             }
         } else {
