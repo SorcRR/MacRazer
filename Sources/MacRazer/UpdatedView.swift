@@ -133,18 +133,26 @@ private struct HoverLift: ViewModifier {
             .brightness(hovered ? 0.06 : 0)
             .shadow(color: glow.opacity(hovered ? 0.5 : 0), radius: hovered ? 10 : 0, y: hovered ? 3 : 0)
             .scaleEffect(hovered ? 1.04 : 1)
-            .onHover { inside in
-                guard inside != hovered else { return }
-                hovered = inside
-                if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-            }
-            // Done closes the window under the pointer, and no exit comes then: without this
-            // the hand would stay pushed for the rest of the app's life.
-            .onDisappear { if hovered { hovered = false; NSCursor.pop() } }
+            .onHover { hovered = $0 }
             .animation(.spring(response: 0.28, dampingFraction: 0.68), value: hovered)
+            // A cursor rect, not NSCursor push and pop: Done closes the window under the
+            // pointer, and the window is kept for reuse, so no exit or disappear event is
+            // sure to come to pop it. AppKit drops a cursor rect with its window.
+            .overlay(PointingHandArea())
     }
 }
 
 private extension View {
     func hoverLift(glow: Color) -> some View { modifier(HoverLift(glow: glow)) }
+}
+
+/// Shows the pointing hand over its bounds and lets every click through.
+private struct PointingHandArea: NSViewRepresentable {
+    final class HandView: NSView {
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> HandView { HandView() }
+    func updateNSView(_ view: HandView, context: Context) {}
 }
