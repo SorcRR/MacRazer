@@ -25,27 +25,30 @@ struct UpdatedView: View {
             Divider()
             notes
             UsageStatsCard(stats: usageStats)
-            HStack(alignment: .bottom, spacing: 12) {
-                // Once per update, right after something new arrived for free: the one moment
-                // a tip ask fits, so it's here and nowhere that comes back every day.
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("MacRazer is free and built in my spare time. If it's useful, a tip helps.")
-                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Link(destination: ProjectLinks.tip) {
-                        Label("Leave a Tip", systemImage: "heart")
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(.razerGreenText)
+            // Once per update, right after something new arrived for free: the one moment a
+            // tip ask fits, so it's here and nowhere that comes back every day.
+            Text("MacRazer is free and built in my spare time. If it's useful, a tip helps.")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Link(destination: ProjectLinks.tip) {
+                    Label("Leave a Tip", systemImage: "heart.fill")
                 }
+                .buttonStyle(TipButtonStyle())
+                .hoverLift(glow: .tipBurgundy)
                 Spacer(minLength: 0)
-                Button("Done", action: onDone)
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(RazerProminentButtonStyle())
+                Button(action: onDone) {
+                    Text("Done").frame(minWidth: 96).padding(.vertical, 5)
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(RazerProminentButtonStyle())
+                .controlSize(.large)
+                .font(.system(size: 14, weight: .semibold))
+                .hoverLift(glow: .razerGreen)
             }
         }
         .padding(22)
-        .frame(width: 440)
+        .frame(width: 580)
     }
 
     /// `AppInfo.displayVersion`, not `justUpdatedTo`, for the reason given on the popover's
@@ -102,4 +105,54 @@ struct UpdatedView: View {
                 .foregroundStyle(Color.razerGreenText)
         }
     }
+}
+
+/// The "Leave a Tip" button: a burgundy fill, sized to match the large Done beside it.
+private struct TipButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 11)
+            .background(Color.tipBurgundy, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .contentShape(Rectangle())
+    }
+}
+
+/// The window's two big buttons rise a little and glow in their own colour while the pointer
+/// is on them, with the pointing-hand cursor. An implicit animation on the hover state: it runs
+/// once per enter or exit and nothing repeats.
+private struct HoverLift: ViewModifier {
+    let glow: Color
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .brightness(hovered ? 0.06 : 0)
+            .shadow(color: glow.opacity(hovered ? 0.5 : 0), radius: hovered ? 10 : 0, y: hovered ? 3 : 0)
+            .scaleEffect(hovered ? 1.04 : 1)
+            .onHover { hovered = $0 }
+            .animation(.spring(response: 0.28, dampingFraction: 0.68), value: hovered)
+            // A cursor rect, not NSCursor push and pop: Done closes the window under the
+            // pointer, and the window is kept for reuse, so no exit or disappear event is
+            // sure to come to pop it. AppKit drops a cursor rect with its window.
+            .overlay(PointingHandArea())
+    }
+}
+
+private extension View {
+    func hoverLift(glow: Color) -> some View { modifier(HoverLift(glow: glow)) }
+}
+
+/// Shows the pointing hand over its bounds and lets every click through.
+private struct PointingHandArea: NSViewRepresentable {
+    final class HandView: NSView {
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> HandView { HandView() }
+    func updateNSView(_ view: HandView, context: Context) {}
 }

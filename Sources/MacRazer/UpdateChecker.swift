@@ -31,6 +31,9 @@ final class UpdateChecker: ObservableObject {
 
     @Published private(set) var latestVersion: String?
     @Published private(set) var phase: Phase = .idle
+    /// When the current download started, for `DownloadPacing`: the bar never fills faster than
+    /// its minimum, however quick the download.
+    @Published private(set) var downloadStartedAt: Date?
     @Published var downloadError: String?
     /// A check is in flight. Only the manual "Check Now" needs this — the periodic background
     /// check has nothing to say while it runs.
@@ -533,6 +536,8 @@ final class UpdateChecker: ObservableObject {
     /// `ProjectLinks.dmg(forVersion:)`), into a fresh temp directory, so the caller can delete
     /// the whole thing without worrying about what else might be sharing a filename in `/tmp`.
     private func downloadDMG(version: String) async throws -> URL {
+        let started = Date()
+        downloadStartedAt = started
         Self.sweepStaleDownloads()
         let dir = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("MacRazerUpdate-\(UUID().uuidString)", isDirectory: true)
@@ -552,9 +557,15 @@ final class UpdateChecker: ObservableObject {
             // The release's own tag when the last check recorded one, so a release tagged
             // without the usual `v` still downloads.
             let tag = Self.cachedReleases(defaults).first { $0.version == version }?.tag
-            return try await Self.fetchDMG(github: ProjectLinks.dmg(forVersion: version, tag: tag),
-                                           counted: WorkerEndpoint.download(tag: tag ?? "v\(version)"),
-                                           download: download)
+            let dmg = try await Self.fetchDMG(github: ProjectLinks.dmg(forVersion: version, tag: tag),
+                                              counted: WorkerEndpoint.download(tag: tag ?? "v\(version)"),
+                                              download: download)
+            // Let the bar be seen reaching 100% before the card moves on. One wait: the rest of
+            // `DownloadPacing.minimumDuration` for a download that beat it, plus a short hold.
+            if case .downloading = phase { phase = .downloading(1) }
+            let wait = DownloadPacing.remainingWait(elapsed: Date().timeIntervalSince(started))
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            return dmg
         } catch {
             // Nobody else knows about this directory yet, so a failed download has to take it
             // with it — otherwise every offline retry leaves one behind.
