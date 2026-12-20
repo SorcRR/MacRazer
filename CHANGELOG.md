@@ -6,6 +6,12 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Fixed
+- **Long device reports keep the lighting effect reads.** When a report is too big to send
+  whole, the lighting test's command log is cut first. The effect reads now stay, including
+  the ones taken while the mouse should be red, so a report where the red didn't show still
+  says what the mouse held.
+
 ## [0.14.0] — 2026-12-18
 
 ### Added
