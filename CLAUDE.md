@@ -21,3 +21,11 @@ memory and disk use with the popover closed must stay flat.
   the screens sleep or lock, or the user switches away.
 - Save on change or on a slow cadence, never on every tick.
 - `Scripts/ci-local.sh` runs every check locally.
+
+## Release notes need the maintainer's OK
+
+Before a release is published, draft its notes from the changelog as CONTRIBUTING.md's "What
+goes in it" says: interesting changes get their own line, small design tweaks and minor fixes
+are folded into general wording. Then show the draft and ask for approval, with a list of
+which changelog entries were folded into which general line and which were left out. Publish
+only after the maintainer agrees.
