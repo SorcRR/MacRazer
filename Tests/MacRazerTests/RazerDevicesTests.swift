@@ -432,8 +432,8 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00E0))
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x00E0), [.lighting])
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00E0), 18000)
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00E0), [.init(connection: .bluetooth, missing: [.dpi])],
-                       "no cable, and its Bluetooth DPI waits")
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00E0), [],
+                       "no cable, and Bluetooth DPI passed on 0x0095")
     }
 
     /// The Orochi V2's other dongle id passed the same steps.
@@ -445,8 +445,8 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertFalse(RazerDevices.hasLighting(pid: 0x0094))
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x0094), [.lighting])
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x0094), 18000)
-        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0094), [.init(connection: .bluetooth, missing: [.dpi])],
-                       "no cable, and its Bluetooth DPI waits")
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0094), [],
+                       "no cable, and Bluetooth DPI passed on 0x0095")
     }
 
     /// The Mamba 2015 on its dock passed battery, DPI and polling. Lighting failed.
@@ -509,7 +509,7 @@ final class RazerDevicesTests: XCTestCase {
     /// Bluetooth tests confirmed the battery on these. Their DPI stages carry bytes the
     /// test wouldn't write, so the app doesn't write them either.
     func testBluetoothRowsWithOnlyTheirBattery() {
-        for (pid, dongle) in [(0x00B5, 0x00B4), (0x0095, 0x0094), (0x0082, 0x0083)] {
+        for (pid, dongle) in [(0x00B5, 0x00B4), (0x0082, 0x0083)] {
             XCTAssertEqual(RazerDevices.connection(pid: pid), .bluetooth)
             XCTAssertTrue(RazerDevices.hasBattery(pid: pid))
             XCTAssertFalse(RazerDevices.hasLighting(pid: pid))
@@ -520,7 +520,6 @@ final class RazerDevicesTests: XCTestCase {
             XCTAssertEqual(RazerDevices.notOnMouse(pid: pid), RazerDevices.notOnMouse(pid: dongle))
         }
         XCTAssertEqual(RazerDevices.unverified(pid: 0x00B5), [.dpi], "no lights to test")
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x0095), [.dpi], "no lights to test")
         XCTAssertEqual(RazerDevices.unverified(pid: 0x0082), [.dpi], "no lights to test")
         XCTAssertTrue(RazerDevices.isBluetoothModel(vendorID: 0x068E, productID: 0x00E4))
         XCTAssertTrue(RazerDevices.isBluetoothModel(vendorID: 0x1532, productID: 0x0095))
@@ -551,6 +550,20 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.unverified(pid: 0x009D), [.dpi], "no lights to test")
         XCTAssertFalse(RazerDevices.writesDPI(pid: 0x009D), "DPI was skipped")
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x009D), [.lighting])
+    }
+
+    /// Two Bluetooth tests passed DPI on the Orochi V2 that keeps the USB vendor id, so the app
+    /// writes it there. Its battery is confirmed too, and it has no lights.
+    func testOrochiV2BluetoothDPIVerified() {
+        XCTAssertEqual(RazerDevices.connection(pid: 0x0095), .bluetooth)
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x0095), [])
+        XCTAssertTrue(RazerDevices.fullySupported(pid: 0x0095))
+        XCTAssertTrue(RazerDevices.writesDPI(pid: 0x0095), "two DPI passes")
+        XCTAssertTrue(RazerDevices.hasBattery(pid: 0x0095))
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x0095))
+        XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x0095), [.lighting])
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x0095), RazerDevices.maxDPI(pid: 0x0094))
+        XCTAssertEqual(RazerDevices.canCharge(pid: 0x0095), RazerDevices.canCharge(pid: 0x0094))
     }
 
     /// The Orochi V2 on Razer's Bluetooth vendor id, next to its newer dongle (0x00E0). Its
@@ -703,6 +716,12 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.effectLeds(pid: 0x0067), [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed])
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00D1), [], "both links verified")
 
+        XCTAssertTrue(RazerDevices.fullySupported(pid: 0x00A8), "Naga V2 Pro on its dongle")
+        XCTAssertEqual(RazerDevices.connection(pid: 0x00A8), .wirelessDongle)
+        XCTAssertTrue(RazerDevices.hasBattery(pid: 0x00A8))
+        XCTAssertEqual(RazerDevices.info(pid: 0x00A8)?.extraBrightnessLeds, [Razer.backlightLed])
+        XCTAssertEqual(RazerDevices.model(pid: 0x00A8), RazerDevices.model(pid: 0x00A7), "one mouse")
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00A8), RazerDevices.maxDPI(pid: 0x00A7))
         XCTAssertTrue(RazerDevices.fullySupported(pid: 0x00A7), "Naga V2 Pro")
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x00A7))
         XCTAssertEqual(RazerDevices.info(pid: 0x00A7)?.extraBrightnessLeds, [Razer.backlightLed])
@@ -943,7 +962,7 @@ final class RazerDevicesTests: XCTestCase {
     /// brightness (verified over BLE: LOGO answers, SCROLL refuses) and same discharge curve.
     func testBluetoothCobraHyperSpeed() {
         XCTAssertEqual(RazerDevices.bluetoothPIDs, [0x0082, 0x0092, 0x0095, 0x009D, 0x00AC, 0x00B1, 0x00B5, 0x00BA, 0x00C9, 0x00CE, 0x00DC, 0x00E1, 0x00E4, 0x00E9, 0x00EC])
-        XCTAssertEqual(RazerDevices.bluetoothModelNames, ["Razer Cobra HyperSpeed", "Razer Basilisk V3 X HyperSpeed"],
+        XCTAssertEqual(RazerDevices.bluetoothModelNames, ["Razer Cobra HyperSpeed", "Razer Basilisk V3 X HyperSpeed", "Razer Orochi V2"],
                        "user-facing text names the model, not the link")
         XCTAssertEqual(RazerDevices.brightnessLed(pid: 0x00DC), Razer.logoLed)
         XCTAssertEqual(RazerDevices.dischargeCurveModelKey(pid: 0x00DC),

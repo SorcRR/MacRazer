@@ -7,6 +7,9 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Naga V2 Pro on its dongle.** Battery, DPI, polling rate and lighting passed a device test.
+- **Orochi V2 DPI over Bluetooth.** DPI passed two device tests over Bluetooth, so MacRazer now
+  changes it there.
 - **Orochi V2 over Bluetooth, on its newer id.** Some Orochi V2s show up over Bluetooth
   under a different id. MacRazer now knows that one too, and shows its battery.
 

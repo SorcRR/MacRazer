@@ -379,7 +379,11 @@ enum RazerDevices {
         // Naga Pro it keeps the USB vendor id 0x1532. Battery passed (100%). Every lighting read
         // is refused (0x05), as over its dongle. DPI was skipped for the same trailing bytes as
         // the V4 Pro's. 18000 as on its dongle.
-        .init(pid: 0x0095, name: "Razer Orochi V2 (Bluetooth)", unverified: [.dpi], hasBattery: true, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // Two later reports passed DPI (0.13.0 on 2026-12-17, and 0.14.0 on 2026-12-19): the
+        // next stage was selected, read back and put back, with the trailing bytes zero. On a
+        // mouse whose reply leaves a trailing byte off, as the first report's did, the stages
+        // still aren't written (`DPIStageTable.missesTrailingByte`).
+        .init(pid: 0x0095, name: "Razer Orochi V2 (Bluetooth)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
         // Orochi V2 over Bluetooth as 0x00E1, on Razer's Bluetooth vendor id 0x068E (three
         // in-app reports on 0.14.0, 2026-12-19, no credit given). It's the Bluetooth id next to
         // its newer dongle, 0x00E0, as 0x0095 is next to 0x0094. It advertises as "Orochi V2"
@@ -956,6 +960,13 @@ enum RazerDevices {
         // No lighting: every group answers 0x05. The charging read answers 0x05 too: it runs on
         // an AA cell, so it has no cable mode to ask about. 30000 is the vendor spec.
         .init(pid: 0x00B4, name: "Razer Naga V2 HyperSpeed", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // Naga V2 Pro over its dongle (in-app report on 0.14.0, firmware v1.2, 2026-12-20, no
+        // credit given): battery and charging, DPI and stages (400 to 12500), polling, and
+        // lighting all passed with 0x1f. 0xFF and 0x80 time out. LOGO (0x04) and BACKLIGHT
+        // (0x05) dimmed and came back, and a static red on ZERO_LED showed. Its button table
+        // gives the side plate's keys keyboard keys (1 to 0, - and =). Lights and DPI as on its
+        // cable (0x00A7). 30000 is the vendor spec.
+        .init(pid: 0x00A8, name: "Razer Naga V2 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.backlightLed], connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Naga V2 Pro on the cable (in-app report, no credit given): battery, DPI and stages,
         // polling, static color and brightness all passed with 0x1f, and every id answers.
         // LOGO and BACKLIGHT answer brightness (SCROLL and ZERO return 0x03), so the slider
