@@ -380,6 +380,14 @@ enum RazerDevices {
         // is refused (0x05), as over its dongle. DPI was skipped for the same trailing bytes as
         // the V4 Pro's. 18000 as on its dongle.
         .init(pid: 0x0095, name: "Razer Orochi V2 (Bluetooth)", unverified: [.dpi], hasBattery: true, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // Orochi V2 over Bluetooth as 0x00E1, on Razer's Bluetooth vendor id 0x068E (three
+        // in-app reports on 0.14.0, 2026-12-19, no credit given). It's the Bluetooth id next to
+        // its newer dongle, 0x00E0, as 0x0095 is next to 0x0094. It advertises as "Orochi V2"
+        // and has Razer's Bluetooth service. Battery passed (100%). Every lighting read is
+        // refused, as over its dongle: no lights. DPI was skipped: its stages carry trailing
+        // bytes and the reply leaves the last one off, so it stays unverified and the app
+        // doesn't write it. 18000 as on its dongle.
+        .init(pid: 0x00E1, name: "Razer Orochi V2 (Bluetooth)", unverified: [.dpi], hasBattery: true, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
         // Basilisk X HyperSpeed over Bluetooth (in-app report on 0.13.0, 2026-12-13, no credit
         // given). The USB vendor id again. Battery passed (58%), every lighting read is refused
         // (0x05), and DPI was skipped for the same trailing bytes (five stages, 800 to 16000).

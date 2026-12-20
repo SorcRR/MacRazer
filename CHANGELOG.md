@@ -6,6 +6,10 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Added
+- **Orochi V2 over Bluetooth, on its newer id.** Some Orochi V2s show up over Bluetooth
+  under a different id. MacRazer now knows that one too, and shows its battery.
+
 ### Changed
 - **The update's progress bar no longer jumps.** On a fast connection the download used to go
   from 0 to 100% in a blink. Now the bar takes at least 2.5 seconds to fill, and you see it
