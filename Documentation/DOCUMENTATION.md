@@ -153,7 +153,8 @@ interface). Razer's control protocol lives in a separate **vendor GATT service**
 (`52401523-F97C-7F90-0E7F-6C6F4E36DB1C`), reverse-engineered by @ungrav in #32 and confirmed
 on the Cobra HyperSpeed (Bluetooth PID `0x00DC`, vendor `0x068E`). The Naga Pro (`0x0092`),
 Orochi V2 (`0x0095`) and Basilisk X HyperSpeed (`0x0082`) keep the USB vendor id `0x1532` on
-Bluetooth, so either counts (`BLEProtocol.razerVendorIds`).
+Bluetooth, so either counts (`BLEProtocol.razerVendorIds`). The Orochi V2's newer Bluetooth
+id, `0x00E1`, uses `0x068E`.
 
 - **Framing.** A request is a header `[id, payloadLength, 0, 0, class, command, arg, arg]`
  written to `…1524`, then the payload in 20-byte writes. The reply arrives as notifications

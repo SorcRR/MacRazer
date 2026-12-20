@@ -553,6 +553,23 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x009D), [.lighting])
     }
 
+    /// The Orochi V2 on Razer's Bluetooth vendor id, next to its newer dongle (0x00E0). Its
+    /// tests passed battery only: no lights, and DPI was skipped.
+    func testOrochiV2BluetoothOnItsNewerId() {
+        XCTAssertEqual(RazerDevices.connection(pid: 0x00E1), .bluetooth)
+        XCTAssertTrue(RazerDevices.isBluetoothModel(vendorID: 0x068E, productID: 0x00E1))
+        XCTAssertTrue(RazerDevices.hasBattery(pid: 0x00E1))
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00E1))
+        XCTAssertFalse(RazerDevices.writesDPI(pid: 0x00E1), "DPI was skipped")
+        XCTAssertFalse(RazerDevices.supportsStageEditing(pid: 0x00E1))
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00E1), [.dpi], "no lights to test")
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00E1), RazerDevices.maxDPI(pid: 0x00E0))
+        XCTAssertEqual(RazerDevices.canCharge(pid: 0x00E1), RazerDevices.canCharge(pid: 0x00E0))
+        XCTAssertEqual(RazerDevices.notOnMouse(pid: 0x00E1), RazerDevices.notOnMouse(pid: 0x00E0))
+        XCTAssertEqual(RazerDevices.model(pid: 0x00E1), RazerDevices.model(pid: 0x00E0), "one mouse")
+        XCTAssertEqual(RazerDevices.model(pid: 0x00E1), RazerDevices.model(pid: 0x0095))
+    }
+
     /// Their Bluetooth tests passed battery and DPI. The red wasn't tried, so lighting waits.
     func testBasiliskProsBluetooth() {
         for (pid, dongle) in [(0x00E4, 0x00E3), (0x00AC, 0x00AB)] {
@@ -925,7 +942,7 @@ final class RazerDevicesTests: XCTestCase {
     /// The Bluetooth Cobra HyperSpeed is the same mouse as the dongle one: same LED for
     /// brightness (verified over BLE: LOGO answers, SCROLL refuses) and same discharge curve.
     func testBluetoothCobraHyperSpeed() {
-        XCTAssertEqual(RazerDevices.bluetoothPIDs, [0x0082, 0x0092, 0x0095, 0x009D, 0x00AC, 0x00B1, 0x00B5, 0x00BA, 0x00C9, 0x00CE, 0x00DC, 0x00E4, 0x00E9, 0x00EC])
+        XCTAssertEqual(RazerDevices.bluetoothPIDs, [0x0082, 0x0092, 0x0095, 0x009D, 0x00AC, 0x00B1, 0x00B5, 0x00BA, 0x00C9, 0x00CE, 0x00DC, 0x00E1, 0x00E4, 0x00E9, 0x00EC])
         XCTAssertEqual(RazerDevices.bluetoothModelNames, ["Razer Cobra HyperSpeed", "Razer Basilisk V3 X HyperSpeed"],
                        "user-facing text names the model, not the link")
         XCTAssertEqual(RazerDevices.brightnessLed(pid: 0x00DC), Razer.logoLed)
