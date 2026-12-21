@@ -561,7 +561,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         return (forWakeCheck || screenLocked, forWakeCheck)
     }
 
-    private func userIsAway() -> Bool { away().forPoll }
+    func userIsAway() -> Bool { away().forPoll }
 
     private func lastRealInput() -> Date { presenceLock.withLock { presence.lastInput } }
 

@@ -71,8 +71,35 @@ final class Accessories: ObservableObject, @unchecked Sendable {
         }
     }
 
+    // MARK: Battery
+
+    /// How often a charge on screen is read again. Slow: it moves over hours.
+    static let batteryInterval: TimeInterval = 60
+    /// Nobody is at the Mac, as the mouse's poll sees it (`UserPresence`). Set by the app delegate.
+    var userIsAway: () -> Bool = { false }
+    private var batteryTimer: Timer?
+
+    /// The popover opened or closed. Opening it rescans, which reads each charge; while it
+    /// stays open they are read again every `batteryInterval`. Main thread.
+    func setPopoverVisible(_ visible: Bool) {
+        batteryTimer?.invalidate()
+        batteryTimer = nil
+        guard visible else { return }
+        // idle: only while the popover is open. Closing it stops the timer. With nobody at the
+        // Mac it reads nothing, since a read counts as activity and keeps the display on (#142).
+        batteryTimer = Timer.scheduledTimer(withTimeInterval: Self.batteryInterval, repeats: true) { [weak self] _ in
+            guard let self, !self.userIsAway() else { return }
+            self.refreshBatteries()
+        }
+    }
+
+    /// Reads the charge of every accessory that has one.
+    func refreshBatteries() {
+        for accessory in connected { accessory.refreshBattery() }
+    }
+
     /// Look for accessories again: on launch, after each Razer plug event, and each time the
-    /// popover opens (to re-read brightness, which the keys on a keyboard change).
+    /// popover opens (to re-read brightness, which the keys on a keyboard change, and the charge).
     /// `reapply: false` after a failed write, so an accessory that keeps refusing can't loop
     /// write → rescan → reapply → write.
     func rescan(reapply: Bool = true) {
@@ -134,13 +161,13 @@ final class Accessories: ObservableObject, @unchecked Sendable {
 
     /// For `render-ui`: accessories on screen without any plugged in. `pids` in display order.
     func loadPreviewState(pids: [Int], followsMouse: Set<Int> = [], synapse: Bool = false,
-                          wave: Bool = false, useMacRazer: Set<Int> = []) {
+                          wave: Bool = false, useMacRazer: Set<Int> = [], battery: AccessoryBattery? = nil) {
         synapseRunning = synapse
         connected = pids.enumerated().compactMap { index, pid in
             guard let info = RazerAccessories.info(pid: pid) else { return nil }
             let accessory = makeController(.init(pid: pid, locationID: index), info)
             accessory.loadPreviewState(followsMouse: followsMouse.contains(pid), wave: wave && info.supports(.wave),
-                                       owner: useMacRazer.contains(pid) ? .macRazer : nil)
+                                       owner: useMacRazer.contains(pid) ? .macRazer : nil, battery: battery)
             return accessory
         }
     }
@@ -173,6 +200,8 @@ final class AccessoryController: ObservableObject, Identifiable, @unchecked Send
     var latestLighting: AccessoryLighting { pending.value ?? lighting }
     /// Set on a failed write, like `MouseController.lastWriteFailure`, so the slider can snap back.
     @Published private(set) var lastWriteFailure: Date?
+    /// Its charge, on a model with `hasBattery`; nil until a read has answered. Main thread.
+    @Published private(set) var battery: AccessoryBattery?
     /// Kept by `Accessories`.
     @Published fileprivate(set) var synapseRunning = false
     /// Its device is open. Main thread.
@@ -243,7 +272,7 @@ final class AccessoryController: ObservableObject, Identifiable, @unchecked Send
         }
     }
 
-    /// Opens the accessory if it isn't open yet, and reads its brightness. A unit opened
+    /// Opens the accessory if it isn't open yet, and reads its brightness and charge. A unit opened
     /// afresh gets MacRazer's lighting back while Synapse runs (`reapplyOverSynapse`).
     func attach(_ chosen: IOHIDDevice, reapply: Bool) {
         let found = UncheckedDevice(device: chosen)
@@ -256,6 +285,7 @@ final class AccessoryController: ObservableObject, Identifiable, @unchecked Send
                 return
             }
             var brightness: UInt8?
+            var answers = true
             do {
                 brightness = try self.readBrightness(device)
             } catch HIDDevice.HIDError.commandFailed, HIDDevice.HIDError.notSupported {
@@ -275,8 +305,10 @@ final class AccessoryController: ObservableObject, Identifiable, @unchecked Send
                 // doesn't may be a model that never answers this read: putting the lighting back
                 // then would rewrite it on every popover open.
                 isNew = brightness != nil
+                answers = isNew
             } catch {
                 // Just opened and not answering yet: a later rescan reads it.
+                answers = false
             }
             let reopenedAsNew = isNew, read = brightness
             self.publish {
@@ -289,6 +321,34 @@ final class AccessoryController: ObservableObject, Identifiable, @unchecked Send
                 }
                 if reopenedAsNew && reapply { self.reapplyOverSynapse() }
             }
+            // After the card is up, so a slow battery read can't hold it back. One that didn't
+            // answer the brightness read won't answer this one either.
+            self.readBattery(answers ? device : nil)
+        }
+    }
+
+    /// Reads the charge again. Nothing on a model without `hasBattery`.
+    func refreshBattery() {
+        guard info.hasBattery else { return }
+        io.async { [weak self] in
+            guard let self else { return }
+            self.readBattery(self.device)
+        }
+    }
+
+    /// `io` queue only. No device counts as a failed read.
+    private func readBattery(_ device: HIDDevice?) {
+        guard info.hasBattery else { return }
+        func read(_ report: RazerReport) -> UInt8? {
+            try? device?.sendWithRetry(report, attempts: HIDDevice.defaultAttempts,
+                                       transactionId: info.transactionId).arguments[1]
+        }
+        let raw = read(RazerCommands.getBatteryLevel())
+        let charging = (raw ?? 0) == 0 ? nil : read(RazerCommands.getChargingStatus()).map { $0 != 0 }
+        publish {
+            let next = AccessoryBattery.after(self.battery, raw: raw, charging: charging)
+            // Only a change, like the brightness.
+            if self.battery != next { self.battery = next }
         }
     }
 
@@ -481,7 +541,7 @@ final class AccessoryController: ObservableObject, Identifiable, @unchecked Send
 
     /// For `render-ui` and tests: an accessory on screen without one plugged in.
     func loadPreviewState(followsMouse: Bool = false, synapse: Bool = false, wave: Bool = false,
-                          owner: AccessoryLightingOwner? = nil) {
+                          owner: AccessoryLightingOwner? = nil, battery: AccessoryBattery? = nil) {
         isPreview = true
         isOpen = true
         let red = RGB(r: 0xFF, g: 0x00, b: 0x00), blue = RGB(r: 0x00, g: 0x60, b: 0xFF)
@@ -491,6 +551,7 @@ final class AccessoryController: ObservableObject, Identifiable, @unchecked Send
         if synapse { synapseRunning = true }
         self.followsMouse = followsMouse
         self.owner = owner
+        if info.hasBattery { self.battery = battery }
     }
 }
 

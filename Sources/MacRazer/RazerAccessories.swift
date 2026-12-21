@@ -55,6 +55,9 @@ struct RazerAccessoryInfo: Equatable, Sendable {
     /// while the keyboard charges on the cable, and the keyboard then listens on the cable,
     /// so the dongle's card would set nothing (`RazerAccessories.hidingDongles`).
     var cableOf: Int? = nil
+    /// It answers the battery reads the mice use, seen in a report on this very model. The
+    /// card then shows its charge.
+    var hasBattery = false
 
     func supports(_ effect: LightingEffect) -> Bool { effects.contains(effect) }
 
@@ -118,10 +121,11 @@ enum RazerAccessories {
         // 2026-12-14, no credit given). Not in the table before, so the app tested it as a
         // mouse: brightness answered on BACKLIGHT and ZERO, dimmed and came back, and a static
         // red on ZERO_LED landed. It answers 0xFF and 0x80 only; 0x1F and 0x3F get nothing.
-        // Its Bluetooth product id isn't known here. The other effects haven't been seen yet.
+        // The battery read passed too. Its Bluetooth product id isn't known here. The other
+        // effects haven't been seen yet.
         .init(pid: 0x0296, name: "Razer DeathStalker V2 Pro TKL", kind: .keyboard, verified: true, transactionId: 0xFF,
               effectLed: Razer.zeroLed, brightnessLed: Razer.backlightLed,
-              untestedEffects: [.breathing, .spectrum, .wave, .off]),
+              untestedEffects: [.breathing, .spectrum, .wave, .off], hasBattery: true),
         // The same keyboard on its cable (OpenRazer's TKL_WIRED), from a 0.13.0 report
         // (firmware v1.7, 2026-12-18, no credit given), tested as a mouse. Unlike the dongle,
         // every transaction id answers; the test picked 0x1F. Brightness answered on BACKLIGHT
@@ -129,7 +133,7 @@ enum RazerAccessories {
         // 59% and charging. The other effects haven't been seen yet.
         .init(pid: 0x0298, name: "Razer DeathStalker V2 Pro TKL (Wired)", kind: .keyboard, verified: true, transactionId: 0x1F,
               effectLed: Razer.zeroLed, brightnessLed: Razer.backlightLed,
-              untestedEffects: [.breathing, .spectrum, .wave, .off], cableOf: 0x0296),
+              untestedEffects: [.breathing, .spectrum, .wave, .off], cableOf: 0x0296, hasBattery: true),
 
         // Mousepads (OpenRazer `razeraccessory_driver.c`): effects on ZERO_LED.
         //
@@ -262,6 +266,28 @@ struct AccessoryLighting: Codable, Equatable, Sendable {
     var waveSpeed: UInt8?
 
     static let unknown = AccessoryLighting(effect: nil, color: RGB(r: 0x44, g: 0xD6, b: 0x2C), brightness: 100)
+}
+
+/// A wireless accessory's charge, as last read.
+struct AccessoryBattery: Equatable, Sendable {
+    var percent: Int
+    var charging: Bool
+    /// The last read got an answer. False while the accessory sleeps, is switched off or is out
+    /// of range: the card then dims the charge it knew.
+    var isCurrent = true
+
+    /// The charge to show after a read. `raw` is the level byte, nil when the read failed; 0 is
+    /// what a device still waking answers, so it counts as no reading, as it does for the
+    /// mouse. `charging` is nil when only that read failed, and then keeps what it was.
+    static func after(_ previous: AccessoryBattery?, raw: UInt8?, charging: Bool?) -> AccessoryBattery? {
+        guard let raw, raw != 0 else {
+            var known = previous
+            known?.isCurrent = false
+            return known
+        }
+        return AccessoryBattery(percent: RazerCommands.batteryPercent(fromRaw: raw),
+                                charging: charging ?? previous?.charging ?? false)
+    }
 }
 
 extension LightingEffect: Codable {}

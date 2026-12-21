@@ -154,8 +154,49 @@ private struct TestTagAnchor: PreferenceKey {
     }
 }
 
-/// One Razer accessory under "Other Razer devices". Closed, it is one line: name, a colour
-/// dot and what it's running. Open, its own lighting controls follow, or the question of who
+/// A wireless accessory's charge, small enough for its card's second line: a battery filled to
+/// the level in the mouse's battery colours, a bolt while charging, and the percentage. Dimmed
+/// when the last read got no answer, so an old charge doesn't pass for a fresh one.
+struct AccessoryBatteryLabel: View {
+    let battery: AccessoryBattery
+
+    private var isLow: Bool { battery.percent < Battery.lowThresholdPercent }
+
+    var body: some View {
+        let width: CGFloat = 20, height: CGFloat = 10, inset: CGFloat = 2
+        HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 3)
+                .strokeBorder(Color.secondary, lineWidth: 1)
+                .frame(width: width, height: height)
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(batteryLevelColor(forPercent: battery.percent))
+                        .frame(width: max(1.5, (width - inset * 2) * Double(battery.percent) / 100),
+                               height: height - inset * 2)
+                        .padding(.leading, inset)
+                }
+            if battery.charging {
+                Image(systemName: "bolt.fill").font(.system(size: 8.5, weight: .semibold))
+            }
+            Text("\(battery.percent)%")
+                .font(.system(size: 11))
+                .monospacedDigit()
+                .foregroundStyle(isLow ? Color.batteryLow : .primary)
+        }
+        .fixedSize()
+        .opacity(battery.isCurrent ? 1 : 0.5)
+        .help(battery.isCurrent ? "Battery" : "Last known battery. It isn't answering, so it may be asleep or off.")
+    }
+
+    /// For VoiceOver, which reads the card's header as one.
+    static func spoken(_ battery: AccessoryBattery) -> String {
+        if !battery.isCurrent { return "Last known battery \(battery.percent) percent" }
+        return "Battery \(battery.percent) percent" + (battery.charging ? ", charging" : "")
+    }
+}
+
+/// One Razer accessory under "Other Razer devices". Closed, it is one line: name, its charge
+/// if it has a battery, a colour dot and what it's running. Open, its own lighting controls follow, or the question of who
 /// sets its colours while Synapse runs. Whether it's open is remembered per model.
 struct AccessoryCard: View {
     @ObservedObject var accessory: AccessoryController
@@ -198,7 +239,7 @@ struct AccessoryCard: View {
             } label: { header }
             .buttonStyle(.plain)
             .accessibilityLabel("\(info.name), \(info.kind.label)")
-            .accessibilityValue(info.verified ? subtitle : "Untested, \(subtitle)")
+            .accessibilityValue(spokenValue)
             .accessibilityHint(expanded ? "Hides its lighting" : "Shows its lighting")
             // The test tag sits over the header, not inside it: a button inside the header's
             // button would lose clicks to it, and VoiceOver would never reach it.
@@ -253,6 +294,10 @@ struct AccessoryCard: View {
                     }
                 }
                 HStack(spacing: 5) {
+                    if let battery = accessory.battery {
+                        AccessoryBatteryLabel(battery: battery)
+                        Text(verbatim: "·").font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
                     if let dot { Circle().fill(dot).frame(width: 9, height: 9) }
                     Text(subtitle)
                         .font(.system(size: 11))
@@ -284,6 +329,11 @@ struct AccessoryCard: View {
     private var dot: Color? {
         if case .color(let color) = glow { return color }
         return nil
+    }
+
+    private var spokenValue: String {
+        [info.verified ? nil : "Untested", accessory.battery.map(AccessoryBatteryLabel.spoken), subtitle]
+            .compactMap { $0 }.joined(separator: ", ")
     }
 
     private var subtitle: String {

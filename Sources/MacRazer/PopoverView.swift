@@ -364,7 +364,7 @@ struct PopoverView: View {
     /// whole main page rather than to a control inside one card, so it works whichever cards
     /// are showing (a mouse without a battery has no battery card and no refresh button).
     private var refreshShortcut: some View {
-        Button("Refresh") { controller.refreshAll() }
+        Button("Refresh") { refreshDevices() }
             .keyboardShortcut("r")
             .disabled(controller.isRefreshing)
             .opacity(0)
@@ -1296,6 +1296,12 @@ struct PopoverView: View {
         return "Reading battery…"
     }
 
+    /// The refresh button and ⌘R: the mouse, and the charge of any accessory with a battery.
+    private func refreshDevices() {
+        controller.refreshAll()
+        accessories.refreshBatteries()
+    }
+
     private var usageButton: some View {
         Button { page = .usage } label: {
             Image(systemName: "chart.line.uptrend.xyaxis")
@@ -1310,7 +1316,7 @@ struct PopoverView: View {
 
     private var refreshButton: some View {
         Button {
-            controller.refreshAll()
+            refreshDevices()
         } label: {
             ZStack {
                 if controller.isRefreshing {
