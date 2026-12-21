@@ -585,7 +585,9 @@ struct DeviceTestView: View {
     private var polling: some View {
         VStack(alignment: .leading, spacing: 10) {
             stepTitle("Polling rate", changes: true)
-            reportNote("Tries another rate, reads it back, then puts yours back.")
+            reportNote(model.testsFasterPolling
+                       ? "Tries another rate and one above 1000 Hz, reads each back, then puts yours back."
+                       : "Tries another rate, reads it back, then puts yours back.")
             if model.running {
                 reportRunning("Testing the polling rate…")
             } else if let record = model.report?.polling, record.data != nil || record.error != nil {

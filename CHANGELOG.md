@@ -7,6 +7,9 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **DeathAdder V4 Pro: the device test tries polling above 1000 Hz.** MacRazer offers up to
+  1000 Hz on this mouse for now. The test tries 8000 Hz with a newer command and puts your
+  rate back, to find out whether MacRazer can offer more.
 - **Naga V2 Pro on its dongle.** Battery, DPI, polling rate and lighting passed a device test.
 - **Orochi V2 DPI over Bluetooth.** DPI passed two device tests over Bluetooth, so MacRazer now
   changes it there.

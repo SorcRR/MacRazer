@@ -195,6 +195,11 @@ struct RazerDeviceInfo {
     /// take OpenRazer's polling_rate2 pair instead (`RazerCommands.getPollingRate2`). USB only:
     /// Bluetooth has no polling command at all.
     var usesPollingRate2 = false
+    /// True for a mouse on the classic command that also answers the polling_rate2 read. The
+    /// device test then tries a rate above 1000 Hz with it too
+    /// (`DeviceTestSteps.pollingWithFasterCheck`), to find out whether the row can move to
+    /// `usesPollingRate2`. Nothing outside the test sends it.
+    var testsPollingRate2 = false
     /// The highest rate the picker offers. 1000 Hz unless the vendor spec or a report shows
     /// more; only a polling_rate2 mouse can go past it. A top that's too high only costs
     /// failed writes: each change is read back, so a rate the mouse can't take shows as a
@@ -1054,14 +1059,15 @@ enum RazerDevices {
         // answers. No lighting: every group answers 0x05. The polling_rate2 read answered
         // `00 04`, 2000 Hz, while the classic one read 1000 Hz and set 500 Hz and back. OpenRazer
         // drives this mouse with polling_rate2, which reaches 8000 Hz, but no report has
-        // written it, so the row keeps the classic command that passed for now. 45000 is as
-        // high as the app writes; it took a 45000 write.
-        .init(pid: 0x00BE, name: "Razer DeathAdder V4 Pro (Wired)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
+        // written it, so the row keeps the classic command that passed for now, and the device
+        // test tries the newer one on both links (`testsPollingRate2`; an owner asked for 8000
+        // Hz on 2026-12-18). 45000 is as high as the app writes; it took a 45000 write.
+        .init(pid: 0x00BE, name: "Razer DeathAdder V4 Pro (Wired)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, testsPollingRate2: true, notOnMouse: [.lighting]),
         // Its dongle (in-app report on 0.9.0, firmware v1.20, no credit given): battery, DPI
         // and stages, and the classic polling command passed with 0x1f (0x08 answers too; 0x3f,
         // 0xFF and 0x80 don't). The polling_rate2 read answered `00 08`, 1000 Hz. It has no
         // lighting: every LED reads brightness 0 and an empty effect, and nothing lit up.
-        .init(pid: 0x00BF, name: "Razer DeathAdder V4 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
+        .init(pid: 0x00BF, name: "Razer DeathAdder V4 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, testsPollingRate2: true, notOnMouse: [.lighting]),
         // Viper V3 Pro over its dongle (in-app report on firmware v1.12, no credit given):
         // battery, DPI and stages, and polling passed. No lighting. 35000 is the
         // vendor spec. Its cable has no row yet.
@@ -1558,6 +1564,7 @@ enum RazerDevices {
     static func ignoresPollingWrites(pid: Int) -> Bool { info(pid: pid)?.ignoresPollingWrites ?? false }
     static func verifiesBrightnessWrite(pid: Int) -> Bool { info(pid: pid)?.verifiesBrightnessWrite ?? false }
     static func usesPollingRate2(pid: Int) -> Bool { info(pid: pid)?.usesPollingRate2 ?? false }
+    static func testsPollingRate2(pid: Int) -> Bool { info(pid: pid)?.testsPollingRate2 ?? false }
     static func maxPollingRate(pid: Int) -> Int { info(pid: pid)?.maxPollingRate ?? 1000 }
     /// The rates the picker offers, lowest first. The classic command's three for most mice,
     /// and every polling_rate2 rate up to the row's `maxPollingRate` for the newer ones.

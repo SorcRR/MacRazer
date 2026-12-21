@@ -303,6 +303,70 @@ final class DeviceTestTests: XCTestCase {
         XCTAssertEqual(try DeviceProbe.readPollingRate(mouse, usesPollingRate2: true).value, 8000)
     }
 
+    private func rate2Now(_ mouse: FakeMouse) throws -> Int {
+        try DeviceProbe.readPollingRate(mouse, usesPollingRate2: true).value
+    }
+
+    private func rate2Writes(_ mouse: FakeMouse) -> [UInt8] {
+        mouse.sent.filter { $0.commandClass == 0x00 && $0.commandId == 0x40 && $0.arguments[0] == 0 }.map { $0.arguments[1] }
+    }
+
+    /// The DeathAdder V4 Pro: both commands answer. The classic one decides, and the rate the
+    /// newer one read at the start comes back.
+    func testTheFasterPollingCheckTries8000AndPutsTheRateBack() throws {
+        let mouse = FakeMouse()
+        mouse.holds(RazerCommands.setPollingRate(1000))
+        mouse.holds(RazerCommands.setPollingRate2(2000, argument: 0x00))
+        let record = DeviceTestSteps.pollingWithFasterCheck(mouse, settle: 0)
+        XCTAssertEqual(record.outcome, .passed)
+        XCTAssertEqual(record.data?.test, 500, "the classic command's own result")
+        XCTAssertEqual(rate2Writes(mouse), [0x01, 0x04], "8000 Hz, then 2000 Hz back")
+        XCTAssertEqual(try rate2Now(mouse), 2000)
+        XCTAssertEqual(try pollNow(mouse), 1000)
+
+        let fast = FakeMouse()
+        fast.holds(RazerCommands.setPollingRate(1000))
+        fast.holds(RazerCommands.setPollingRate2(8000, argument: 0x00))
+        XCTAssertEqual(DeviceTestSteps.pollingWithFasterCheck(fast, settle: 0).outcome, .passed)
+        XCTAssertEqual(rate2Writes(fast), [0x02, 0x01], "already at 8000 Hz, so 4000 Hz")
+    }
+
+    func testARefusedFasterPollingCheckLeavesTheClassicResult() {
+        let mouse = FakeMouse()
+        mouse.refuse = { $0.commandClass == 0x00 && $0.commandId == 0x40 }
+        mouse.holds(RazerCommands.setPollingRate(1000))
+        mouse.holds(RazerCommands.setPollingRate2(1000, argument: 0x00))
+        let record = DeviceTestSteps.pollingWithFasterCheck(mouse, settle: 0)
+        XCTAssertEqual(record.outcome, .passed)
+        XCTAssertNil(record.error)
+
+        let unread = FakeMouse()
+        unread.refuse = { $0.commandClass == 0x00 && $0.commandId == 0xC0 }
+        unread.holds(RazerCommands.setPollingRate(1000))
+        XCTAssertEqual(DeviceTestSteps.pollingWithFasterCheck(unread, settle: 0).outcome, .passed)
+        XCTAssertEqual(rate2Writes(unread), [], "no rate to put back, so nothing is written")
+    }
+
+    func testAFasterPollingCheckThatStaysAt8000Fails() {
+        let mouse = FakeMouse()
+        mouse.holds(RazerCommands.setPollingRate(1000))
+        mouse.holds(RazerCommands.setPollingRate2(1000, argument: 0x00))
+        mouse.clamp = { report in
+            var landed = report
+            if report.commandClass == 0x00 && report.commandId == 0x40 { landed.arguments[1] = 0x01 }
+            return landed
+        }
+        let record = DeviceTestSteps.pollingWithFasterCheck(mouse, settle: 0)
+        XCTAssertEqual(record.outcome, .failed)
+        XCTAssertEqual(record.data?.restored, false)
+        XCTAssertEqual(record.error, "The polling rate wasn't put back to 1000 Hz.")
+    }
+
+    func testOnlyTheDeathAdderV4ProGetsTheFasterPollingCheck() {
+        XCTAssertEqual(RazerDevices.known.filter(\.testsPollingRate2).map(\.pid).sorted(), [0x00BE, 0x00BF])
+        XCTAssertFalse(RazerDevices.usesPollingRate2(pid: 0x00BF), "the app keeps the classic command")
+    }
+
     func testAnUnnamedPollingRateIsNeverWritten() {
         // There'd be no way to write it back, so the step doesn't change it at all.
         let mouse = FakeMouse()
