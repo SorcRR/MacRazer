@@ -258,6 +258,7 @@ enum DeviceReportOutput {
         var heard: String
         if let model = data.model, model.inTable, let total = model.rowKeys, let got = model.rowHeard {
             heard = "\(got) of \(total) heard"
+            if let extra = model.extra, extra > 0 { heard += extra == 1 ? ", 1 other key" : ", \(extra) other keys" }
         } else {
             heard = data.keys.count == 1 ? "1 key heard" : "\(data.keys.count) keys heard"
         }

@@ -1113,7 +1113,11 @@ model) runs a guided test and builds a report a maintainer can turn into a regis
  only at the key codes of `SideKeys.models`, and, for a mouse not in that table, at keys the
  mouse itself sent during the check.
  It drops every other key on its key code before reading anything else, and a listed key that
- didn't come from the mouse is only counted. `SideKeyTiming` plays both back through
+ didn't come from the mouse is only counted. For a mouse outside the table, a key not listed yet
+ is held in memory for 100 ms, in case the mouse sends it just after, then dropped. A keyboard
+ paired to the same dongle can send its keys under the mouse's product id, so a mouse in the
+ table names only its row's keys and counts the rest, and another mouse's keys are listed by
+ usage, never in the order typed. `SideKeyTiming` plays both back through
  `SideKeyMatcher`, so "matched" is what remapping would do. The report holds, per key the mouse
  sent: copies from a second HID device, how many the tap saw and matched, how often the tap came
  first, and the spread of stamp and arrival differences. Also the mouse's keyboard channels, the

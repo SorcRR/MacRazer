@@ -139,7 +139,12 @@ enum SideKeyTiming {
             }
         }
 
-        data.keys = order.enumerated().map { i, usage in
+        // A mouse in the table: only its row's keys are listed, in the order first heard. Any
+        // other key is only counted (`model.extra`): a keyboard paired to the same dongle can
+        // send its keys under the mouse's product id. Another mouse: every key, by usage, so the
+        // order keys were typed in isn't kept.
+        let listed = model.map { row in order.filter { row.key(usage: $0) != nil } } ?? order.sorted()
+        data.keys = listed.enumerated().map { i, usage in
             stats[usage]!.entry(order: i + 1, usage: usage, index: model?.key(usage: usage)?.index)
         }
         data.other = other

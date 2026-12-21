@@ -370,7 +370,7 @@ struct DeviceTestView: View {
         if model.sideKeysPhase == .listening {
             card {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Press each side button once, in order. Then press Done.")
+                    Text("Press each side button once, in order. Leave the keyboard alone until you press Done.")
                         .font(.system(size: 13, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                     let total = model.report.flatMap { SideKeys.model(productID: $0.device.productID) }?.keys.count
                     Text(Self.sideKeysCount(heard: model.sideKeysHeard.count, of: total))

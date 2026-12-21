@@ -119,9 +119,9 @@ final class SideKeyTimingTests: XCTestCase {
 
     func testKeysAreInTheOrderHeardAndCheckedAgainstTheRow() throws {
         let data = run([press(0x22, at: 0), press(0x1E, at: 200), press(0x04, at: 400)])
-        XCTAssertEqual(data.keys.map(\.usage), [0x22, 0x1E, 0x04])
-        XCTAssertEqual(data.keys.map(\.order), [1, 2, 3])
-        XCTAssertEqual(data.keys.map(\.index), [5, 1, nil])
+        XCTAssertEqual(data.keys.map(\.usage), [0x22, 0x1E], "a key outside the row is only counted")
+        XCTAssertEqual(data.keys.map(\.order), [1, 2])
+        XCTAssertEqual(data.keys.map(\.index), [5, 1])
         XCTAssertEqual(data.model, .init(inTable: true, rowKeys: 12, rowHeard: 2, extra: 1))
         XCTAssertFalse(try XCTUnwrap(data.model).complete)
     }
@@ -254,6 +254,51 @@ final class SideKeyTimingTests: XCTestCase {
         XCTAssertEqual(after.unmatchedTap, before.unmatchedTap + 1, "counted, never named")
     }
 
+    /// A mouse outside the table whose tap sees a press first: the event is held a moment and
+    /// joins the taps once the mouse sends that key, so the report says tap first.
+    func testATapFirstPressIsKeptForAGrowingList() throws {
+        let recorder = SideKeyCheckRecorder()
+        let early = tap(0x3A, true, stamp: ms(0), arrival: ms(0.2))
+        XCTAssertFalse(recorder.allows(keyCode: 122), "F1 isn't on the list yet")
+        recorder.hold(early)
+        recorder.edge(edge(0x3A, true, at: ms(0), arrival: ms(1.2)))
+        XCTAssertEqual(recorder.snapshot.taps, [early])
+        let data = SideKeyTiming.result(edges: recorder.snapshot.edges, taps: recorder.snapshot.taps, channels: [],
+                                        interfaces: [], productID: 0x00DB, numer: 125, denom: 3)
+        XCTAssertEqual(try XCTUnwrap(data.keys.first).tapFirst, 1)
+        XCTAssertEqual(data.unmatchedMouse, 0)
+    }
+
+    /// Held only for a moment, and only for a growing list. Never past the mouse's own keys.
+    func testHeldKeysAreDroppedUnread() {
+        let recorder = SideKeyCheckRecorder()
+        recorder.hold(tap(0x04, true, stamp: ms(0), arrival: ms(0)))
+        recorder.hold(tap(0x3A, true, stamp: ms(0), arrival: ms(0)))
+        recorder.edge(edge(0x3A, true, at: ms(150), arrival: ms(150)))
+        recorder.edge(edge(0x04, true, at: ms(150), arrival: ms(150)))
+        XCTAssertTrue(recorder.snapshot.taps.isEmpty, "both too old")
+        for i in 0..<40 { recorder.hold(tap(0x05, true, stamp: ms(200 + Double(i)), arrival: ms(200 + Double(i)))) }
+        recorder.edge(edge(0x05, true, at: ms(240), arrival: ms(240)))
+        XCTAssertEqual(recorder.snapshot.taps.count, SideKeyCheckRecorder.maxHeld)
+        let fixed = SideKeyCheckRecorder(grows: false)
+        fixed.hold(tap(0x04, true, stamp: ms(0), arrival: ms(0)))
+        fixed.edge(edge(0x04, true, at: ms(1), arrival: ms(1)))
+        XCTAssertTrue(fixed.snapshot.taps.isEmpty)
+    }
+
+    /// A mouse in the table lists only its row's keys: a key from a keyboard paired to its
+    /// dongle is only counted. Another mouse lists its keys by usage, not in the order typed.
+    func testWhichKeysAreNamed() {
+        let presses = [press(0x1E, at: 0), press(0x0B, at: 200), press(0x08, at: 400), press(0x1F, at: 600)]
+        let naga = run(presses)
+        XCTAssertEqual(naga.keys.map(\.usage), [0x1E, 0x1F])
+        XCTAssertEqual(naga.keys.map(\.order), [1, 2])
+        XCTAssertEqual(naga.model?.extra, 2)
+        let other = run(presses, pid: 0x00DB)
+        XCTAssertEqual(other.keys.map(\.usage), [0x08, 0x0B, 0x1E, 0x1F])
+        XCTAssertEqual(other.keys.map(\.order), [1, 2, 3, 4])
+    }
+
     func testTheListenersScope() {
         let keys = SideKeyScope.keys(Set(SideKeys.numberRow.map(\.usage)))
         XCTAssertTrue(keys.passes(page: 0x07, usage: 0x1E))
@@ -373,8 +418,8 @@ final class SideKeyTimingTests: XCTestCase {
                        extraEdges: [edge(0xE9, true, at: ms(400), page: 0x0C)])
         data.permissions = .init(inputMonitoring: true, accessibility: true, listener: true, tap: true)
         let lines = DeviceReportOutput.sideKeysLines(data)
-        XCTAssertEqual(lines.first, "Side buttons: 1 of 12 heard; copies dropped 4")
-        XCTAssertEqual(lines.last, "Side buttons, other keys from the mouse: 07:04, 0c:e9")
+        XCTAssertEqual(lines.first, "Side buttons: 1 of 12 heard, 1 other key; copies dropped 2")
+        XCTAssertEqual(lines.last, "Side buttons, other keys from the mouse: 0c:e9")
     }
 
     func testLinesWithoutTheTap() {

@@ -1109,8 +1109,11 @@ final class DeviceTestModel: ObservableObject {
         data.permissions.inputMonitoring = Self.inputMonitoringGranted
         data.permissions.accessibility = AXIsProcessTrusted()
         data.secureInput = .init(atStart: SideKeyTestTap.secureInputOn, atEnd: false)
+        // A mouse in the table counts only its row's keys, as the report lists only those.
+        let row = SideKeys.model(productID: device.productID)
         let heard: @Sendable (SideKeyEdge) -> Void = { [weak self] edge in
-            guard edge.page == kHIDPage_KeyboardOrKeypad, edge.isDown, !edge.repeated else { return }
+            guard edge.page == kHIDPage_KeyboardOrKeypad, edge.isDown, !edge.repeated,
+                  row.map({ $0.key(usage: edge.usage) != nil }) ?? true else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self, self.sideKeysRun == run, self.sideKeysPhase == .listening,

@@ -17,7 +17,9 @@ import IOKit.hid
 /// What the tap may look at: the key codes of `SideKeys.models`, plus, for a mouse not in that
 /// table, the key code of any key the mouse itself sends during the check. The list only grows
 /// from what the mouse sends. A mouse in the table never grows it: a keyboard paired to the
-/// same dongle could send its keys under the mouse's product id.
+/// same dongle could send its keys under the mouse's product id. For a mouse outside the table,
+/// a key not on the list yet is held in memory for 100 ms, in case the mouse sends it just
+/// after the tap saw it, and then dropped.
 /// Every other key is dropped on its key code before anything else is read from it, and a
 /// press of a listed key the mouse didn't send is only counted. The tap exists only while the
 /// step waits for presses.
@@ -31,7 +33,8 @@ extension DeviceReport {
         var clock: Clock?
         /// The mouse's HID devices that have keyboard page inputs, at most 8.
         var keyboards: [Keyboard] = []
-        /// One per key the mouse sent, in the order first heard, at most 32.
+        /// One per key the mouse sent, at most 32. For a mouse in the table, only its row's keys,
+        /// in the order first heard. For another mouse, every key, by usage.
         var keys: [Key] = []
         /// Keys left out of `keys` to fit the report under the Worker's size
         /// (`DeviceReportOutput.fitted`). Nil when none were.
@@ -89,7 +92,8 @@ extension DeviceReport {
         }
 
         struct Key: Codable, Equatable, Sendable {
-            /// 1 for the first key heard.
+            /// Its place in `keys`, from 1: the order first heard for a mouse in the table, by usage
+            /// for another.
             var order: Int
             /// Its side button number in the model's row (`SideKeys.models`), nil when it isn't in one.
             var index: Int?
@@ -178,10 +182,19 @@ final class SideKeyCheckRecorder: @unchecked Sendable {
         var channels: [SideKeyChannel] = []
     }
 
+    /// How long a key the tap may not look at yet is held, for a recorder that `grows`: long
+    /// enough for the mouse's own report of a key the tap saw first.
+    static let holdNanoseconds: UInt64 = 100_000_000
+    static let maxHeld = 16
+
     private let lock = NSLock()
     private var allowed: Set<Int>
-    private let grows: Bool
+    /// See `init`.
+    let grows: Bool
     private var state = Snapshot()
+    /// Tap events for keys not on the list yet, for at most `holdNanoseconds`, in memory only.
+    /// One joins `taps` when the mouse sends its key in that time. The rest are dropped unread.
+    private var held: [SideKeyTapEvent] = []
 
     /// `grows`: a key the mouse sends joins what the tap may look at. Off for a mouse in the
     /// table, whose own keys are known: a keyboard paired to the same dongle can show up under
@@ -191,12 +204,37 @@ final class SideKeyCheckRecorder: @unchecked Sendable {
         self.grows = grows
     }
 
-    /// An edge from the mouse. A key it sends joins what the tap may look at, if `grows`.
+    /// An edge from the mouse. A key it sends joins what the tap may look at, if `grows`, and
+    /// the tap's events for it from just before join it too: the tap may see a press first.
     func edge(_ edge: SideKeyEdge) {
         lock.withLock {
-            if grows, edge.page == kHIDPage_KeyboardOrKeypad, let code = SideKeys.keyCode(usage: edge.usage) { allowed.insert(code) }
+            if grows {
+                prune(now: edge.arrival)
+                if edge.page == kHIDPage_KeyboardOrKeypad, let code = SideKeys.keyCode(usage: edge.usage),
+                   allowed.insert(code).inserted {
+                    for event in held where event.usage == edge.usage && state.taps.count < Self.maxTaps {
+                        state.taps.append(event)
+                    }
+                    held.removeAll { $0.usage == edge.usage }
+                }
+            }
             if state.edges.count < Self.maxEdges { state.edges.append(edge) }
         }
+    }
+
+    /// A tap event for a key not on the list yet: held a moment for a recorder that `grows`,
+    /// dropped by any other.
+    func hold(_ event: SideKeyTapEvent) {
+        lock.withLock {
+            guard grows else { return }
+            prune(now: event.arrival)
+            if held.count >= Self.maxHeld { held.removeFirst() }
+            held.append(event)
+        }
+    }
+
+    private func prune(now: UInt64) {
+        held.removeAll { now > $0.arrival && now - $0.arrival > Self.holdNanoseconds }
     }
 
     func device(_ event: SideKeyDeviceEvent) {
@@ -264,15 +302,18 @@ final class SideKeyTestTap: @unchecked Sendable {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let tap = owner.tap { CGEvent.tapEnable(tap: tap, enable: true) }
         case .keyDown, .keyUp:
-            // The key code first, and nothing more for a key that isn't allowed.
+            // The key code first, and nothing more for a key that isn't allowed. Only for a mouse
+            // outside the table is such a key held a moment, as the mouse may send it just after.
             let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
-            guard owner.recorder.allows(keyCode: code), let usage = SideKeys.usage(keyCode: code) else { break }
-            owner.recorder.tap(SideKeyTapEvent(
+            let allowed = owner.recorder.allows(keyCode: code)
+            guard allowed || owner.recorder.grows, let usage = SideKeys.usage(keyCode: code) else { break }
+            let tapEvent = SideKeyTapEvent(
                 usage: usage, isDown: type == .keyDown,
                 isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
                 stamp: event.timestamp, arrival: MachTime.nowNanoseconds(),
                 keyboardType: Int(event.getIntegerValueField(.keyboardEventKeyboardType)),
-                postedBy: owner.postedBy(event)))
+                postedBy: owner.postedBy(event))
+            if allowed { owner.recorder.tap(tapEvent) } else { owner.recorder.hold(tapEvent) }
         default: break
         }
         return Unmanaged.passUnretained(event)
