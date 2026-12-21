@@ -1101,7 +1101,10 @@ final class DeviceTestModel: ObservableObject {
         let run = sideKeysRun
         sideKeysStop = false
         sideKeysHeard = []
-        let recorder = SideKeyCheckRecorder()
+        // A mouse in the table: only its own keys are timed. Any other key is the mouse's too
+        // (its memory set to another key, or a keyboard paired to the same dongle), and is
+        // listed but the tap never looks at it.
+        let recorder = SideKeyCheckRecorder(grows: SideKeys.model(productID: device.productID) == nil)
         var data = DeviceReport.SideKeysData()
         data.permissions.inputMonitoring = Self.inputMonitoringGranted
         data.permissions.accessibility = AXIsProcessTrusted()
@@ -1572,7 +1575,11 @@ final class DeviceTestModel: ObservableObject {
     // MARK: - Moving between screens
 
     func next() {
-        guard !running, let target = DeviceTestFlow.next(from: stage, skipping: skippedStages) else { return }
+        guard !running else { return }
+        // What the button step heard goes into the report first: a key from the mouse brings
+        // the side keypad step (`offersSideKeypadStage`), which the target depends on.
+        if stage == .buttons { stopListening() }
+        guard let target = DeviceTestFlow.next(from: stage, skipping: skippedStages) else { return }
         move(to: target)
     }
 
@@ -1778,6 +1785,12 @@ extension DeviceTestModel {
         data.seconds = 14
         data.ended = .done
         return data
+    }
+
+    /// What the button step heard while it is still open, not yet in the report.
+    func loadPreviewHeard(_ seen: [String]) {
+        buttonsSeen = seen
+        buttonChips = seen
     }
 
     /// What the button step heard, folded into the report as leaving it does.

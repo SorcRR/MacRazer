@@ -235,6 +235,15 @@ final class SideKeyTimingTests: XCTestCase {
         XCTAssertEqual(recorder.snapshot.edges.count, 3)
     }
 
+    /// A mouse in the table never adds a key: a keyboard paired to its dongle can't reach the tap.
+    func testAMouseInTheTableNeverGrowsTheList() {
+        let recorder = SideKeyCheckRecorder(grows: false)
+        recorder.edge(edge(0x04, true, at: ms(0)))
+        XCTAssertFalse(recorder.allows(keyCode: 0))
+        XCTAssertTrue(recorder.allows(keyCode: 0x12))
+        XCTAssertEqual(recorder.snapshot.edges.count, 1, "still listed as a key from the mouse")
+    }
+
     /// A tap event for a key that isn't listed never gets that far, but even handed over it
     /// can't change what the mouse's keys say.
     func testAnotherKeysEventLeavesTheResultUnchanged() {
@@ -308,6 +317,36 @@ final class SideKeyTimingTests: XCTestCase {
         // Twelve keys, every field set: well under the cap on its own.
         let block = try JSONEncoder().encode(DeviceTestModel.previewSideKeys)
         XCTAssertLessThan(block.count, 4096)
+    }
+
+    /// Thirty-two keys with every field: a report that is still too big once every exchange
+    /// and the comment are gone sheds the keys outside the row first, and fits.
+    func testFittingShedsExtraKeysLast() throws {
+        var data = DeviceTestModel.previewSideKeys
+        data.keys += (0..<20).map { i in
+            DeviceReport.SideKeysData.Key(order: 13 + i, index: nil, usage: 0x04 + i, downs: 99, ups: 99, copies: 99, copyGapUs: 3999,
+                                          tapDowns: 99, tapUps: 99, matched: 99, tapFirst: 99,
+                                          stampUs: .init(min: -99999, mid: 99999, max: 99999),
+                                          arrivalUs: .init(min: -99999, mid: 99999, max: 99999), keyboardTypes: [40, 41])
+        }
+        data.other = (0..<16).map { String(format: "0c:%02x", 0xE0 + $0) }
+        data.keyboards += Array(repeating: data.keyboards[0], count: 6)
+        var report = withSideKeys(data)
+        report.comment = "Short."
+        var rowOnly = report
+        rowOnly.comment = nil
+        rowOnly.sideKeys?.keys = Array(data.keys.prefix(12))
+        rowOnly.sideKeys?.keysDropped = 20
+        rowOnly.sideKeys?.other = Array(data.other.prefix(4))
+        rowOnly.sideKeys?.keyboards = Array(data.keyboards.prefix(2))
+        let limit = DeviceReportOutput.size(DeviceReportOutput.fitted(rowOnly, maxBytes: .max)) + 100
+        let fitted = DeviceReportOutput.fitted(report, maxBytes: limit)
+        XCTAssertLessThanOrEqual(DeviceReportOutput.size(fitted), limit)
+        let keys = try XCTUnwrap(fitted.sideKeys)
+        XCTAssertEqual(keys.keys.filter { $0.index != nil }.count, 12, "the row's keys stay")
+        XCTAssertGreaterThan(keys.keysDropped ?? 0, 0)
+        XCTAssertEqual(keys.keys.count + (keys.keysDropped ?? 0), 32)
+        XCTAssertNil(fitted.comment, "the comment went first")
     }
 
     func testAPublicCopyNamesOnlyRazersApps() {
@@ -405,6 +444,16 @@ final class SideKeyTimingTests: XCTestCase {
         XCTAssertFalse(model.visibleSteps.contains(.sideKeypad))
         model.loadPreviewButtonsSeen(["09:04", "07:1e"])
         XCTAssertTrue(model.visibleSteps.contains(.sideKeypad))
+    }
+
+    /// Next from the button step looks at what it just heard: a key from the mouse brings the step.
+    @MainActor func testNextFromButtonsGoesToTheStepWhenTheMouseSentAKey() {
+        let model = DeviceTestModel(controller: MouseController(), permissions: PermissionsModel(), reportEndpoint: nil)
+        model.loadPreview(.buttons, pid: 0x00DB, ranSteps: true)
+        model.loadPreviewButtonsSeen([])
+        model.loadPreviewHeard(["09:04", "07:1e"])
+        model.next()
+        XCTAssertEqual(model.stage, .sideKeypad)
     }
 
     func testTheScreensWords() {

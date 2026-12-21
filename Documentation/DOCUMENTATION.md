@@ -1110,7 +1110,8 @@ model) runs a guided test and builds a report a maintainer can turn into a regis
  person presses each side button once, then Done (or 60 seconds pass). Meanwhile
  `SideKeyListener` hears the mouse's own HID devices, without seizing them, and a listen-only
  tap at the head of the session times the same keys as macOS delivers them. The tap may look
- only at the key codes of `SideKeys.models` and at keys the mouse itself sent during the check.
+ only at the key codes of `SideKeys.models`, and, for a mouse not in that table, at keys the
+ mouse itself sent during the check.
  It drops every other key on its key code before reading anything else, and a listed key that
  didn't come from the mouse is only counted. `SideKeyTiming` plays both back through
  `SideKeyMatcher`, so "matched" is what remapping would do. The report holds, per key the mouse

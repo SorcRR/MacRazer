@@ -944,6 +944,7 @@
         "usage" : 4
       }
     ],
+    "keysDropped" : 3,
     "model" : {
       "extra" : 1,
       "inTable" : true,

@@ -14,8 +14,10 @@ import IOKit.hid
 /// remapper's, times the same keys as macOS delivers them. `SideKeyTiming` then plays both back
 /// through a `SideKeyMatcher`, so the report says what remapping would have done.
 ///
-/// What the tap may look at: the key codes of `SideKeys.models`, plus the key code of any key
-/// the mouse itself sends during the check. The list only grows from what the mouse sends.
+/// What the tap may look at: the key codes of `SideKeys.models`, plus, for a mouse not in that
+/// table, the key code of any key the mouse itself sends during the check. The list only grows
+/// from what the mouse sends. A mouse in the table never grows it: a keyboard paired to the
+/// same dongle could send its keys under the mouse's product id.
 /// Every other key is dropped on its key code before anything else is read from it, and a
 /// press of a listed key the mouse didn't send is only counted. The tap exists only while the
 /// step waits for presses.
@@ -31,6 +33,9 @@ extension DeviceReport {
         var keyboards: [Keyboard] = []
         /// One per key the mouse sent, in the order first heard, at most 32.
         var keys: [Key] = []
+        /// Keys left out of `keys` to fit the report under the Worker's size
+        /// (`DeviceReportOutput.fitted`). Nil when none were.
+        var keysDropped: Int?
         /// Other inputs the mouse itself sent, not on the keyboard page, in `ButtonsData.seen`'s
         /// form ("0c:e9"), at most 16. A mouse whose side buttons were set to other things.
         var other: [String] = []
@@ -175,14 +180,21 @@ final class SideKeyCheckRecorder: @unchecked Sendable {
 
     private let lock = NSLock()
     private var allowed: Set<Int>
+    private let grows: Bool
     private var state = Snapshot()
 
-    init(allowed: Set<Int> = SideKeys.modelKeyCodes) { self.allowed = allowed }
+    /// `grows`: a key the mouse sends joins what the tap may look at. Off for a mouse in the
+    /// table, whose own keys are known: a keyboard paired to the same dongle can show up under
+    /// the mouse's product id, and its keys then never reach the tap's list.
+    init(allowed: Set<Int> = SideKeys.modelKeyCodes, grows: Bool = true) {
+        self.allowed = allowed
+        self.grows = grows
+    }
 
-    /// An edge from the mouse. A key it sends joins what the tap may look at.
+    /// An edge from the mouse. A key it sends joins what the tap may look at, if `grows`.
     func edge(_ edge: SideKeyEdge) {
         lock.withLock {
-            if edge.page == kHIDPage_KeyboardOrKeypad, let code = SideKeys.keyCode(usage: edge.usage) { allowed.insert(code) }
+            if grows, edge.page == kHIDPage_KeyboardOrKeypad, let code = SideKeys.keyCode(usage: edge.usage) { allowed.insert(code) }
             if state.edges.count < Self.maxEdges { state.edges.append(edge) }
         }
     }

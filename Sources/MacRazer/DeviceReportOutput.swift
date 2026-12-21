@@ -74,7 +74,7 @@ enum DeviceReportOutput {
     /// a time, Identify's last since it shows which ids answered, and Lighting's effect reads
     /// and Polling's newer command after all of them (`isEffectRead`, `isPollingRate2`); then the end of the DPI
     /// button check's messages; then, only if that isn't enough, the end of the comment, which
-    /// can be 2000 emoji of many bytes each.
+    /// can be 2000 emoji of many bytes each; and last, the side buttons part's extra entries.
     static func fitted(_ report: DeviceReport, maxBytes: Int = maxReportBytes) -> DeviceReport {
         var r = report
         let evidence: [(String, WritableKeyPath<DeviceReport, [RecordingChannel.Exchange]>)] = [
@@ -108,6 +108,18 @@ enum DeviceReportOutput {
         // report's encoding ever disagree.
         while case let excess = size(r) - maxBytes, excess > 0, let comment = r.comment, !comment.isEmpty {
             r.comment = ReportComment.trimmed(comment, dropping: excess)
+        }
+        // Last, the side buttons part's lists, which a normal run keeps whole: other inputs and
+        // channels down to a few, then the keys outside the model's row, newest first, then the
+        // rest, down to as many as a row has.
+        while size(r) > maxBytes, var keys = r.sideKeys {
+            if keys.other.count > 4 { keys.other.removeLast() }
+            else if keys.keyboards.count > 2 { keys.keyboards.removeLast() }
+            else if let i = keys.keys.lastIndex(where: { $0.index == nil }) ?? (keys.keys.count > 12 ? keys.keys.indices.last : nil) {
+                keys.keys.remove(at: i)
+                keys.keysDropped = (keys.keysDropped ?? 0) + 1
+            } else { break }
+            r.sideKeys = keys
         }
         return r
     }

@@ -110,6 +110,7 @@ final class DeviceReportSenderTests: XCTestCase {
                    .init(order: 2, index: nil, usage: 0x04, downs: 1, ups: 1, copies: 0, copyGapUs: nil, tapDowns: 1, tapUps: 0,
                          matched: 0, tapFirst: 1, stampUs: .init(min: -20, mid: -20, max: -20),
                          arrivalUs: .init(min: -1500, mid: -1500, max: -1500), keyboardTypes: nil)],
+            keysDropped: 3,
             other: ["0c:e9", "09:04"],
             model: .init(inTable: true, rowKeys: 12, rowHeard: 1, extra: 1),
             unmatchedTap: 2, unmatchedMouse: 1, repeatsFromMouse: true, posted: ["Razer Synapse"],

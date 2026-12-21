@@ -353,11 +353,9 @@ struct DeviceTestView: View {
             if model.sideKeypadPhase == .idle {
                 stepTitle("Side keypad", changes: false)
                 if model.report.map(DeviceTestSteps.offersSideKeysCheck) == true { sideKeys }
-                // The keypad memory part: after the side buttons part, or alone on a mouse the
-                // side buttons part isn't for.
-                if model.report.map(DeviceTestSteps.offersSideKeypadCheck) == true,
-                   model.report?.sideKeys != nil || model.report?.sideKeypad != nil
-                    || model.report.map(DeviceTestSteps.offersSideKeysCheck) != true {
+                // The keypad memory part, on a cable or dongle, with its own Start. Hidden
+                // only while the side buttons part listens.
+                if model.report.map(DeviceTestSteps.offersSideKeypadCheck) == true, model.sideKeysPhase == .idle {
                     keypadMemory
                 }
             } else {
@@ -515,7 +513,7 @@ struct DeviceTestView: View {
                     }
                     .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                 }
-                reportNote("If MacRazer quits before putting it back, it puts it back the next time it runs with this mouse plugged in. Rather not? Press Next.")
+                reportNote("If MacRazer quits before putting it back, it puts it back the next time it runs with this mouse plugged in. Rather not? Just leave it out.")
                 // Without the side buttons part, the footer's Start is this one.
                 if model.report.map(DeviceTestSteps.offersSideKeysCheck) == true {
                     Button { model.startSideKeypadCheck() } label: { startLabel("Start the keypad check") }
