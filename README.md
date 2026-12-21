@@ -60,7 +60,7 @@ Razer mice that use the same HID protocol family, but those are untested, so tre
   product that is never a mouse is not taken for one.
 - **Keyboard and mousepad lighting.** Each Razer keyboard or mousepad next to the mouse gets
   its own card in the popover, with its own colour, effect and brightness. Each can also
-  follow the mouse's lighting. Tested on the Cynosa Chroma, Cynosa Lite, DeathStalker V2 Pro TKL,
+  follow the mouse's lighting. The DeathStalker V2 Pro TKL's card shows its battery too. Tested on the Cynosa Chroma, Cynosa Lite, DeathStalker V2 Pro TKL,
   Joro, Ornata V3 and Ornata V3 X keyboards and the Firefly V2, Firefly V2 Pro, Goliathus
   Chroma and Goliathus Chroma Extended mousepads. The Cynosa Chroma Pro, the Huntsman Mini, the Ornata V3's other versions and the
   Goliathus Chroma 3XL use the same commands but are untested. An untested one's card has a

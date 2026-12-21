@@ -186,6 +186,35 @@ final class RazerAccessoriesTests: XCTestCase {
         XCTAssertFalse(kb.isTested(.wave), "only static and brightness were tried")
     }
 
+    /// Only models whose battery read passed in a report show a charge.
+    func testOnlyTheDeathStalkerHasABattery() {
+        XCTAssertEqual(Set(RazerAccessories.known.filter(\.hasBattery).map(\.pid)), [0x0296, 0x0298])
+    }
+
+    func testBatteryReading() {
+        XCTAssertEqual(AccessoryBattery.after(nil, raw: 0xFF, charging: false), .init(percent: 100, charging: false))
+        XCTAssertEqual(AccessoryBattery.after(nil, raw: 150, charging: true), .init(percent: 59, charging: true))
+        XCTAssertNil(AccessoryBattery.after(nil, raw: nil, charging: nil), "never read: nothing to show")
+        XCTAssertNil(AccessoryBattery.after(nil, raw: 0, charging: nil), "0 is a keyboard still waking")
+    }
+
+    /// Asleep, it keeps the charge it knew but no longer calls it current. The next answer does.
+    func testBatteryKeepsTheLastChargeWhileAsleep() {
+        let known = AccessoryBattery(percent: 59, charging: true)
+        for raw in [nil, 0] as [UInt8?] {
+            XCTAssertEqual(AccessoryBattery.after(known, raw: raw, charging: nil),
+                           .init(percent: 59, charging: true, isCurrent: false))
+        }
+        let asleep = AccessoryBattery(percent: 59, charging: true, isCurrent: false)
+        XCTAssertEqual(AccessoryBattery.after(asleep, raw: 0xFF, charging: false), .init(percent: 100, charging: false))
+    }
+
+    /// The level answered and the charging read didn't: that isn't a "not charging".
+    func testBatteryKeepsChargingWhenOnlyThatReadFails() {
+        let known = AccessoryBattery(percent: 59, charging: true)
+        XCTAssertEqual(AccessoryBattery.after(known, raw: 0xFF, charging: nil), .init(percent: 100, charging: true))
+    }
+
     /// Charging on the cable with the dongle still in: one card, the cable's.
     func testCableHidesItsDongle() {
         XCTAssertEqual(RazerAccessories.info(pid: 0x0298)?.cableOf, 0x0296)

@@ -367,7 +367,8 @@ case "render-ui":
     launchAtLogin.loadPreviewState()
     // Accessories under "Other Razer devices": `keyboard` (Cynosa Chroma), `pad` (Firefly V2),
     // `three` (both plus a verified Ornata V3), `untested` (the Ornata V3 X alone, open),
-    // `dock` (the untested Thunderbolt 4 Dock). Then `follow` (the keyboard follows the mouse), `wave`,
+    // `dock` (the untested Thunderbolt 4 Dock), `wireless` (the DeathStalker V2 Pro TKL, with a
+    // battery: `charging`, `low` or `asleep` for its other looks). Then `follow` (the keyboard follows the mouse), `wave`,
     // `synapse` (Synapse running; `macrazer` gives the pad back to MacRazer).
     var accessoryPIDs: [Int] = []
     if args.contains("keyboard") || args.contains("three") { accessoryPIDs.append(0x022A) }
@@ -375,11 +376,15 @@ case "render-ui":
     if args.contains("three") { accessoryPIDs.append(0x02A1) }
     if args.contains("untested") { accessoryPIDs.append(0x0294) }
     if args.contains("dock") { accessoryPIDs.append(0x0F21) }
+    if args.contains("wireless") { accessoryPIDs.append(args.contains("charging") ? 0x0298 : 0x0296) }
     if !accessoryPIDs.isEmpty {
         Accessories.shared.loadPreviewState(pids: accessoryPIDs,
                                             followsMouse: args.contains("follow") ? [0x022A] : [],
                                             synapse: args.contains("synapse"), wave: args.contains("wave"),
-                                            useMacRazer: args.contains("macrazer") ? [0x0C04] : [])
+                                            useMacRazer: args.contains("macrazer") ? [0x0C04] : [],
+                                            battery: AccessoryBattery(percent: args.contains("low") ? 12 : 72,
+                                                                      charging: args.contains("charging"),
+                                                                      isCurrent: !args.contains("asleep")))
     }
     // The notes page is its own render: it is a scroll view, so it needs the hosted path,
     // and it is sized to the height the main page renders at — the whole point of checking

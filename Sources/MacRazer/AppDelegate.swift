@@ -390,6 +390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                 .map { AccessoryLighting(effect: $0.effect, color: $0.lightingColor, brightness: $0.brightness,
                                          waveSpeed: $0.waveSpeed) }
         }
+        accessories.userIsAway = { [weak ctrl2] in ctrl2?.userIsAway() ?? false }
         accessories.start()
         let acc = accessories
         // After `receive(on:)` because @Published emits before the property is set.
@@ -1047,8 +1048,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     func popoverDidShow(_ notification: Notification) {
         controller.setPopoverVisible(true)
         HolidayPopover.didShow()
-        // Re-reads each accessory's brightness: a keyboard's own keys change it behind the app's back.
+        // Re-reads each accessory's brightness and charge: a keyboard's own keys change the
+        // brightness behind the app's back.
         accessories.rescan()
+        accessories.setPopoverVisible(true)
         // A permission granted since the last look, which macOS doesn't announce, takes effect
         // now: the event tap, and the DPI button's driver mode. Opening the popover doesn't
         // always make the app active (it may already be), so this doesn't wait for that.
@@ -1056,6 +1059,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     }
     func popoverDidClose(_ notification: Notification) {
         controller.setPopoverVisible(false)
+        accessories.setPopoverVisible(false)
         HolidayPopover.didClose()
         // The click that closed it, if it landed on one of the app's windows: the monitor may
         // not have seen it yet, depending on which runs first. Only a fresh one: a close from
