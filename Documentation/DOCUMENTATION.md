@@ -1104,6 +1104,23 @@ model) runs a guided test and builds a report a maintainer can turn into a regis
  over Razer's service (`bluetoothReads`). The report has `connection: bluetooth` and a
  `bluetooth` section. Identify is not on the mouse when there is no Razer service, and fails
  when the probe never saw any services (Bluetooth off or not allowed).
+- Side buttons that type keys (DeviceTestSideKeys.swift, schema 10, the report's `sideKeys`).
+ The first part of the side keypad step, on every link, for a mouse with a side keypad and for
+ any mouse whose button step heard a keyboard key from the mouse itself. It reads only. The
+ person presses each side button once, then Done (or 60 seconds pass). Meanwhile
+ `SideKeyListener` hears the mouse's own HID devices, without seizing them, and a listen-only
+ tap at the head of the session times the same keys as macOS delivers them. The tap may look
+ only at the key codes of `SideKeys.models` and at keys the mouse itself sent during the check.
+ It drops every other key on its key code before reading anything else, and a listed key that
+ didn't come from the mouse is only counted. `SideKeyTiming` plays both back through
+ `SideKeyMatcher`, so "matched" is what remapping would do. The report holds, per key the mouse
+ sent: copies from a second HID device, how many the tap saw and matched, how often the tap came
+ first, and the spread of stamp and arrival differences. Also the mouse's keyboard channels, the
+ timebase and how event stamps read, Secure Input, other inputs the mouse sent, and apps that
+ posted the keys. The keypad memory part (seize, then a stand-in key in the mouse) stays behind
+ its own button, USB only. `SideKeys.models` is the one table of mice whose side buttons are
+ read as side buttons: a model joins with one row, after a report shows every key heard and
+ matched with a small spread.
 - The intro follows the registry row for the connected link (`DeviceTestModel.Support`). Fully
  supported: no test needed, with Test anyway for after a firmware update. Partly supported:
  what works, what still needs testing, and **Test what's missing**, which runs Identify and
@@ -1410,6 +1427,12 @@ that path draws the content but needs an explicit size, since there is no window
 | `UsageStats.swift` | Opt-in usage stats: the ID, when to ping, Delete My Data. |
 | `UsageStatsView.swift` | The consent window, the Updated window's card, the shared summary. |
 | `ButtonCapture.swift` | Listens to the Razer device's buttons during the test. |
+| `DeviceTestSideKeys.swift` | The device test's side buttons part: its report, its recorder and its listen-only tap. |
+| `SideKeys.swift` | The table of mice whose side buttons type keys (`SideKeyModel`), side button ids, and keyboard usages to key codes. |
+| `SideKeyMatcher.swift` | Tells a side button's key from the keyboard's by hardware timestamp (`SideKeyMatcher`), and the locked buffer shared by the listener and a tap (`SideKeyEdges`). |
+| `SideKeyListener.swift` | Listens to a mouse's own HID devices for keys with their timestamps, on a queue of its own (`SideKeySource`). |
+| `SideKeyTiming.swift` | Turns the side buttons part's edges and tap events into the report. |
+| `MachTime.swift` | Mach ticks to nanoseconds, and how a key event's timestamp reads (`EventTimestamp`). |
 | `BatteryPollStateMachine.swift` | Poll cadence, offline debounce, reconnect and charging checks. |
 | `HIDInputWatcher.swift` | Polls at once when the mouse sends input after sleeping. |
 | `DischargeCurveModel.swift` | Learned time at each battery percent. |

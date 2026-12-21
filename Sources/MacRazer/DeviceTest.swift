@@ -13,8 +13,11 @@ import Foundation
 /// that can take over the mouse's buttons (`software`). Keys the person pressed are only here
 /// when they turned on recording them, and then only as key codes (`ButtonsData.keys`). The
 /// DPI button check keeps the mouse's own raw messages, but of a keyboard report only F13 to F20.
+/// The side buttons check (`sideKeys`) names only keys the mouse itself sent, with their
+/// timing. A press of such a key that didn't come from the mouse, the keyboard's most likely, is
+/// a count and never says which key, and no other key on the keyboard is read at all.
 struct DeviceReport: Codable, Equatable {
-    static let currentSchema = 9
+    static let currentSchema = 10
 
     var schemaVersion = DeviceReport.currentSchema
     var appVersion: String
@@ -40,6 +43,9 @@ struct DeviceReport: Codable, Equatable {
     /// What it would take to remap the side keypad, when the person ran that check
     /// (`DeviceTestSteps.writeSideKeypad`). Schema 9.
     var sideKeypad: SideKeypadData?
+    /// Whether the side buttons, where they type keys, can be told from the keyboard, when the
+    /// person ran that part of the side keypad step (DeviceTestSideKeys.swift). Schema 10.
+    var sideKeys: SideKeysData?
     /// Set for a keyboard or mousepad's lighting test (`AccessoryTestModel`), which runs only
     /// Identify and Lighting. Schema 5. Nil for a mouse.
     var accessory: AccessoryData?

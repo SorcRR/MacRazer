@@ -819,7 +819,7 @@
     "transactionId" : 31
   },
   "replyEmail" : "person@example.com",
-  "schemaVersion" : 9,
+  "schemaVersion" : 10,
   "sideKeypad" : {
     "entries" : [
       {
@@ -870,6 +870,107 @@
     "tapSaw" : [
       "07:6b"
     ]
+  },
+  "sideKeys" : {
+    "clock" : {
+      "denom" : 3,
+      "numer" : 125,
+      "stamps" : "nanoseconds"
+    },
+    "ended" : "timeout",
+    "keyboards" : [
+      {
+        "elements" : 12,
+        "interface" : 0,
+        "reportIDs" : [
+          6
+        ],
+        "transport" : "Bluetooth Low Energy"
+      },
+      {
+        "elements" : 279,
+        "reportIDs" : [
+          0,
+          1
+        ]
+      }
+    ],
+    "keys" : [
+      {
+        "arrivalUs" : {
+          "max" : 900,
+          "mid" : 450,
+          "min" : 300
+        },
+        "copies" : 6,
+        "copyGapUs" : 310,
+        "downs" : 3,
+        "index" : 1,
+        "keyboardTypes" : [
+          40
+        ],
+        "matched" : 3,
+        "order" : 1,
+        "stampUs" : {
+          "max" : 40,
+          "mid" : 0,
+          "min" : 0
+        },
+        "tapDowns" : 3,
+        "tapFirst" : 0,
+        "tapUps" : 3,
+        "ups" : 3,
+        "usage" : 30
+      },
+      {
+        "arrivalUs" : {
+          "max" : -1500,
+          "mid" : -1500,
+          "min" : -1500
+        },
+        "copies" : 0,
+        "downs" : 1,
+        "matched" : 0,
+        "order" : 2,
+        "stampUs" : {
+          "max" : -20,
+          "mid" : -20,
+          "min" : -20
+        },
+        "tapDowns" : 1,
+        "tapFirst" : 1,
+        "tapUps" : 0,
+        "ups" : 1,
+        "usage" : 4
+      }
+    ],
+    "model" : {
+      "extra" : 1,
+      "inTable" : true,
+      "rowHeard" : 1,
+      "rowKeys" : 12
+    },
+    "other" : [
+      "0c:e9",
+      "09:04"
+    ],
+    "permissions" : {
+      "accessibility" : false,
+      "inputMonitoring" : true,
+      "listener" : true,
+      "tap" : true
+    },
+    "posted" : [
+      "Razer Synapse"
+    ],
+    "repeatsFromMouse" : true,
+    "seconds" : 42,
+    "secureInput" : {
+      "atEnd" : true,
+      "atStart" : false
+    },
+    "unmatchedMouse" : 1,
+    "unmatchedTap" : 2
   },
   "software" : {
     "mouseTaps" : [

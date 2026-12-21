@@ -282,14 +282,15 @@ final class DeviceTestModel: ObservableObject {
     }
 
     /// Whether the run shows the side keypad screen: before Identify, by the connected model,
-    /// so the step count doesn't change once it has run.
+    /// so the step count doesn't change once it has run. Its side buttons part also comes for
+    /// a mouse whose button step heard a key from the mouse itself, which adds the step then.
     var offersSideKeypadStage: Bool {
-        if let report { return DeviceTestSteps.offersSideKeypadCheck(report) }
-        return !bluetoothRun && (testedPID.map(RazerDevices.hasSideKeypad(pid:)) ?? false)
+        if let report { return DeviceTestSteps.offersSideKeypadCheck(report) || DeviceTestSteps.offersSideKeysCheck(report) }
+        return testedPID.map(RazerDevices.hasSideKeypad(pid:)) ?? false
     }
     /// The stages the progress bar and the step count show for this run.
     var visibleSteps: [Stage] {
-        (bluetoothRun ? [.bluetooth, .dpiButton, .buttons, .review] : Self.steps).filter { !skippedStages.contains($0) }
+        (bluetoothRun ? [.bluetooth, .dpiButton, .buttons, .sideKeypad, .review] : Self.steps).filter { !skippedStages.contains($0) }
     }
     /// What a step left out of a focused run records, so the report doesn't read as if the
     /// person skipped it.
@@ -1015,11 +1016,14 @@ final class DeviceTestModel: ObservableObject {
 
     /// Debug builds only: the pretend Naga's keypad screen, with the steps before it done.
     func loadMockNaga() {
-        guard sideKeypadMock != nil, !running else { return }
-        loadPreview(.sideKeypad, pid: SideKeypadMock.productID, ranSteps: true)
+        guard let mock = sideKeypadMock, !running else { return }
+        loadPreview(.sideKeypad, pid: mock.testedProductID, ranSteps: true)
+        if mock.scenario == .v2 { loadPreviewBluetooth() }
         listening = false
         report?.sideKeypad = nil
+        report?.sideKeys = nil
         sideKeypadProblem = nil
+        sideKeysProblem = nil
     }
 
     /// At launch: MacRazer quit or crashed while the keypad check had entries written. Puts
@@ -1054,6 +1058,112 @@ final class DeviceTestModel: ObservableObject {
                     if opened, self.stage == .intro, !self.running { self.endSession() }
                 }
             }
+    }
+
+    // MARK: - Side buttons
+
+    enum SideKeysPhase: Equatable { case idle, listening }
+
+    @Published private(set) var sideKeysPhase: SideKeysPhase = .idle
+    /// The keys the mouse sent so far, as keyboard page usages, in the order first heard. The
+    /// screen shows one chip each, by order, not by what it types.
+    @Published private(set) var sideKeysHeard: [Int] = []
+    @Published private(set) var sideKeysProblem: String?
+    /// Done, for the side buttons part.
+    private var sideKeysStop = false
+    /// Counts side buttons runs, so one the window closed on can't touch a later test's report.
+    private var sideKeysRun = 0
+
+    var offersSideKeysCheck: Bool {
+        stage == .sideKeypad && !running && report.map(DeviceTestSteps.offersSideKeysCheck) == true
+    }
+
+    nonisolated static let sideKeysNeedInputMonitoring = "MacRazer needs Input Monitoring to hear the side buttons. Allow it in System Settings, then reopen MacRazer and run the test again."
+    nonisolated static let sideKeysCouldNotOpen = "MacRazer couldn't open your mouse to listen. Reopen MacRazer and run the test again."
+
+    func startSideKeysCheck() {
+        guard offersSideKeysCheck, let report else { return }
+        sideKeysProblem = nil
+        if sideKeypadMock == nil, !Self.inputMonitoringGranted {
+            permissions.grantInputMonitoring()
+            sideKeysProblem = Self.sideKeysNeedInputMonitoring
+            return
+        }
+        running = true
+        sideKeysRun += 1
+        Task { await runSideKeys(report.device) }
+    }
+
+    /// Done: stop listening to the side buttons now.
+    func finishSideKeysCheck() { sideKeysStop = true }
+
+    private func runSideKeys(_ device: DeviceReport.Device) async {
+        let run = sideKeysRun
+        sideKeysStop = false
+        sideKeysHeard = []
+        let recorder = SideKeyCheckRecorder()
+        var data = DeviceReport.SideKeysData()
+        data.permissions.inputMonitoring = Self.inputMonitoringGranted
+        data.permissions.accessibility = AXIsProcessTrusted()
+        data.secureInput = .init(atStart: SideKeyTestTap.secureInputOn, atEnd: false)
+        let heard: @Sendable (SideKeyEdge) -> Void = { [weak self] edge in
+            guard edge.page == kHIDPage_KeyboardOrKeypad, edge.isDown, !edge.repeated else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.sideKeysRun == run, self.sideKeysPhase == .listening,
+                          !self.sideKeysHeard.contains(edge.usage), self.sideKeysHeard.count < SideKeyTiming.maxKeys else { return }
+                    self.sideKeysHeard.append(edge.usage)
+                }
+            }
+        }
+        let listener = SideKeyListener()
+        let tap = SideKeyTestTap(recorder: recorder)
+        var monitor: Any?
+        if let mock = sideKeypadMock {
+            data.permissions = .init(inputMonitoring: true, accessibility: true, listener: true, tap: true)
+            monitor = mock.sideKeyPresses(recorder) { heard($0) }
+        } else {
+            data.permissions.listener = listener.start(
+                vendorID: device.vendorID, productID: device.productID, scope: .everything,
+                onEdge: { edge in recorder.edge(edge); heard(edge) }, onDevice: recorder.device)
+            data.permissions.tap = data.permissions.listener && tap.start()
+        }
+        let started = MachTime.nowNanoseconds()
+        if data.permissions.listener {
+            sideKeysPhase = .listening
+            let end = Date().addingTimeInterval(DeviceTestSteps.sideKeysSeconds)
+            // idle: only while the side buttons part waits for presses; ends on Done, the window
+            // closing or `sideKeysSeconds`, whichever comes first.
+            while !sideKeysStop, run == sideKeysRun, Date() < end {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            data.ended = Date() < end ? .done : .timeout
+            // A moment for the last release to reach both.
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        tap.stop()
+        listener.stop()
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        sideKeysPhase = .idle
+        guard run == sideKeysRun, stage == .sideKeypad, report != nil else {
+            // The window closed while it listened. Unless a new test began meanwhile.
+            if stage == .intro { running = false }
+            return
+        }
+        running = false
+        guard data.permissions.listener else {
+            sideKeysProblem = Self.sideKeysCouldNotOpen
+            return
+        }
+        let snapshot = recorder.snapshot
+        var result = SideKeyTiming.result(edges: snapshot.edges, taps: snapshot.taps, channels: snapshot.channels,
+                                          interfaces: device.interfaces, productID: device.productID)
+        result.permissions = data.permissions
+        result.secureInput = data.secureInput
+        result.secureInput?.atEnd = SideKeyTestTap.secureInputOn
+        result.ended = data.ended
+        result.seconds = Int((MachTime.nowNanoseconds() - started) / 1_000_000_000)
+        report?.sideKeys = result
     }
 
     // MARK: - Steps
@@ -1588,6 +1698,10 @@ final class DeviceTestModel: ObservableObject {
         // The keypad check puts the mouse's entries back and then ends the session itself.
         sideKeypadCancelled = true
         sideKeypadProblem = nil
+        // The side buttons part stops listening; its run no longer matches.
+        sideKeysRun += 1
+        sideKeysProblem = nil
+        sideKeysHeard = []
         endSession()
         stage = .intro
         checkup = false
@@ -1646,6 +1760,51 @@ extension DeviceTestModel {
         if listening { sideKeypadPhase = .listening }
     }
 
+    /// A side buttons part on a Naga V2 HyperSpeed over Bluetooth, every key heard twice and
+    /// matched. Illustrative values, not from a real mouse.
+    nonisolated static var previewSideKeys: DeviceReport.SideKeysData {
+        var data = DeviceReport.SideKeysData()
+        data.permissions = .init(inputMonitoring: true, accessibility: true, listener: true, tap: true)
+        data.secureInput = .init(atStart: false, atEnd: false)
+        data.clock = .init(numer: 125, denom: 3, stamps: "nanoseconds")
+        data.keyboards = [.init(interface: 1, transport: "Bluetooth Low Energy", elements: 12, reportIDs: [6]),
+                          .init(interface: 3, transport: "Bluetooth Low Energy", elements: 12, reportIDs: [6])]
+        data.keys = SideKeys.numberRow.map {
+            .init(order: $0.index, index: $0.index, usage: $0.usage, downs: 1, ups: 1, copies: 2, copyGapUs: 310,
+                  tapDowns: 1, tapUps: 1, matched: 1, tapFirst: 0, stampUs: .init(min: 0, mid: 0, max: 0),
+                  arrivalUs: .init(min: 420, mid: 420, max: 420), keyboardTypes: [40])
+        }
+        data.model = .init(inTable: true, rowKeys: 12, rowHeard: 12, extra: 0)
+        data.seconds = 14
+        data.ended = .done
+        return data
+    }
+
+    /// What the button step heard, folded into the report as leaving it does.
+    func loadPreviewButtonsSeen(_ seen: [String]) {
+        report?.buttons = Self.buttonsRecord(seen: seen, keys: nil)
+    }
+
+    /// The run as the Bluetooth test has it, on the screen already loaded.
+    func loadPreviewBluetooth() {
+        bluetoothRun = true
+        report?.device.vendorID = BLEProtocol.vendorId
+        report?.device.connection = .bluetooth
+        report?.device.controlInterface = nil
+        report?.identify = .init()
+        report?.battery = .init()
+    }
+
+    /// The side buttons part: `heard` as the keys so far while it listens, or `data` once done.
+    func loadPreviewSideKeys(_ data: DeviceReport.SideKeysData?, heard: [Int]?) {
+        report?.sideKeys = data
+        if let heard {
+            sideKeysHeard = heard
+            sideKeysPhase = .listening
+            running = true
+        }
+    }
+
     func loadPreviewDpiButton(_ data: DeviceReport.DpiButtonData?, heard: DeviceReport.DpiButtonPresses? = nil) {
         bluetoothRun = true
         bluetoothChecksRan = true
@@ -1684,7 +1843,9 @@ extension DeviceTestModel {
             dimmed = .yes
             turnedRed = .yes
         }
-        buttonsSeen = ["09:04", "09:05", "07:1e", "07:1f", "07:20"]
+        // Keys only on a mouse with a side keypad: on another, a key from the mouse adds the side
+        // keypad step, and the preview's step count would change.
+        buttonsSeen = ["09:04", "09:05"] + (RazerDevices.hasSideKeypad(pid: pid) ? ["07:1e", "07:1f", "07:20"] : [])
         buttonChips = buttonsSeen
         report.buttons = .init(outcome: .passed, data: .init(seen: buttonsSeen))
         listening = true
@@ -1740,7 +1901,7 @@ enum DeviceTestFlow {
         case .dpiButton: return .bluetooth
         case .buttons: return bluetooth ? .dpiButton : .lighting
         case .sideKeypad: return .buttons
-        case .review: return bluetooth ? .buttons : identifyRan ? .sideKeypad : nil
+        case .review: return bluetooth || identifyRan ? .sideKeypad : nil
         case .intro, .permission, .bluetooth, .identify: return nil
         }
     }

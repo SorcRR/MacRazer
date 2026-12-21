@@ -96,6 +96,24 @@ final class DeviceReportSenderTests: XCTestCase {
                                             .init(id: 0x50, original: [2, 2, 0, 0x1E, 0, 0, 0], standIn: 0x6C,
                                                   written: false, readBack: false, restored: true)],
                                   heard: ["07:6b", "07:1e"], tapSaw: ["07:6b"], restored: true)
+        // Every field: a row's key matched with its copies, a key outside the row heard only
+        // by the tap first, and every problem on.
+        report.sideKeys = .init(
+            permissions: .init(inputMonitoring: true, accessibility: false, listener: true, tap: true),
+            secureInput: .init(atStart: false, atEnd: true),
+            clock: .init(numer: 125, denom: 3, stamps: "nanoseconds"),
+            keyboards: [.init(interface: 0, transport: "Bluetooth Low Energy", elements: 12, reportIDs: [6]),
+                        .init(interface: nil, transport: nil, elements: 279, reportIDs: [0, 1])],
+            keys: [.init(order: 1, index: 1, usage: 0x1E, downs: 3, ups: 3, copies: 6, copyGapUs: 310, tapDowns: 3, tapUps: 3,
+                         matched: 3, tapFirst: 0, stampUs: .init(min: 0, mid: 0, max: 40),
+                         arrivalUs: .init(min: 300, mid: 450, max: 900), keyboardTypes: [40]),
+                   .init(order: 2, index: nil, usage: 0x04, downs: 1, ups: 1, copies: 0, copyGapUs: nil, tapDowns: 1, tapUps: 0,
+                         matched: 0, tapFirst: 1, stampUs: .init(min: -20, mid: -20, max: -20),
+                         arrivalUs: .init(min: -1500, mid: -1500, max: -1500), keyboardTypes: nil)],
+            other: ["0c:e9", "09:04"],
+            model: .init(inTable: true, rowKeys: 12, rowHeard: 1, extra: 1),
+            unmatchedTap: 2, unmatchedMouse: 1, repeatsFromMouse: true, posted: ["Razer Synapse"],
+            seconds: 42, ended: .timeout)
         report.verdict = report.currentVerdict()
         return report
     }
