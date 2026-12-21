@@ -66,7 +66,7 @@ enum DeviceReportOutput {
     /// The report cut to fit `maxReportBytes`, so Send never fails on size. A normal run is a
     /// few KB and comes back untouched. A long one sheds per-command evidence first, a step at
     /// a time, Identify's last since it shows which ids answered, and Lighting's effect reads
-    /// after all of them (`isEffectRead`); then the end of the DPI
+    /// and Polling's newer command after all of them (`isEffectRead`, `isPollingRate2`); then the end of the DPI
     /// button check's messages; then, only if that isn't enough, the end of the comment, which
     /// can be 2000 emoji of many bytes each.
     static func fitted(_ report: DeviceReport, maxBytes: Int = maxReportBytes) -> DeviceReport {
@@ -78,10 +78,17 @@ enum DeviceReportOutput {
         for (name, path) in evidence where size(r) > maxBytes && !r[keyPath: path].isEmpty {
             // Lighting keeps its effect reads, a few short lines: the ones after the red say
             // whether a mouse that showed no red took it. They go last, below.
-            r[keyPath: path] = name == "lighting" ? r[keyPath: path].filter(isEffectRead) : []
+            // Polling keeps its polling_rate2 commands: only they say whether the mouse took a
+            // rate above 1000 Hz (`DeviceTestSteps.pollingWithFasterCheck`).
+            r[keyPath: path] = switch name {
+            case "lighting": r[keyPath: path].filter(isEffectRead)
+            case "polling": r[keyPath: path].filter(isPollingRate2)
+            default: []
+            }
             r.exchangesDropped = (r.exchangesDropped ?? []) + [name]
         }
         if size(r) > maxBytes { r.lighting.exchanges = [] }
+        if size(r) > maxBytes { r.polling.exchanges = [] }
         // Then the DPI button check's latest messages, down to a few.
         while size(r) > maxBytes, var phase = r.dpiButton?.driver, phase.events.count > minTraceEvents {
             // A few at a time: each pass encodes the whole report to measure it.
@@ -102,6 +109,11 @@ enum DeviceReportOutput {
     /// A `RazerCommands.getEffect` exchange: which effect a zone held when asked.
     static func isEffectRead(_ exchange: RecordingChannel.Exchange) -> Bool {
         exchange.commandClass == 0x0F && exchange.commandId == 0x82
+    }
+
+    /// A polling_rate2 read or write (`RazerCommands.getPollingRate2`, `setPollingRate2`).
+    static func isPollingRate2(_ exchange: RecordingChannel.Exchange) -> Bool {
+        exchange.commandClass == 0x00 && [0x40, 0xC0].contains(exchange.commandId)
     }
 
     /// "mouse", or "keyboard" or "mousepad" for an accessory's lighting test.

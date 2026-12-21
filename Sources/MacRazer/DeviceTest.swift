@@ -1056,6 +1056,36 @@ enum DeviceTestSteps {
         return record
     }
 
+    /// `polling`, then one write above 1000 Hz with polling_rate2, for a mouse on the classic
+    /// command that also answers the newer read (`RazerDeviceInfo.testsPollingRate2`). The
+    /// outcome stays the classic command's, which is the one the app sends. What the newer one
+    /// did is in the step's exchanges, which `DeviceReportOutput.fitted` keeps. The rate is
+    /// read before the classic test, which can't name one above 1000 Hz and so can't put it
+    /// back, and it goes back last. The rate is read again after `settle` seconds: a
+    /// DeathAdder V3 answered another rate right after a write.
+    static func pollingWithFasterCheck(_ channel: DeviceProbeChannel, settle: TimeInterval = 0.5) -> DeviceReport.StepRecord<DeviceReport.PollingData> {
+        let before = (try? DeviceProbe.readPollingRate(channel, usesPollingRate2: true).value) ?? 0
+        var record = polling(channel)
+        // No answer, or a rate that can't be written back: leave the newer command alone.
+        guard before != 0 else { return record }
+        // Refused or unanswered, the old rate still goes back below: a write can land without
+        // an answer, and the classic test may have moved the rate itself.
+        _ = try? DeviceProbe.writePollingRate(channel, hz: before == 8000 ? 4000 : 8000, usesPollingRate2: true)
+        Thread.sleep(forTimeInterval: settle)
+        _ = try? DeviceProbe.readPollingRate(channel, usesPollingRate2: true)
+        var restored = (try? DeviceProbe.writePollingRate(channel, hz: before, usesPollingRate2: true))?.confirmed ?? false
+        if !restored {
+            Thread.sleep(forTimeInterval: settle)
+            restored = (try? DeviceProbe.readPollingRate(channel, usesPollingRate2: true).value) == before
+        }
+        if !restored {
+            record.data?.restored = false
+            if record.outcome == .passed { record.outcome = .failed }
+            record.error = [record.error, "The polling rate wasn't put back to \(before) Hz."].compactMap { $0 }.joined(separator: " ")
+        }
+        return record
+    }
+
     /// Two checks a person can see. First every group that answered goes dark for `seconds`
     /// and comes back to its exact brightness. Then, if `restoreEffect` is given, the mouse
     /// turns red at full brightness for `seconds` and goes back to the effect each zone had,

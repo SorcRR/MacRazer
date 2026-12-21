@@ -1204,9 +1204,15 @@ final class DeviceTestModel: ObservableObject {
         }
     }
 
+    /// The polling step also tries a rate above 1000 Hz (`RazerDeviceInfo.testsPollingRate2`).
+    var testsFasterPolling: Bool { testedPID.map(RazerDevices.testsPollingRate2(pid:)) ?? false }
+
     func runPolling() async {
         let rate2 = testedPID.map(RazerDevices.usesPollingRate2(pid:)) ?? false
-        await run(\.polling) { DeviceTestSteps.polling($0, usesPollingRate2: rate2) }
+        let faster = testsFasterPolling
+        await run(\.polling) {
+            faster ? DeviceTestSteps.pollingWithFasterCheck($0) : DeviceTestSteps.polling($0, usesPollingRate2: rate2)
+        }
     }
 
     /// A light with effects but no brightness (the Pro Click V2 Vertical Edition) gets the

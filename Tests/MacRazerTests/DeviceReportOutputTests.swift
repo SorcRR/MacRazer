@@ -149,6 +149,22 @@ final class DeviceReportOutputTests: XCTestCase {
         XCTAssertEqual(squeezed.comment, "short")
     }
 
+    func testPollingKeepsItsNewerCommandWhenItsOtherEvidenceGoes() {
+        func exchange(_ id: UInt8) -> RecordingChannel.Exchange {
+            RecordingChannel.Exchange(commandClass: 0x00, commandId: id, transactionId: 0x1F, status: 0x02,
+                                      response: [0, 1, 0, 0, 0, 0, 0, 0], error: nil, milliseconds: 40)
+        }
+        var r = report(comment: "short")
+        r.polling.exchanges = [exchange(0xC0), exchange(0x85), exchange(0x05), exchange(0x40), exchange(0xC0)]
+        let fitted = DeviceReportOutput.fitted(r, maxBytes: DeviceReportOutput.size(r) - 1)
+        XCTAssertEqual(fitted.exchangesDropped, ["polling"])
+        XCTAssertEqual(fitted.polling.exchanges, [exchange(0xC0), exchange(0x40), exchange(0xC0)])
+
+        let squeezed = DeviceReportOutput.fitted(r, maxBytes: DeviceReportOutput.size(report(comment: "short")) + 100)
+        XCTAssertEqual(squeezed.polling.exchanges, [], "before the comment")
+        XCTAssertEqual(squeezed.comment, "short")
+    }
+
     func testEmailChecks() {
         for ok in ["", "  ", "a@b.co", "first.last+tag@sub.example.org"] {
             XCTAssertNil(DeviceReportOutput.emailProblem(ok), ok)
