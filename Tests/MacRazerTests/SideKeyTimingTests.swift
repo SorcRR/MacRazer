@@ -260,7 +260,7 @@ final class SideKeyTimingTests: XCTestCase {
         let recorder = SideKeyCheckRecorder()
         let early = tap(0x3A, true, stamp: ms(0), arrival: ms(0.2))
         XCTAssertFalse(recorder.allows(keyCode: 122), "F1 isn't on the list yet")
-        recorder.hold(early)
+        recorder.offer(early, keyCode: 122)
         recorder.edge(edge(0x3A, true, at: ms(0), arrival: ms(1.2)))
         XCTAssertEqual(recorder.snapshot.taps, [early])
         let data = SideKeyTiming.result(edges: recorder.snapshot.edges, taps: recorder.snapshot.taps, channels: [],
@@ -272,16 +272,16 @@ final class SideKeyTimingTests: XCTestCase {
     /// Held only for a moment, and only for a growing list. Never past the mouse's own keys.
     func testHeldKeysAreDroppedUnread() {
         let recorder = SideKeyCheckRecorder()
-        recorder.hold(tap(0x04, true, stamp: ms(0), arrival: ms(0)))
-        recorder.hold(tap(0x3A, true, stamp: ms(0), arrival: ms(0)))
+        recorder.offer(tap(0x04, true, stamp: ms(0), arrival: ms(0)), keyCode: 0)
+        recorder.offer(tap(0x3A, true, stamp: ms(0), arrival: ms(0)), keyCode: 122)
         recorder.edge(edge(0x3A, true, at: ms(150), arrival: ms(150)))
         recorder.edge(edge(0x04, true, at: ms(150), arrival: ms(150)))
         XCTAssertTrue(recorder.snapshot.taps.isEmpty, "both too old")
-        for i in 0..<40 { recorder.hold(tap(0x05, true, stamp: ms(200 + Double(i)), arrival: ms(200 + Double(i)))) }
+        for i in 0..<40 { recorder.offer(tap(0x05, true, stamp: ms(200 + Double(i)), arrival: ms(200 + Double(i))), keyCode: 11) }
         recorder.edge(edge(0x05, true, at: ms(240), arrival: ms(240)))
         XCTAssertEqual(recorder.snapshot.taps.count, SideKeyCheckRecorder.maxHeld)
         let fixed = SideKeyCheckRecorder(grows: false)
-        fixed.hold(tap(0x04, true, stamp: ms(0), arrival: ms(0)))
+        fixed.offer(tap(0x04, true, stamp: ms(0), arrival: ms(0)), keyCode: 0)
         fixed.edge(edge(0x04, true, at: ms(1), arrival: ms(1)))
         XCTAssertTrue(fixed.snapshot.taps.isEmpty)
     }
@@ -392,6 +392,22 @@ final class SideKeyTimingTests: XCTestCase {
         XCTAssertGreaterThan(keys.keysDropped ?? 0, 0)
         XCTAssertEqual(keys.keys.count + (keys.keysDropped ?? 0), 32)
         XCTAssertNil(fitted.comment, "the comment went first")
+    }
+
+    /// Another mouse's keys have no row: fitting keeps twelve of them, never none.
+    func testFittingKeepsAnotherMousesKeys() throws {
+        var data = DeviceTestModel.previewSideKeys
+        data.keys = (0..<32).map { i in
+            DeviceReport.SideKeysData.Key(order: i + 1, index: nil, usage: 0x04 + i, downs: 99, ups: 99, copies: 99, copyGapUs: 3999,
+                                          tapDowns: 99, tapUps: 99, matched: 99, tapFirst: 99,
+                                          stampUs: .init(min: -99999, mid: 99999, max: 99999),
+                                          arrivalUs: .init(min: -99999, mid: 99999, max: 99999), keyboardTypes: [40, 41])
+        }
+        data.model = .init(inTable: false)
+        let report = withSideKeys(data)
+        let fitted = DeviceReportOutput.fitted(report, maxBytes: 1000)
+        XCTAssertEqual(try XCTUnwrap(fitted.sideKeys).keys.count, 12)
+        XCTAssertEqual(fitted.sideKeys?.keysDropped, 20)
     }
 
     func testAPublicCopyNamesOnlyRazersApps() {

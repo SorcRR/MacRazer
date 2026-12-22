@@ -222,10 +222,15 @@ final class SideKeyCheckRecorder: @unchecked Sendable {
         }
     }
 
-    /// A tap event for a key not on the list yet: held a moment for a recorder that `grows`,
-    /// dropped by any other.
-    func hold(_ event: SideKeyTapEvent) {
+    /// A tap event: kept when its key is on the list, else held a moment for a recorder that
+    /// `grows` and dropped by any other. Decided under the same lock as `edge`, so a key that
+    /// joins the list meanwhile can't leave its event stranded in `held`.
+    func offer(_ event: SideKeyTapEvent, keyCode: Int) {
         lock.withLock {
+            if allowed.contains(keyCode) {
+                if state.taps.count < Self.maxTaps { state.taps.append(event) }
+                return
+            }
             guard grows else { return }
             prune(now: event.arrival)
             if held.count >= Self.maxHeld { held.removeFirst() }
@@ -313,7 +318,7 @@ final class SideKeyTestTap: @unchecked Sendable {
                 stamp: event.timestamp, arrival: MachTime.nowNanoseconds(),
                 keyboardType: Int(event.getIntegerValueField(.keyboardEventKeyboardType)),
                 postedBy: owner.postedBy(event))
-            if allowed { owner.recorder.tap(tapEvent) } else { owner.recorder.hold(tapEvent) }
+            owner.recorder.offer(tapEvent, keyCode: code)
         default: break
         }
         return Unmanaged.passUnretained(event)

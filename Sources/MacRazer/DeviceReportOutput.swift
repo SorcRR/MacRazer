@@ -110,13 +110,13 @@ enum DeviceReportOutput {
             r.comment = ReportComment.trimmed(comment, dropping: excess)
         }
         // Last, the side buttons part's lists, which a normal run keeps whole: other inputs and
-        // channels down to a few, then the keys outside the model's row, newest first, then the
-        // rest, down to as many as a row has.
+        // channels down to a few, then keys from the end, down to as many as a row has. A mouse
+        // in the table lists only its row's keys, so it keeps them all.
         while size(r) > maxBytes, var keys = r.sideKeys {
             if keys.other.count > 4 { keys.other.removeLast() }
             else if keys.keyboards.count > 2 { keys.keyboards.removeLast() }
-            else if let i = keys.keys.lastIndex(where: { $0.index == nil }) ?? (keys.keys.count > 12 ? keys.keys.indices.last : nil) {
-                keys.keys.remove(at: i)
+            else if keys.keys.count > SideKeys.numberRow.count {
+                keys.keys.removeLast()
                 keys.keysDropped = (keys.keysDropped ?? 0) + 1
             } else { break }
             r.sideKeys = keys
