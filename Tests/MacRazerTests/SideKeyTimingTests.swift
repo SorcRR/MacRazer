@@ -300,6 +300,29 @@ final class SideKeyTimingTests: XCTestCase {
         XCTAssertEqual(other.keys.map(\.order), [1, 2, 3, 4])
     }
 
+    /// A mouse whose tap stamps come 30 ms after its own: nothing matches in the 25 ms window,
+    /// but the spreads still say by how much.
+    func testAnOffsetPastTheWindowStillShowsInTheSpread() throws {
+        let data = run([press(0x1E, at: 0, tapLag: 30, stampOffset: 30_000), press(0x1F, at: 300, tapLag: 30, stampOffset: 30_000)])
+        let key = try XCTUnwrap(data.keys.first)
+        XCTAssertEqual(key.matched, 0)
+        XCTAssertEqual(key.stampUs?.min, 30_000)
+        XCTAssertEqual(data.unmatchedMouse, 2)
+        XCTAssertEqual(data.unmatchedTap, 2)
+    }
+
+    /// A key outside the row on a mouse in the table is only in `model.extra`: it isn't
+    /// counted as a press the tap missed, and an app that posted it isn't named.
+    func testAKeyOutsideTheRowLeavesTheCountsAlone() {
+        let (edges, _) = press(0x04, at: 400)
+        let data = run([press(0x1E, at: 0)], extraEdges: edges,
+                       extraTaps: [tap(0x1F, true, stamp: ms(800), arrival: ms(800), postedBy: "Typer"),
+                                   tap(0x1E, true, stamp: ms(900), arrival: ms(900), postedBy: "Razer Synapse")])
+        XCTAssertEqual(data.unmatchedMouse, 0)
+        XCTAssertEqual(data.model?.extra, 1)
+        XCTAssertEqual(data.posted, ["Razer Synapse"], "only for a key the mouse sent")
+    }
+
     func testTheListenersScope() {
         let keys = SideKeyScope.keys(Set(SideKeys.numberRow.map(\.usage)))
         XCTAssertTrue(keys.passes(page: 0x07, usage: 0x1E))
@@ -365,9 +388,9 @@ final class SideKeyTimingTests: XCTestCase {
         XCTAssertLessThan(block.count, 4096)
     }
 
-    /// Thirty-two keys with every field: a report that is still too big once every exchange
-    /// and the comment are gone sheds the keys outside the row first, and fits.
-    func testFittingShedsExtraKeysLast() throws {
+    /// Thirty-two keys with every field: a report too big once every exchange is gone sheds
+    /// the extra keys before the person's comment, and fits.
+    func testFittingShedsExtraKeysBeforeTheComment() throws {
         var data = DeviceTestModel.previewSideKeys
         data.keys += (0..<20).map { i in
             DeviceReport.SideKeysData.Key(order: 13 + i, index: nil, usage: 0x04 + i, downs: 99, ups: 99, copies: 99, copyGapUs: 3999,
@@ -385,6 +408,7 @@ final class SideKeyTimingTests: XCTestCase {
         rowOnly.sideKeys?.keysDropped = 20
         rowOnly.sideKeys?.other = Array(data.other.prefix(4))
         rowOnly.sideKeys?.keyboards = Array(data.keyboards.prefix(2))
+        rowOnly.comment = report.comment
         let limit = DeviceReportOutput.size(DeviceReportOutput.fitted(rowOnly, maxBytes: .max)) + 100
         let fitted = DeviceReportOutput.fitted(report, maxBytes: limit)
         XCTAssertLessThanOrEqual(DeviceReportOutput.size(fitted), limit)
@@ -392,7 +416,7 @@ final class SideKeyTimingTests: XCTestCase {
         XCTAssertEqual(keys.keys.filter { $0.index != nil }.count, 12, "the row's keys stay")
         XCTAssertGreaterThan(keys.keysDropped ?? 0, 0)
         XCTAssertEqual(keys.keys.count + (keys.keysDropped ?? 0), 32)
-        XCTAssertNil(fitted.comment, "the comment went first")
+        XCTAssertEqual(fitted.comment, "Short.", "the comment stays")
     }
 
     /// Another mouse's keys have no row: fitting keeps twelve of them, never none.

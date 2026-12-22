@@ -35,6 +35,8 @@ enum SideKeyTiming {
     static let maxOther = 16
     static let maxKeyboards = 8
     static let maxPosted = 8
+    /// How far apart a press the window missed may be and still show in the spreads.
+    static let wideWindow: UInt64 = 500_000_000
 
     static func result(edges: [SideKeyEdge], taps: [SideKeyTapEvent], channels: [SideKeyChannel],
                        interfaces: [DeviceProbe.Interface], productID: Int,
@@ -57,7 +59,10 @@ enum SideKeyTiming {
         var pending: [(usage: Int, at: UInt64?, arrival: UInt64)] = []
         var units: Set<EventTimestamp.Unit> = []
         var unusable = 0
-        var posted: [String] = []
+        /// Apps that posted a key, with the key: named only for keys the mouse sent.
+        var postedBy: [(app: String, usage: Int)] = []
+        /// The mouse's recorded downs no tap down claimed yet, per usage.
+        var openDowns: [Int: [(at: UInt64, arrival: UInt64)]] = [:]
 
         enum Item { case edge(SideKeyEdge), tap(SideKeyTapEvent) }
         func arrival(_ item: Item) -> UInt64 {
@@ -96,6 +101,7 @@ enum SideKeyTiming {
                     if edge.isDown {
                         stats[edge.usage]!.downs += 1
                         downArrival[RecordKey(edge.usage, edge.at, edge.source)] = edge.arrival
+                        openDowns[edge.usage, default: []].append((edge.at, edge.arrival))
                     } else {
                         stats[edge.usage]!.ups += 1
                         mouseUps[edge.usage, default: []].append(edge.at)
@@ -110,7 +116,7 @@ enum SideKeyTiming {
                 }
             case .tap(let tap):
                 if let app = tap.postedBy {
-                    if !posted.contains(app), posted.count < maxPosted { posted.append(app) }
+                    postedBy.append((app, tap.usage))
                     continue
                 }
                 let reading = EventTimestamp.read(tap.stamp, now: tap.arrival, numer: numer, denom: denom)
@@ -121,6 +127,9 @@ enum SideKeyTiming {
                     if tap.isRepeat { continue }
                     if verdict == .swallowAndFire, let claim = matcher.lastClaim, let at {
                         stats[tap.usage]?.matched += 1
+                        if let i = openDowns[claim.key]?.firstIndex(where: { $0.at == claim.at }) {
+                            openDowns[claim.key]?.remove(at: i)
+                        }
                         stats[tap.usage]?.pair(tapAt: at, tapArrival: tap.arrival, at: claim.at,
                                                arrival: downArrival[RecordKey(claim.key, claim.at, claim.source)] ?? tap.arrival)
                         if tap.keyboardType != 0 { stats[tap.usage]?.keyboardTypes.insert(tap.keyboardType) }
@@ -145,13 +154,33 @@ enum SideKeyTiming {
         // send its keys under the mouse's product id. Another mouse: every key, by usage, so the
         // order keys were typed in isn't kept.
         let listed = model.map { row in order.filter { row.key(usage: $0) != nil } } ?? order.sorted()
+        let listedSet = Set(listed)
+
+        // Presses the window missed: a tap down and a record of the same key still apart, up to
+        // `wideWindow`, go into the spreads anyway, so a mouse whose offset is past the window
+        // shows by how much. They stay unmatched.
+        for tap in pending where listedSet.contains(tap.usage) {
+            guard let at = tap.at, var downs = openDowns[tap.usage],
+                  let i = downs.indices.min(by: { distance(downs[$0].at, at) < distance(downs[$1].at, at) }),
+                  distance(downs[i].at, at) <= wideWindow else { continue }
+            stats[tap.usage]?.pair(tapAt: at, tapArrival: tap.arrival, at: downs[i].at, arrival: downs[i].arrival)
+            downs.remove(at: i)
+            openDowns[tap.usage] = downs
+        }
+
         data.keys = listed.enumerated().map { i, usage in
             stats[usage]!.entry(order: i + 1, usage: usage, index: model?.key(usage: usage)?.index)
         }
         data.other = other
-        data.posted = posted
-        data.unmatchedTap = pending.count
-        data.unmatchedMouse = matcher.counters.unmatchedRecords + matcher.unclaimedDowns
+        // Only for keys the mouse sent: an app typing other keys is none of the check's business.
+        for (app, usage) in postedBy where listedSet.contains(usage) && !data.posted.contains(app) && data.posted.count < maxPosted {
+            data.posted.append(app)
+        }
+        // Counted only for keys the tap could pair: a listed key, or one the mouse never sent.
+        // A key the mouse sent but that isn't listed (outside a table row, past `maxKeys`) is
+        // only in `model.extra`.
+        data.unmatchedTap = pending.filter { listedSet.contains($0.usage) || stats[$0.usage] == nil }.count
+        data.unmatchedMouse = data.keys.reduce(0) { $0 + max(0, $1.downs - $1.matched - $1.tapFirst) }
         if !taps.isEmpty {
             data.clock?.stamps = unusable > 0 && units.isEmpty ? "unusable"
                 : units.count > 1 || (unusable > 0 && !units.isEmpty) ? "mixed"

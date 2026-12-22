@@ -73,8 +73,8 @@ enum DeviceReportOutput {
     /// few KB and comes back untouched. A long one sheds per-command evidence first, a step at
     /// a time, Identify's last since it shows which ids answered, and Lighting's effect reads
     /// and Polling's newer command after all of them (`isEffectRead`, `isPollingRate2`); then the end of the DPI
-    /// button check's messages; then, only if that isn't enough, the end of the comment, which
-    /// can be 2000 emoji of many bytes each; and last, the side buttons part's extra entries.
+    /// button check's messages; then the side buttons part's extra entries; then, only if that
+    /// isn't enough, the end of the comment, which can be 2000 emoji of many bytes each.
     static func fitted(_ report: DeviceReport, maxBytes: Int = maxReportBytes) -> DeviceReport {
         var r = report
         let evidence: [(String, WritableKeyPath<DeviceReport, [RecordingChannel.Exchange]>)] = [
@@ -103,15 +103,10 @@ enum DeviceReportOutput {
             phase.eventsDropped = (phase.eventsDropped ?? 0) + cut
             r.dpiButton?.driver = phase
         }
-        // One trim fits, since it measures the comment as the encoder writes it (see
-        // `ReportComment`). The loop is only a guard in case that measurement and the
-        // report's encoding ever disagree.
-        while case let excess = size(r) - maxBytes, excess > 0, let comment = r.comment, !comment.isEmpty {
-            r.comment = ReportComment.trimmed(comment, dropping: excess)
-        }
-        // Last, the side buttons part's lists, which a normal run keeps whole: other inputs and
-        // channels down to a few, then keys from the end, down to as many as a row has. A mouse
-        // in the table lists only its row's keys, so it keeps them all.
+        // Then the side buttons part's lists, which a normal run keeps whole, before the
+        // person's own words: other inputs and channels down to a few, then keys from the end,
+        // down to as many as a row has. A mouse in the table lists only its row's keys, so it
+        // keeps them all.
         while size(r) > maxBytes, var keys = r.sideKeys {
             if keys.other.count > 4 { keys.other.removeLast() }
             else if keys.keyboards.count > 2 { keys.keyboards.removeLast() }
@@ -120,6 +115,12 @@ enum DeviceReportOutput {
                 keys.keysDropped = (keys.keysDropped ?? 0) + 1
             } else { break }
             r.sideKeys = keys
+        }
+        // One trim fits, since it measures the comment as the encoder writes it (see
+        // `ReportComment`). The loop is only a guard in case that measurement and the
+        // report's encoding ever disagree.
+        while case let excess = size(r) - maxBytes, excess > 0, let comment = r.comment, !comment.isEmpty {
+            r.comment = ReportComment.trimmed(comment, dropping: excess)
         }
         return r
     }
