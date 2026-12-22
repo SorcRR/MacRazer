@@ -12,8 +12,14 @@ import AppKit
 /// - `naga-seize`: the seize works too.
 /// - `naga-stuck`: the mouse won't take its own block back, so the put-back fails.
 /// - `naga-nokeys`: no entry types 1.
+/// - `naga-v2`: a Naga V2 HyperSpeed over Bluetooth, for the side buttons part alone.
+///
+/// In the side buttons part, every scenario takes the keys 1 to 0, minus and equals in the
+/// test window as side buttons 1 to 12 (`sideKeyPresses`).
 final class SideKeypadMock: @unchecked Sendable {
-    enum Scenario: String { case naga, seize = "naga-seize", stuck = "naga-stuck", noKeys = "naga-nokeys" }
+    enum Scenario: String {
+        case naga, seize = "naga-seize", stuck = "naga-stuck", noKeys = "naga-nokeys", v2 = "naga-v2"
+    }
 
     let scenario: Scenario
     private let mouse: MockTableMouse
@@ -30,6 +36,11 @@ final class SideKeypadMock: @unchecked Sendable {
     }()
 
     static let productID = 0x008F
+    /// The Naga V2 HyperSpeed over Bluetooth, for `naga-v2`.
+    static let v2ProductID = 0x00B5
+
+    /// The product the test opens on.
+    var testedProductID: Int { scenario == .v2 ? Self.v2ProductID : Self.productID }
 
     init(_ scenario: Scenario) {
         self.scenario = scenario
@@ -61,6 +72,36 @@ final class SideKeypadMock: @unchecked Sendable {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard event.keyCode == 0x12, !event.isARepeat else { return event }
             MainActor.assumeIsolated { onPress() }
+            return nil
+        }
+    }
+}
+
+extension SideKeypadMock {
+    /// For the side buttons part: each press and release of a number row key in the test
+    /// window reaches `recorder` as the pretend mouse's edge, twice as over Bluetooth, and as
+    /// the tap's event a moment later. The key is swallowed, so nothing gets typed. Needs no
+    /// permission. Remove it with `NSEvent.removeMonitor`.
+    @MainActor func sideKeyPresses(_ recorder: SideKeyCheckRecorder, heard: @escaping (SideKeyEdge) -> Void) -> Any? {
+        recorder.device(.added(.init(source: 1, transport: "Bluetooth Low Energy", usagePage: 1, usage: 6,
+                                     maxInputReportSize: 9, maxFeatureReportSize: 0, keyElements: 12, reportIDs: [6])))
+        recorder.device(.added(.init(source: 2, transport: "Bluetooth Low Energy", usagePage: 1, usage: 2,
+                                     maxInputReportSize: 9, maxFeatureReportSize: 0, keyElements: 12, reportIDs: [6])))
+        return NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+            guard let key = SideKeys.numberRow.first(where: { $0.keyCode == Int(event.keyCode) }) else { return event }
+            let isDown = event.type == .keyDown
+            let stamp = event.cgEvent?.timestamp ?? MachTime.nowNanoseconds()
+            let now = MachTime.nowNanoseconds()
+            if !event.isARepeat {
+                for source in 1...2 {
+                    let edge = SideKeyEdge(page: 0x07, usage: key.usage, isDown: isDown, at: stamp + UInt64(source - 1) * 400_000,
+                                           arrival: now - 600_000 + UInt64(source - 1) * 100_000, source: source, repeated: false)
+                    recorder.edge(edge)
+                    heard(edge)
+                }
+            }
+            recorder.tap(SideKeyTapEvent(usage: key.usage, isDown: isDown, isRepeat: event.isARepeat, stamp: stamp,
+                                         arrival: now, keyboardType: 40, postedBy: nil))
             return nil
         }
     }

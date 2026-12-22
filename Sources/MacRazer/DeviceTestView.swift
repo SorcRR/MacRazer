@@ -350,55 +350,184 @@ struct DeviceTestView: View {
 
     private var sideKeypad: some View {
         VStack(alignment: .leading, spacing: 10) {
-            stepTitle("Side keypad", changes: true)
-            switch model.sideKeypadPhase {
-            case .seized, .listening:
-                card {
-                    VStack(alignment: .leading, spacing: 10) {
-                        pressRow(model.sideKeypadPhase == .seized ? "Press side button 1 once." : "Press side button 1 once more.",
-                                 done: model.sideKeypadHeard)
-                        Text(model.sideKeypadHeard ? "Heard it. One moment…" : "Listening…")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(model.sideKeypadHeard ? Color.razerGreenText : Color.secondary)
-                    }
+            if model.sideKeypadPhase == .idle {
+                stepTitle("Side keypad", changes: false)
+                if model.report.map(DeviceTestSteps.offersSideKeysCheck) == true { sideKeys }
+                // The keypad memory part, on a cable or dongle, with its own Start. Hidden
+                // only while the side buttons part listens.
+                if model.report.map(DeviceTestSteps.offersSideKeypadCheck) == true, model.sideKeysPhase == .idle {
+                    keypadMemory
                 }
-                if model.sideKeypadMock != nil {
-                    reportWarning("Pretend Naga: press 1 on your keyboard for side button 1.")
-                }
-                reportNote(model.sideKeypadPhase == .seized
-                           ? "If a 1 gets typed somewhere, that's fine. It's part of what this finds out."
-                           : "Button 1 types F16 to F19 for a moment. MacRazer puts it back straight after.")
-            case .writing:
-                reportRunning("Changing side button 1 for a moment…")
-            case .restoring:
-                reportRunning("Putting side button 1 back…")
-            case .idle:
-                if let data = model.report?.sideKeypad {
-                    card {
-                        VStack(alignment: .leading, spacing: 8) {
-                            reportRow("Holding the keypad", Self.sideKeypadSeizeSummary(data),
-                                      color: data.seizedHeard == true && data.seizedReachedMac == false ? .razerGreenText : .secondary)
-                            reportRow("Changing the button", Self.sideKeypadWriteSummary(data),
-                                      color: data.standInHeard ? .razerGreenText : .secondary)
-                            if let restored = data.restored {
-                                reportRow("Put back", restored ? "Yes" : "Not yet", color: restored ? .razerGreenText : .batteryMid)
+            } else {
+                stepTitle("Side keypad", changes: true)
+                keypadMemory
+            }
+        }
+    }
+
+    /// The side buttons part: press each side button once, MacRazer times them.
+    @ViewBuilder private var sideKeys: some View {
+        if model.sideKeysPhase == .listening {
+            card {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Press each side button once, in order. Leave the keyboard alone until you press Done.")
+                        .font(.system(size: 13, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                    let total = model.report.flatMap { SideKeys.model(productID: $0.device.productID) }?.keys.count
+                    Text(Self.sideKeysCount(heard: model.sideKeysHeard.count, of: total))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(model.sideKeysHeard.isEmpty ? Color.secondary : Color.razerGreenText)
+                    if !model.sideKeysHeard.isEmpty {
+                        FlowLayout(spacing: 6) {
+                            ForEach(Array(model.sideKeysHeard.indices), id: \.self) { i in
+                                chip(Self.ordinal(i + 1), color: .razerGreen)
                             }
                         }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("\(model.sideKeysHeard.count) heard")
                     }
-                } else {
-                    reportNote("This finds out how MacRazer could remap your side keypad. It has two parts, and each asks you to press side button 1 once.")
-                    card {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("1. MacRazer tries to take the keypad for itself. Nothing on the mouse changes.")
-                            Text("2. MacRazer sets side button 1 to a spare key (F16 to F19) in the mouse's memory, listens while you press it, then puts it back and checks.")
-                        }
-                        .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
-                    }
-                    reportNote("If MacRazer quits before putting it back, it puts it back the next time it runs with this mouse plugged in. Rather not? Press Skip.")
                 }
             }
-            if model.sideKeypadPhase == .idle, let problem = model.sideKeypadProblem { reportWarning(problem) }
+            if model.sideKeypadMock != nil {
+                reportWarning("Pretend mouse: the keys 1 to 0, minus and equals are its side buttons.")
+            }
+            reportNote(Self.sideKeysPrivacy(inTable: model.report.map { SideKeys.verifiedModel(productID: $0.device.productID) != nil } ?? true))
+        } else if let data = model.report?.sideKeys {
+            card {
+                VStack(alignment: .leading, spacing: 8) {
+                    reportRow("Side buttons heard", Self.sideKeysHeardSummary(data), color: data.keys.isEmpty ? .secondary : .razerGreenText)
+                    reportRow("Told from the keyboard", Self.sideKeysMatchSummary(data),
+                              color: !data.keys.isEmpty && data.matched == data.mouseDowns ? .razerGreenText : .secondary)
+                    if let problem = Self.sideKeysProblemText(data) {
+                        Text(problem).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if model.offersSideKeysCheck { RerunButton("Try again") { model.startSideKeysCheck() } }
+                }
+            }
+        } else {
+            reportNote("This finds out whether MacRazer can tell your side buttons from your keyboard. Nothing on the mouse changes.")
+            card {
+                Text("Press Start, then press each side button once, in order. Then press Done.")
+                    .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+            }
+            reportNote(Self.sideKeysPrivacy(inTable: model.report.map { SideKeys.verifiedModel(productID: $0.device.productID) != nil } ?? true))
         }
+        if model.sideKeysPhase == .idle, let problem = model.sideKeysProblem { reportWarning(problem) }
+    }
+
+    /// What the part records. A mouse outside the table has every key it sends listed, and a
+    /// keyboard sharing its receiver can show up as the mouse, so that one says so.
+    nonisolated static func sideKeysPrivacy(inTable: Bool) -> String {
+        inTable
+            ? "MacRazer listens to the side buttons and times them against what macOS sees. It doesn't record anything you type on your keyboard."
+            : "MacRazer listens to the side buttons and times them against what macOS sees. It notes which keys your mouse sends. A keyboard that shares the mouse's receiver can look like the mouse, so leave it alone until you press Done."
+    }
+
+    /// "1st", "2nd", "3rd", "4th", ... "11th", "12th", "13th", "21st".
+    nonisolated static func ordinal(_ n: Int) -> String {
+        let suffix: String
+        switch (n % 10, n % 100) {
+        case (_, 11...13): suffix = "th"
+        case (1, _): suffix = "st"
+        case (2, _): suffix = "nd"
+        case (3, _): suffix = "rd"
+        default: suffix = "th"
+        }
+        return "\(n)\(suffix)"
+    }
+
+    /// While it listens: "Listening…", "3 heard", or "3 of 12 heard" for a model with a row.
+    nonisolated static func sideKeysCount(heard: Int, of total: Int?) -> String {
+        guard heard > 0 else { return "Listening…" }
+        return total.map { "\(heard) of \($0) heard" } ?? "\(heard) heard"
+    }
+
+    nonisolated static func sideKeysHeardSummary(_ data: DeviceReport.SideKeysData) -> String {
+        if data.keys.isEmpty { return data.other.isEmpty ? "None" : "None that type keys" }
+        if let model = data.model, model.inTable, let total = model.rowKeys, let heard = model.rowHeard {
+            return "\(heard) of \(total)" + ((model.extra ?? 0) > 0 ? ", and \(model.extra ?? 0) other" : "")
+        }
+        return data.keys.count == 1 ? "1 key" : "\(data.keys.count) keys"
+    }
+
+    nonisolated static func sideKeysMatchSummary(_ data: DeviceReport.SideKeysData) -> String {
+        guard !data.keys.isEmpty else { return "Nothing to check" }
+        guard data.permissions.tap else { return "Couldn't check" }
+        let downs = data.mouseDowns
+        if data.matched == downs { return downs == 1 ? "Yes" : "Yes, all \(downs) presses" }
+        return "\(data.matched) of \(downs) presses"
+    }
+
+    /// One line on what got in the way, or nil.
+    nonisolated static func sideKeysProblemText(_ data: DeviceReport.SideKeysData) -> String? {
+        if data.secureInput?.atStart == true || data.secureInput?.atEnd == true {
+            return "A password field had the keyboard, so macOS kept the keys from MacRazer. That's in the report."
+        }
+        if !data.permissions.tap { return "MacRazer couldn't watch the keys macOS gets. That's in the report." }
+        if data.keys.isEmpty, !data.other.isEmpty {
+            return "Your side buttons send something other than keys. That's useful to know, and it's in the report."
+        }
+        if data.keys.isEmpty { return "Nothing came from the side buttons. If you pressed them, that's useful to know too." }
+        return nil
+    }
+
+    /// The keypad memory part, as it was: hold the keypad's channel, then a stand-in key.
+    @ViewBuilder private var keypadMemory: some View {
+        switch model.sideKeypadPhase {
+        case .seized, .listening:
+            card {
+                VStack(alignment: .leading, spacing: 10) {
+                    pressRow(model.sideKeypadPhase == .seized ? "Press side button 1 once." : "Press side button 1 once more.",
+                             done: model.sideKeypadHeard)
+                    Text(model.sideKeypadHeard ? "Heard it. One moment…" : "Listening…")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(model.sideKeypadHeard ? Color.razerGreenText : Color.secondary)
+                }
+            }
+            if model.sideKeypadMock != nil {
+                reportWarning("Pretend Naga: press 1 on your keyboard for side button 1.")
+            }
+            reportNote(model.sideKeypadPhase == .seized
+                       ? "If a 1 gets typed somewhere, that's fine. It's part of what this finds out."
+                       : "Button 1 types F16 to F19 for a moment. MacRazer puts it back straight after.")
+        case .writing:
+            reportRunning("Changing side button 1 for a moment…")
+        case .restoring:
+            reportRunning("Putting side button 1 back…")
+        case .idle:
+            if let data = model.report?.sideKeypad {
+                card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        reportRow("Holding the keypad", Self.sideKeypadSeizeSummary(data),
+                                  color: data.seizedHeard == true && data.seizedReachedMac == false ? .razerGreenText : .secondary)
+                        reportRow("Changing the button", Self.sideKeypadWriteSummary(data),
+                                  color: data.standInHeard ? .razerGreenText : .secondary)
+                        if let restored = data.restored {
+                            reportRow("Put back", restored ? "Yes" : "Not yet", color: restored ? .razerGreenText : .batteryMid)
+                        }
+                    }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Text("Keypad memory").font(.system(size: 13, weight: .semibold))
+                    tag("Changes, then puts back", color: .batteryMid)
+                }
+                reportNote("This finds out how MacRazer could remap your side keypad another way. It has two parts, and each asks you to press side button 1 once.")
+                card {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("1. MacRazer tries to take the keypad for itself. Nothing on the mouse changes.")
+                        Text("2. MacRazer sets side button 1 to a spare key (F16 to F19) in the mouse's memory, listens while you press it, then puts it back and checks.")
+                    }
+                    .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                }
+                reportNote("If MacRazer quits before putting it back, it puts it back the next time it runs with this mouse plugged in. Rather not? Just leave it out.")
+                // Without the side buttons part, the footer's Start is this one.
+                if model.report.map(DeviceTestSteps.offersSideKeysCheck) == true {
+                    Button { model.startSideKeypadCheck() } label: { startLabel("Start the keypad check") }
+                        .disabled(!model.offersSideKeypadCheck)
+                }
+            }
+        }
+        if model.sideKeypadPhase == .idle, let problem = model.sideKeypadProblem { reportWarning(problem) }
     }
 
     nonisolated static func sideKeypadSeizeSummary(_ data: DeviceReport.SideKeypadData) -> String {
@@ -1014,7 +1143,14 @@ struct DeviceTestView: View {
         case .sideKeypad where model.sideKeypadPhase == .seized || model.sideKeypadPhase == .listening:
             // No Return shortcut: the side buttons type keys.
             Button("Done") { model.finishSideKeypadListening() }
-        case .sideKeypad where model.report?.sideKeypad == nil:
+        case .sideKeypad where model.sideKeysPhase == .listening:
+            // No Return shortcut here either.
+            Button("Done") { model.finishSideKeysCheck() }.buttonStyle(RazerProminentButtonStyle())
+        case .sideKeypad where model.report.map(DeviceTestSteps.offersSideKeysCheck) == true && model.report?.sideKeys == nil:
+            Button("Skip") { model.next() }.disabled(model.running)
+            Button { model.startSideKeysCheck() } label: { startLabel("Start") }.disabled(!model.offersSideKeysCheck)
+                .buttonStyle(RazerProminentButtonStyle())
+        case .sideKeypad where model.report.map(DeviceTestSteps.offersSideKeysCheck) != true && model.report?.sideKeypad == nil:
             Button("Skip") { model.next() }.disabled(model.running)
             Button { model.startSideKeypadCheck() } label: { startLabel("Start") }.disabled(!model.offersSideKeypadCheck)
                 .buttonStyle(RazerProminentButtonStyle())

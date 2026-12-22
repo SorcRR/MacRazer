@@ -36,14 +36,17 @@ final class DeviceTestFlowTests: XCTestCase {
         XCTAssertEqual(DeviceTestFlow.next(from: .bluetooth), .dpiButton)
         XCTAssertEqual(DeviceTestFlow.next(from: .dpiButton), .buttons)
         XCTAssertEqual(DeviceTestFlow.next(from: .bluetooth, skipping: [.dpiButton]), .buttons)
-        // The side keypad check is USB only: the Bluetooth test always skips it.
+        // Over Bluetooth the side keypad step is only for a mouse its side buttons part is for.
         XCTAssertEqual(DeviceTestFlow.next(from: .buttons, skipping: [.sideKeypad]), .review)
         XCTAssertNil(DeviceTestFlow.back(from: .bluetooth, identifyRan: false, bluetooth: true))
         XCTAssertEqual(DeviceTestFlow.back(from: .buttons, identifyRan: false, bluetooth: true), .dpiButton)
         XCTAssertEqual(DeviceTestFlow.back(from: .dpiButton, identifyRan: false, bluetooth: true), .bluetooth)
         XCTAssertEqual(DeviceTestFlow.back(from: .buttons, identifyRan: false, bluetooth: true, skipping: [.dpiButton]), .bluetooth)
-        XCTAssertEqual(DeviceTestFlow.back(from: .review, identifyRan: false, bluetooth: true), .buttons)
-        XCTAssertEqual(DeviceTestFlow.back(from: .review, identifyRan: false, bluetooth: true, skipping: []), .buttons)
+        // The side keypad step's side buttons part runs over Bluetooth too. Without it, Back
+        // passes over it to the buttons.
+        XCTAssertEqual(DeviceTestFlow.back(from: .review, identifyRan: false, bluetooth: true), .sideKeypad)
+        XCTAssertEqual(DeviceTestFlow.back(from: .review, identifyRan: false, bluetooth: true, skipping: []), .sideKeypad)
+        XCTAssertEqual(DeviceTestFlow.back(from: .review, identifyRan: false, bluetooth: true, skipping: [.sideKeypad]), .buttons)
     }
 
     // MARK: Testing only what's missing

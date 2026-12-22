@@ -41,6 +41,25 @@ enum DeviceReportOutput {
             software.otherApps = others == 0 ? nil : others
             copy.software = software
         }
+        if var sideKeys = copy.sideKeys {
+            // Keys listed by usage (a mouse outside the table, or a link not yet verified) may
+            // include a keyboard sharing the receiver: only counts and timing go public.
+            if SideKeys.verifiedModel(productID: report.device.productID) == nil {
+                for i in sideKeys.keys.indices {
+                    // The side button number names the key as surely as the usage does.
+                    sideKeys.keys[i].usage = 0
+                    sideKeys.keys[i].index = nil
+                    sideKeys.keys[i].keyboardTypes = nil
+                }
+            }
+            // Keyboard keys among the other inputs (a modifier, Print Screen) are never named
+            // in public, whatever the link.
+            sideKeys.other.removeAll { $0.hasPrefix(String(format: "%02x:", kHIDPage_KeyboardOrKeypad)) }
+            var posted: [String] = []
+            for app in sideKeys.posted.map({ razer($0) ? $0 : anotherApp }) where !posted.contains(app) { posted.append(app) }
+            sideKeys.posted = posted
+            copy.sideKeys = sideKeys
+        }
         if var data = copy.buttons.data, let keys = data.keys {
             var kept: [DeviceReport.KeyPress] = []
             for var key in keys {
@@ -67,8 +86,8 @@ enum DeviceReportOutput {
     /// few KB and comes back untouched. A long one sheds per-command evidence first, a step at
     /// a time, Identify's last since it shows which ids answered, and Lighting's effect reads
     /// and Polling's newer command after all of them (`isEffectRead`, `isPollingRate2`); then the end of the DPI
-    /// button check's messages; then, only if that isn't enough, the end of the comment, which
-    /// can be 2000 emoji of many bytes each.
+    /// button check's messages; then the side buttons part's extra entries; then, only if that
+    /// isn't enough, the end of the comment, which can be 2000 emoji of many bytes each.
     static func fitted(_ report: DeviceReport, maxBytes: Int = maxReportBytes) -> DeviceReport {
         var r = report
         let evidence: [(String, WritableKeyPath<DeviceReport, [RecordingChannel.Exchange]>)] = [
@@ -96,6 +115,19 @@ enum DeviceReportOutput {
             phase.events.removeLast(cut)
             phase.eventsDropped = (phase.eventsDropped ?? 0) + cut
             r.dpiButton?.driver = phase
+        }
+        // Then the side buttons part's lists, which a normal run keeps whole, before the
+        // person's own words: other inputs and channels down to a few, then keys outside a row
+        // from the end, then any key from the end, down to as many as a row has.
+        while size(r) > maxBytes, var keys = r.sideKeys {
+            if keys.other.count > 4 { keys.other.removeLast() }
+            else if keys.keyboards.count > 2 { keys.keyboards.removeLast() }
+            else if keys.keys.count > SideKeys.numberRow.count {
+                // A list by usage puts the row's keys after the letters: keys outside the row go first.
+                keys.keys.remove(at: keys.keys.lastIndex { $0.index == nil } ?? keys.keys.count - 1)
+                keys.keysDropped = (keys.keysDropped ?? 0) + 1
+            } else { break }
+            r.sideKeys = keys
         }
         // One trim fits, since it measures the comment as the encoder writes it (see
         // `ReportComment`). The loop is only a guard in case that measurement and the
@@ -199,6 +231,7 @@ enum DeviceReportOutput {
         let changes = buttonStepChanges(report.buttons.data?.events ?? [])
         if !changes.isEmpty { lines.append("Changed during the button step: " + changes.joined(separator: ", ")) }
         lines += dpiButtonLines(report.dpiButton)
+        lines += sideKeysLines(report.sideKeys)
         lines += sideKeypadLines(report.sideKeypad)
         if withComment, let comment = report.comment, !comment.isEmpty {
             lines.append("\n> " + comment.replacingOccurrences(of: "\n", with: "\n> "))
@@ -229,6 +262,62 @@ enum DeviceReportOutput {
         if driver.linkDropped { parts.append("Bluetooth dropped") }
         if data.restored == false { parts.append("normal mode not confirmed afterwards") }
         return ["DPI buttons, driver mode: " + parts.joined(separator: "; ")]
+    }
+
+    /// Up to four lines for the side buttons check: what was heard and on which channels, how
+    /// the timing went, other keys and inputs from the mouse, and what got in the way. The
+    /// Worker's report email words them the same way.
+    static func sideKeysLines(_ data: DeviceReport.SideKeysData?) -> [String] {
+        guard let data else { return [] }
+        var heard: String
+        if let model = data.model, model.inTable, let total = model.rowKeys, let got = model.rowHeard {
+            heard = "\(got) of \(total) heard"
+            if let extra = model.extra, extra > 0 { heard += extra == 1 ? ", 1 other key" : ", \(extra) other keys" }
+        } else {
+            heard = data.keys.count == 1 ? "1 key heard" : "\(data.keys.count) keys heard"
+        }
+        if !data.keyboards.isEmpty {
+            let links = Array(Set(data.keyboards.compactMap(\.transport))).sorted()
+            heard += "; \(data.keyboards.count) keyboard channel" + (data.keyboards.count == 1 ? "" : "s")
+                + (links.isEmpty ? "" : " (" + links.joined(separator: ", ") + ")")
+        }
+        if data.copies > 0 { heard += "; copies dropped \(data.copies)" }
+        var lines = ["Side buttons: " + heard]
+
+        if !data.keys.isEmpty, data.permissions.tap {
+            var timing = ["matched \(data.matched) of \(data.mouseDowns)"]
+            let stamps = data.keys.compactMap(\.stampUs), arrivals = data.keys.compactMap(\.arrivalUs)
+            if let low = stamps.map(\.min).min(), let high = stamps.map(\.max).max() {
+                timing.append("stamps differ \(low) to \(high) us")
+            }
+            if let low = arrivals.map(\.min).min(), let high = arrivals.map(\.max).max() {
+                timing.append("the tap came \(low) to \(high) us after the mouse")
+            }
+            timing.append("tap first \(data.tapFirst) " + (data.tapFirst == 1 ? "time" : "times"))
+            if data.unmatchedMouse > 0 { timing.append("\(data.unmatchedMouse) from the mouse never seen by the tap") }
+            if data.unmatchedTap > 0 { timing.append("\(data.unmatchedTap) seen by the tap but not from the mouse") }
+            if let stamps = data.clock?.stamps { timing.append("event stamps read as \(stamps)") }
+            lines.append("Side buttons, timing: " + timing.joined(separator: "; "))
+        }
+
+        // A public copy has a list by usage stripped to 0 (`publicCopy`): nothing to name.
+        let outside = data.keys.filter { $0.index == nil && $0.usage != 0 }.map { String(format: "07:%02x", $0.usage) }
+        if data.model?.inTable == true, !outside.isEmpty || !data.other.isEmpty {
+            lines.append("Side buttons, other keys from the mouse: " + (outside + data.other).joined(separator: ", "))
+        } else if !data.other.isEmpty {
+            lines.append("Side buttons, other inputs from the mouse: " + data.other.joined(separator: ", "))
+        }
+
+        var problems: [String] = []
+        if data.secureInput?.atStart == true || data.secureInput?.atEnd == true { problems.append("Secure Input was on") }
+        if !data.permissions.listener { problems.append("couldn't open the mouse") }
+        if !data.permissions.tap { problems.append(data.permissions.inputMonitoring ? "the tap didn't start" : "no Input Monitoring") }
+        if data.repeatsFromMouse { problems.append("the mouse sent a key down twice") }
+        if data.clock?.stamps == "unusable" { problems.append("event stamps unusable") }
+        if !data.posted.isEmpty { problems.append("posted by " + data.posted.joined(separator: ", ")) }
+        if data.ended == .timeout { problems.append("time ran out") }
+        if !problems.isEmpty { lines.append("Side buttons, problems: " + problems.joined(separator: "; ")) }
+        return lines
     }
 
     /// Two lines for the side keypad check: how holding the keypad's channel went, and each
