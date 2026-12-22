@@ -51,8 +51,10 @@ enum DeviceReportOutput {
                     sideKeys.keys[i].index = nil
                     sideKeys.keys[i].keyboardTypes = nil
                 }
-                sideKeys.other.removeAll { $0.hasPrefix(String(format: "%02x:", kHIDPage_KeyboardOrKeypad)) }
             }
+            // Keyboard keys among the other inputs (a modifier, Print Screen) are never named
+            // in public, whatever the link.
+            sideKeys.other.removeAll { $0.hasPrefix(String(format: "%02x:", kHIDPage_KeyboardOrKeypad)) }
             var posted: [String] = []
             for app in sideKeys.posted.map({ razer($0) ? $0 : anotherApp }) where !posted.contains(app) { posted.append(app) }
             sideKeys.posted = posted

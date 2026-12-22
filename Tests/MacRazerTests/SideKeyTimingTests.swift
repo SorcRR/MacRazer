@@ -512,6 +512,9 @@ final class SideKeyTimingTests: XCTestCase {
         var verified = withSideKeys(run([press(0x1E, at: 0)]))
         verified.device.productID = 0x00B5
         XCTAssertEqual(DeviceReportOutput.publicCopy(verified).sideKeys?.keys.map(\.usage), [0x1E])
+        verified.sideKeys?.other = ["07:e1", "0c:e9", "07:46"]
+        XCTAssertEqual(DeviceReportOutput.publicCopy(verified).sideKeys?.other, ["0c:e9"], "no keyboard key on any link")
+        XCTAssertEqual(verified.sideKeys?.other.count, 3, "the email keeps them")
     }
 
     /// An unverified link's list by usage stays at 32, the row's keys first.
