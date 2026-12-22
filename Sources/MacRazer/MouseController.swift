@@ -3356,7 +3356,10 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let oldRaw = rawKey
         let isSameUnitKeyUpgrade = SnapshotDeviceTransition.resolve(
             currentKey: oldRaw, newKey: newRaw, serial: serial, pidKey: pidKey) == .upgradedFromPID
-        if isSameUnitKeyUpgrade, let oldRaw { mouseLinks.update { $0.rekey(oldRaw, to: newRaw) } }
+        // The product id key's links and answers move only when this session took it as the
+        // mouse's own (`sightingSettled`). A product id key is shared by every unit of the
+        // model on that connection, so one only used while a read failed may be another unit's.
+        if isSameUnitKeyUpgrade, sightingSettled, let oldRaw { mouseLinks.update { $0.rekey(oldRaw, to: newRaw) } }
         // A serial already in a linked mouse: that link wins (`rekey`), and the old key's
         // settings stay where they are rather than be merged into a set the user linked.
         let movesData = isSameUnitKeyUpgrade && linksBefore.link(containing: newRaw) == nil
@@ -3365,13 +3368,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let key = mouseLinks.load().resolve(newRaw)
         var migrateLive: ((String) -> Void)?
         if movesData, let oldRaw {
+            // Only when its data is the live set, moved once the outgoing history is saved. A set
+            // kept aside under a product id key stays there: it may be from another session,
+            // and another unit's.
             if historyKey == oldRaw {
-                // Its data is the live set: moved once the outgoing history is saved.
                 migrateLive = { old in Self.migratePerDeviceData(from: old, to: newRaw) }
-            } else {
-                // Linked to another mouse's settings: its own set was kept aside, untouched.
-                // It moves with the key, so an unlink still finds it.
-                Self.migratePerDeviceData(from: oldRaw, to: newRaw)
             }
         }
         // A reconnect on the same link whose serial read failed keeps the key it had, and with

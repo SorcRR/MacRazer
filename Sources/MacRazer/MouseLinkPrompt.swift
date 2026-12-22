@@ -111,6 +111,9 @@ final class MouseLinkPrompter {
         })
     /// The keys asked about this launch, answered or not. "Not now" asks again next launch.
     private(set) var askedThisLaunch: Set<String> = []
+    /// Keys unlinked or forgotten in Settings while connected: asked again at their next
+    /// connection, not straight away. Cleared when the mouse goes or another key connects.
+    private var heldUntilReconnect: Set<String> = []
     /// The latest connected key that may need asking.
     private var pending: MouseSighting?
     private var cancellables: Set<AnyCancellable> = []
@@ -135,6 +138,9 @@ final class MouseLinkPrompter {
                 if let asked = self.window.questionKey, let sighting, sighting.key != asked {
                     self.window.close()
                     self.askedThisLaunch.remove(asked)
+                }
+                if sighting.map({ self.heldUntilReconnect.contains($0.key) }) != true {
+                    self.heldUntilReconnect = []
                 }
                 if sighting?.settled == true {
                     self.pending = sighting
@@ -179,7 +185,8 @@ final class MouseLinkPrompter {
         guard !window.isVisible, !controller.deviceTestActive, !isBusy(), !Self.sessionIsAway() else { return }
         let decision = MouseLinkResolver.decide(
             key: sighting.key, connection: connection, model: sighting.model, data: store.load(),
-            hasSettings: { MouseLinkStore.hasUserSettings($0) }, askedThisLaunch: askedThisLaunch)
+            hasSettings: { MouseLinkStore.hasUserSettings($0) },
+            askedThisLaunch: askedThisLaunch.union(heldUntilReconnect))
         pending = nil
         guard case .ask(let candidates) = decision, let model = sighting.model else { return }
         askedThisLaunch.insert(sighting.key)
@@ -191,7 +198,8 @@ final class MouseLinkPrompter {
     /// The user unlinked or forgot an answer in Settings while this key is connected: the
     /// question waits for its next connection, as the page says.
     func noteHandledInSettings(_ keys: [String]) {
-        askedThisLaunch.formUnion(keys)
+        askedThisLaunch.subtract(keys)
+        heldUntilReconnect.formUnion(keys)
     }
 
     enum Answer: Equatable {
