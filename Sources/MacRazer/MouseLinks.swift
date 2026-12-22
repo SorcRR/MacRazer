@@ -197,6 +197,25 @@ struct MouseLinkData: Codable, Equatable {
         }
     }
 
+    /// A key upgrade in `MouseController.identify`: `old` (a product id key) became `new` (a
+    /// serial) on one open link. `isUpgrade` is `SnapshotDeviceTransition`'s same unit upgrade,
+    /// `settled` whether this session took `old` as the mouse's own.
+    /// - `rekeys`: the links and answers move with it (`rekey`). A product id key is shared by
+    ///   every unit of the model on that connection, so one only used while a read failed may
+    ///   be another unit's: it moves only when settled. A product id key the user linked is
+    ///   theirs on that connection, so it moves too. Left behind, it would hold the link on
+    ///   that connection while the serial has no settings, and block both the question and a
+    ///   link by hand.
+    /// - `movesData`: its settings may move to the serial (the caller moves them only when they
+    ///   are the live set). Never into a serial that is in a link already: that link wins. Never
+    ///   out of a key in a link that stays behind: the link would read an empty set.
+    func keyUpgrade(from old: String?, to new: String, isUpgrade: Bool,
+                    settled: Bool) -> (rekeys: Bool, movesData: Bool) {
+        guard isUpgrade, let old, old != new else { return (false, false) }
+        // A linked `old` always moves with its data, so no link is left reading an empty set.
+        return (settled || link(containing: old) != nil, link(containing: new) == nil)
+    }
+
     /// Takes `key` out of any link. A link left with one key is no link. A link whose primary
     /// leaves ends too, as an unlink does: each other key goes back to its own settings rather
     /// than quietly switch to another key's set the user didn't pick.

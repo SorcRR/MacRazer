@@ -3356,13 +3356,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let oldRaw = rawKey
         let isSameUnitKeyUpgrade = SnapshotDeviceTransition.resolve(
             currentKey: oldRaw, newKey: newRaw, serial: serial, pidKey: pidKey) == .upgradedFromPID
-        // The product id key's links and answers move only when this session took it as the
-        // mouse's own (`sightingSettled`). A product id key is shared by every unit of the
-        // model on that connection, so one only used while a read failed may be another unit's.
-        if isSameUnitKeyUpgrade, sightingSettled, let oldRaw { mouseLinks.update { $0.rekey(oldRaw, to: newRaw) } }
-        // A serial already in a linked mouse: that link wins (`rekey`), and the old key's
-        // settings stay where they are rather than be merged into a set the user linked.
-        let movesData = isSameUnitKeyUpgrade && linksBefore.link(containing: newRaw) == nil
+        // Whether the product id key's links and answers move to the serial, and whether its
+        // data may (`MouseLinkData.keyUpgrade`).
+        let upgrade = linksBefore.keyUpgrade(from: oldRaw, to: newRaw, isUpgrade: isSameUnitKeyUpgrade,
+                                             settled: sightingSettled)
+        if upgrade.rekeys, let oldRaw { mouseLinks.update { $0.rekey(oldRaw, to: newRaw) } }
+        let movesData = upgrade.movesData
         rawKey = newRaw
         // The key the settings are read under: the linked mouse's primary, or the key itself.
         let key = mouseLinks.load().resolve(newRaw)

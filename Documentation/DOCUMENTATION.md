@@ -1375,7 +1375,8 @@ Two units of one model are a real case, so MacRazer asks rather than guesses.
  was and is theirs again after an unlink. A link or unlink re-resolves the open mouse without
  a reopen (`mouseLinksChanged`). A saved "different mouse" answer, or a link on the product id
  key, stops the session key from another link being carried over. A key upgrade from product
- id to serial moves the key's links and answers with its data (`MouseLinkData.rekey`).
+ id to serial moves the key's links and answers with its data (`MouseLinkData.rekey`), when
+ the product id key was the mouse's own or the user linked it (`MouseLinkData.keyUpgrade`).
 - **When it asks.** `MouseLinkResolver.decide`: the key isn't linked, wasn't asked about this
  launch, and another mouse of the same model was seen only on other connections, has settings
  the user changed (`MouseLinkStore.hasUserSettings`), and has no saved answer with this key.
