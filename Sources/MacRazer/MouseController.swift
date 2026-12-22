@@ -140,7 +140,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// Product ID of the connected mouse (nil when none) — drives feature gating.
     @Published private(set) var deviceID: Int?
     /// Stable per-unit key (serial number if available, else PID) — drives per-device settings.
+    /// For a mouse the user linked across connections, the linked mouse's primary key
+    /// (`MouseLinkData.resolve`), so every connection reads and writes one set of settings.
     @Published private(set) var deviceKey: String?
+    /// The open link's own key, before links, for the "same mouse?" question
+    /// (`MouseLinkPrompter`). Stays on this Mac like the store. Nil when no mouse is there.
+    @Published private(set) var linkSighting: MouseSighting?
     /// The connected mouse is on Bluetooth. Read through the `supports…` properties below.
     @Published private(set) var deviceIsBluetooth = false
     /// The DPI button's assignment, as last read from the mouse over Bluetooth, on a model with
@@ -898,6 +903,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             self.knownSerial = nil
             self.serialAbsent = nil
             self.serialRefusals = nil
+            self.serialUnanswered = nil
             // A cable plugged in may take a few seconds to answer (`scheduleCableRecheck`).
             self.cableRechecksLeft = Self.cableRechecks
             // Not mid-test: the steps must all talk to the device the test started on. Read
@@ -1199,6 +1205,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                     self.update(\.deviceName, nil)
                     self.update(\.deviceID, nil)
                     self.update(\.deviceKey, nil)
+                    self.update(\.linkSighting, nil)
                     self.update(\.deviceIsBluetooth, false)
                     self.update(\.activeDpiStage, nil)
                 }
@@ -1420,7 +1427,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// restores settings inside one block on the device queue, so nothing can land mid-step
     /// anyway; this keeps the poll and the popover's settings reads from adding traffic and
     /// noise to the session, or publishing a half-way state between steps.
-    private(set) var deviceTestActive = false
+    /// Published for the "same mouse?" question, which waits for the test to end.
+    @Published private(set) var deviceTestActive = false
     /// `deviceTestActive` as `io` sees it, set in queue order with the test's own steps.
     private var deviceTestActiveForIO = false
 
@@ -3043,6 +3051,16 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// The serial each link last reported, across launches (`RememberedSerialStore`).
     private let rememberedSerials = RememberedSerialStore()
 
+    /// Which keys the user said are one mouse, and where each was seen (`MouseLinkData`).
+    private let mouseLinks = MouseLinkStore()
+
+    /// io-queue only. The key `DeviceIdentity` chose for the open link, before links. The
+    /// session key it is given next time. `historyKey` is the one the settings are read under.
+    private var rawKey: String?
+
+    /// io-queue only. Whether `rawKey` was published as the mouse's own key (`settles`).
+    private var sightingSettled = false
+
     /// io-queue only. When the open link was last asked for its serial, so a failed read is
     /// asked again every `DeviceIdentity.serialRetryInterval`, not on every poll.
     private var lastSerialAttempt: Date?
@@ -3055,13 +3073,22 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// io-queue only. How many times in a row a link refused the serial read.
     private var serialRefusals: (locationID: Int, pid: Int, count: Int)?
 
+    /// io-queue only. How many retries in a row on one open handle the serial read went
+    /// unanswered, while the handle stayed open (so the mouse answers its other reads). Only for
+    /// whether its product id key counts as the mouse's own (`serialGivenUp`): the retry keeps
+    /// asking on the short interval, as a waking mouse needs. Cleared on each new open.
+    private var serialUnanswered: (locationID: Int, pid: Int, count: Int)?
+
     /// io-queue only. Reads the serial from the open link; remembers it when it answers.
-    private func probeSerial(_ d: any RazerTransport) -> String? {
+    /// `countsUnanswered`: only the retry on a handle kept open counts a missed read
+    /// (`serialUnanswered`). A sleeping mouse's reopens miss too, and say nothing about it.
+    private func probeSerial(_ d: any RazerTransport, countsUnanswered: Bool = false) -> String? {
         lastSerialAttempt = Date()
         switch DeviceIdentity.classify(Result { try d.sendWithRetry(RazerCommands.getSerial()) }) {
         case .serial(let serial):
             serialAbsent = nil
             serialRefusals = nil
+            serialUnanswered = nil
             knownSerial = (d.locationID, d.productID, serial)
             rememberedSerials.remember(serial, pid: d.productID, locationID: d.locationID)
             return serial
@@ -3075,8 +3102,21 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             if DeviceIdentity.refusalsBackOff(count) { serialAbsent = (d.locationID, d.productID) }
             return nil
         case .noAnswer:
+            guard countsUnanswered else { return nil }
+            let sameLink = serialUnanswered.map { $0.locationID == d.locationID && $0.pid == d.productID } ?? false
+            serialUnanswered = (d.locationID, d.productID, (sameLink ? serialUnanswered?.count ?? 0 : 0) + 1)
             return nil
         }
+    }
+
+    /// io-queue only. Whether the open link's serial is not coming: the mouse answered without
+    /// one, kept refusing, or kept not answering (as many times as refusals back off after).
+    /// Its product id key is then the mouse's own, for `MouseLinkData`.
+    private func serialGivenUp(for d: any RazerTransport) -> Bool {
+        if serialAbsent(for: d) { return true }
+        guard let unanswered = serialUnanswered, unanswered.locationID == d.locationID,
+              unanswered.pid == d.productID else { return false }
+        return DeviceIdentity.refusalsBackOff(unanswered.count)
     }
 
     /// io-queue only. The link `historyKey` was chosen on, so a failed serial read on another
@@ -3244,12 +3284,20 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     private func retrySerialIfDue(_ d: any RazerTransport) throws -> any RazerTransport {
         guard !deviceTestActiveForIO,
               DeviceIdentity.serialRetryDue(serialKnown: serialKnown(for: d), serialAbsent: serialAbsent(for: d),
-                                            lastAttempt: lastSerialAttempt, now: Date()),
-              let serial = probeSerial(d),
-              // The usual answer is the key already in use (the remembered serial was
-              // right, or a plug event only cleared `knownSerial`): keep the handle.
-              DeviceIdentity.reopensAfterRetry(probed: serial, sessionKey: historyKey)
+                                            lastAttempt: lastSerialAttempt, now: Date())
         else { return d }
+        guard let serial = probeSerial(d, countsUnanswered: true) else {
+            // A mouse that has no serial to give: its product id key is its own after all.
+            settleSightingIfSerialAbsent(d)
+            return d
+        }
+        // The usual answer is the key already in use (the remembered serial was right, or a
+        // plug event only cleared `knownSerial`): keep the handle. The key is now known to be
+        // the mouse's own.
+        guard DeviceIdentity.reopensAfterRetry(probed: serial, sessionKey: rawKey) else {
+            if !sightingSettled { noteSighting(d, key: serial, settled: true) }
+            return d
+        }
         // Another serial: reopen so the key and the settings follow it. Bluetooth tears down
         // on its own queue, so wait for it, or the cancel could land on the new connection.
         if let bluetooth = d as? BluetoothDevice { bluetooth.closeAndWait() } else { d.close() }
@@ -3281,100 +3329,62 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         if let known = knownSerial, known.locationID == d.locationID, known.pid == pid {
             serial = known.serial
         } else {
+            // A new open: only misses on this handle count toward giving up on the serial.
+            serialUnanswered = nil
             serial = probeSerial(d)
         }
-        let key = DeviceIdentity.key(
-            probed: serial, sessionKey: historyKey,
+        let pidKey = String(format: "%04x", pid)
+        let linksBefore = mouseLinks.load()
+        // A saved "different mouse" answer, or a link the user made for this product id's key,
+        // beats carrying the last link's key over: both say the carry-over would be a guess
+        // against what the user told us.
+        let preferPID = rawKey.map { linksBefore.saidDifferent($0, pidKey) } == true
+            || linksBefore.link(containing: pidKey) != nil
+        let choice = DeviceIdentity.choose(
+            probed: serial, sessionKey: rawKey,
             sessionIsThisLink: historyLink.map { $0.pid == pid && $0.locationID == d.locationID } ?? false,
             remembered: rememberedSerials.serial(pid: pid, locationID: d.locationID),
-            pidKey: String(format: "%04x", pid))
+            pidKey: pidKey, preferPID: preferPID)
+        let newRaw = choice.key
         historyLink = (pid, d.locationID)
-        // Switch to this mouse's own battery history (per-device file + learned rate).
-        if key != historyKey {
-            // Same-session key upgrade: the serial probe failed on this session's first
-            // open (data landed under the PID fallback) and has now resolved. Move that
-            // data to the serial key — it demonstrably belongs to this physical unit (same
-            // session, same connection); without this, everything recorded so far would be
-            // orphaned forever. Cross-session PID orphans are deliberately NOT migrated:
-            // with two same-model units, they could belong to the other mouse.
-            let transition = SnapshotDeviceTransition.resolve(
-                currentKey: historyKey, newKey: key, serial: serial,
-                pidKey: String(format: "%04x", pid))
-            let isSameUnitKeyUpgrade = transition == .upgradedFromPID
-            if let oldKey = historyKey, let saved = lastBatterySnapshotStore.load(oldKey), saved.deviceKey != key {
-                if isSameUnitKeyUpgrade, saved.deviceKey == oldKey {
-                    let rekeyed = LastBatterySnapshot(
-                        deviceKey: key, productID: saved.productID, deviceName: saved.deviceName,
-                        percent: saved.percent, observedAt: saved.observedAt,
-                        estimatedHoursRemaining: saved.estimatedHoursRemaining,
-                        wasCharging: saved.wasCharging
-                    )
-                    lastBatterySnapshotStore.save(rekeyed, force: true)
-                    lastBatterySnapshotStore.remove(saved.deviceKey)
-                    latestBatterySnapshotForIO = rekeyed
-                }
-            }
-            // A missing serial is a failed identity probe, not evidence of a new mouse.
-            // Preserve the current offline snapshot and all other devices' snapshots.
-            let savedSnapshotForKey = serial == nil
-                ? (lastBatterySnapshotStore.load(key) ?? latestBatterySnapshotForIO)
-                : lastBatterySnapshotStore.load(key)
-            latestBatterySnapshotForIO = savedSnapshotForKey
-            let restoredEstimate: String? = {
-                guard let savedSnapshotForKey else { return nil }
-                return savedSnapshotForKey.wasCharging ? "Charging" : savedSnapshotForKey.estimateText
-            }()
-            history = Self.handOverHistory(
-                history, outgoingKey: historyKey,
-                migrate: isSameUnitKeyUpgrade ? { old in Self.migratePerDeviceData(from: old, to: key) } : nil,
-                makeIncoming: { BatteryHistory(deviceKey: key) })
-            historyKey = key
-            cycleHistory = ChargeCycleHistory(deviceKey: key)
-            wireHistory()
-            // A charging debounce pending for the previous mouse must not auto-confirm the new
-            // one's first read — that's exactly the unverified-first-read case the debounce
-            // exists to guard.
-            pollState.deviceChanged()
-            // The curve model is model-scoped and survives this per-unit swap when both
-            // units are the same model — but its open dwell belongs to the previous mouse,
-            // and the new one's current percent was never watched arriving.
-            curveModel?.observationInterrupted()
-            // Republish everything derived from history immediately so the usage graph doesn't
-            // keep showing the previous mouse's curve until the next poll tick.
-            let snap = historySnapshot()
-            let cycles = cycleHistory.cycles
-            let avg = cycleHistory.averageCycleDuration.map { $0 / 3600 }
-            let loadedProfiles = ProfileStore.profiles(forDevice: key)
-            let loadedActiveID = ProfileStore.activeProfileID(forDevice: key)
-            publish {
-                if self.lastBatterySnapshot?.deviceKey != key {
-                    self.update(\.lastBatterySnapshot, savedSnapshotForKey)
-                    self.update(\.batteryPercent, savedSnapshotForKey?.percent)
-                    self.update(\.timeEstimate, restoredEstimate)
-                }
-                self.batterySamples = snap.samples
-                self.previousCycleSamples = snap.previous
-                self.dischargeRatePerHour = snap.rate
-                self.cycleStartedAt = snap.cycleStart
-                self.cycleStartedPercent = snap.cycleStartPct
-                self.pastCycles = cycles
-                self.averageCycleHours = avg
-                self.profiles = loadedProfiles
-                self.activeProfileID = loadedActiveID
-                self.profilesLoadedForKey = key
-                // A genuinely different physical mouse — re-arm so it gets its own alert
-                // instead of inheriting the previous one's "already notified" state. Skipped
-                // for the same-unit PID→serial rename above, which would otherwise let one
-                // mouse alert twice in a single discharge. Done here on the main queue (not
-                // from the io-queue caller) because that's where `notify()` runs — the two
-                // must not race on the policy.
-                if !isSameUnitKeyUpgrade {
-                    self.lowBatteryNotifier.deviceChanged()
-                    // Another mouse's levels say nothing about this one's lights.
-                    self.update(\.lightLevels, [:])
-                }
+        // Same-session key upgrade: the serial probe failed on this session's first open (data
+        // landed under the PID fallback) and has now resolved. That data demonstrably belongs
+        // to this physical unit (same session, same connection), so it moves to the serial key;
+        // without this, everything recorded so far would be orphaned forever. Cross-session PID
+        // orphans are deliberately NOT migrated: with two same-model units, they could belong
+        // to the other mouse. Compared on the keys DeviceIdentity chose, before links.
+        let oldRaw = rawKey
+        let isSameUnitKeyUpgrade = SnapshotDeviceTransition.resolve(
+            currentKey: oldRaw, newKey: newRaw, serial: serial, pidKey: pidKey) == .upgradedFromPID
+        // The product id key's links and answers move only when this session took it as the
+        // mouse's own (`sightingSettled`). A product id key is shared by every unit of the
+        // model on that connection, so one only used while a read failed may be another unit's.
+        if isSameUnitKeyUpgrade, sightingSettled, let oldRaw { mouseLinks.update { $0.rekey(oldRaw, to: newRaw) } }
+        // A serial already in a linked mouse: that link wins (`rekey`), and the old key's
+        // settings stay where they are rather than be merged into a set the user linked.
+        let movesData = isSameUnitKeyUpgrade && linksBefore.link(containing: newRaw) == nil
+        rawKey = newRaw
+        // The key the settings are read under: the linked mouse's primary, or the key itself.
+        let key = mouseLinks.load().resolve(newRaw)
+        var migrateLive: ((String) -> Void)?
+        if movesData, let oldRaw {
+            // Only when its data is the live set, moved once the outgoing history is saved. A set
+            // kept aside under a product id key stays there: it may be from another session,
+            // and another unit's.
+            if historyKey == oldRaw {
+                migrateLive = { old in Self.migratePerDeviceData(from: old, to: newRaw) }
             }
         }
+        // A reconnect on the same link whose serial read failed keeps the key it had, and with
+        // it what was known about that key.
+        let settled = Self.settles(choice.source, serialAbsent: serialGivenUp(for: d))
+            || (choice.source == .sessionThisLink && newRaw == oldRaw && sightingSettled)
+        noteSighting(d, key: newRaw, settled: settled)
+        if key != historyKey {
+            adoptKey(key, serial: serial, migrate: migrateLive, upgradeTo: migrateLive == nil ? nil : newRaw,
+                     sameMouse: isSameUnitKeyUpgrade)
+        }
+
         // A dock's lighting is the mouse's on it, so ask that mouse on every open. A mouse
         // that isn't heard leaves the row's values until a later read hears it.
         probeDockedLighting(d, keepingWhatWasKnown: false)
@@ -3386,7 +3396,6 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         publish {
             self.update(\.deviceIsBluetooth, bluetooth)
             self.update(\.deviceID, pid)
-            self.update(\.deviceKey, key)
             self.update(\.deviceName, name)
             self.update(\.deviceSupported, RazerDevices.fullySupported(pid: pid))
             self.update(\.deviceHasBattery, battery)
@@ -3399,19 +3408,174 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 self.update(\.dpiStagesReadOnly, false)
                 self.update(\.activeDpiStage, nil)
             }
-            // What this mouse was last set to, if anything: shown, not sent (see
-            // `MouseLightingStore`). With nothing saved it keeps what was showing.
-            if let saved = self.lightingStore.load(forDevice: key) {
-                self.update(\.lightingColor, saved.color)
-                if let effect = saved.effect { self.update(\.effect, effect) }
-            }
-            // An effect left from another mouse that this one doesn't have (a static-only
-            // mouse after one on Wave) starts as the static colour, so the picker, the wave
-            // slider, a saved profile and the next colour pick all agree with what it shows.
-            self.update(\.effect, self.supported(self.effect))
+            // Last: the effect check reads what this mouse offers, published above.
+            self.publishKey(key)
         }
         if GestureDebugLog.enabled, let bluetooth = d as? BluetoothDevice { scheduleTraceProbes(bluetooth) }
         return d
+    }
+
+    /// io-queue only. Reads the settings and history of `key` from now on: the key a new open
+    /// resolved to, or the one a link or unlink made it resolve to (`mouseLinksChanged`).
+    /// `migrate` moves the outgoing key's data once its history is saved, for a key upgrade
+    /// whose data was the live set, and `upgradeTo` is where it goes. `sameMouse` keeps the
+    /// low battery alert's state: the physical mouse didn't change. `relinked` keeps the last
+    /// battery reading for the same reason.
+    private func adoptKey(_ key: String, serial: String?, migrate: ((String) -> Void)?, upgradeTo: String?,
+                          sameMouse: Bool, relinked: Bool = false) {
+        if let upgradeTo, let oldKey = historyKey, let saved = lastBatterySnapshotStore.load(oldKey),
+           saved.deviceKey != upgradeTo {
+            if saved.deviceKey == oldKey {
+                let rekeyed = LastBatterySnapshot(
+                    deviceKey: upgradeTo, productID: saved.productID, deviceName: saved.deviceName,
+                    percent: saved.percent, observedAt: saved.observedAt,
+                    estimatedHoursRemaining: saved.estimatedHoursRemaining,
+                    wasCharging: saved.wasCharging
+                )
+                lastBatterySnapshotStore.save(rekeyed, force: true)
+                lastBatterySnapshotStore.remove(saved.deviceKey)
+                latestBatterySnapshotForIO = rekeyed
+            }
+        }
+        // A missing serial is a failed identity probe, not evidence of a new mouse, and a
+        // link the user just made is the same mouse. Preserve the current offline snapshot
+        // and all other devices' snapshots.
+        // After a link the reading just taken is this very mouse's, and newer than anything
+        // stored under the primary, which may be from its other connection last week.
+        let savedSnapshotForKey = relinked
+            ? (latestBatterySnapshotForIO ?? lastBatterySnapshotStore.load(key))
+            : serial == nil
+            ? (lastBatterySnapshotStore.load(key) ?? latestBatterySnapshotForIO)
+            : lastBatterySnapshotStore.load(key)
+        latestBatterySnapshotForIO = savedSnapshotForKey
+        let restoredEstimate: String? = {
+            guard let savedSnapshotForKey else { return nil }
+            return savedSnapshotForKey.wasCharging ? "Charging" : savedSnapshotForKey.estimateText
+        }()
+        history = Self.handOverHistory(
+            history, outgoingKey: historyKey,
+            migrate: migrate,
+            makeIncoming: { BatteryHistory(deviceKey: key) })
+        historyKey = key
+        cycleHistory = ChargeCycleHistory(deviceKey: key)
+        wireHistory()
+        // A charging debounce pending for the previous mouse must not auto-confirm the new
+        // one's first read — that's exactly the unverified-first-read case the debounce
+        // exists to guard.
+        pollState.deviceChanged()
+        // The curve model is model-scoped and survives this per-unit swap when both
+        // units are the same model — but its open dwell belongs to the previous mouse,
+        // and the new one's current percent was never watched arriving.
+        curveModel?.observationInterrupted()
+        // Republish everything derived from history immediately so the usage graph doesn't
+        // keep showing the previous mouse's curve until the next poll tick.
+        let snap = historySnapshot()
+        let cycles = cycleHistory.cycles
+        let avg = cycleHistory.averageCycleDuration.map { $0 / 3600 }
+        let loadedProfiles = ProfileStore.profiles(forDevice: key)
+        let loadedActiveID = ProfileStore.activeProfileID(forDevice: key)
+        publish {
+            if self.lastBatterySnapshot?.deviceKey != key {
+                self.update(\.lastBatterySnapshot, savedSnapshotForKey)
+                self.update(\.batteryPercent, savedSnapshotForKey?.percent)
+                self.update(\.timeEstimate, restoredEstimate)
+            }
+            self.batterySamples = snap.samples
+            self.previousCycleSamples = snap.previous
+            self.dischargeRatePerHour = snap.rate
+            self.cycleStartedAt = snap.cycleStart
+            self.cycleStartedPercent = snap.cycleStartPct
+            self.pastCycles = cycles
+            self.averageCycleHours = avg
+            self.profiles = loadedProfiles
+            self.activeProfileID = loadedActiveID
+            self.profilesLoadedForKey = key
+            // A genuinely different physical mouse — re-arm so it gets its own alert
+            // instead of inheriting the previous one's "already notified" state. Skipped
+            // for the same-unit PID→serial rename above and for a link the user made,
+            // which would otherwise let one mouse alert twice in a single discharge. Done here on the main queue (not
+            // from the io-queue caller) because that's where `notify()` runs — the two
+            // must not race on the policy.
+            if !sameMouse {
+                self.lowBatteryNotifier.deviceChanged()
+                // Another mouse's levels say nothing about this one's lights.
+                self.update(\.lightLevels, [:])
+            }
+        }
+    }
+
+    /// io-queue only. Whether a key from `source` is the mouse's own, and so worth remembering
+    /// as seen and asking about: a serial read now or before on this link, or the product id
+    /// when the mouse has no serial to give. Not a key carried over while a read failed.
+    static func settles(_ source: DeviceIdentity.Source, serialAbsent: Bool) -> Bool {
+        switch source {
+        case .probed, .remembered: return true
+        case .pid: return serialAbsent
+        case .sessionThisLink, .sessionOtherLink: return false
+        }
+    }
+
+    /// io-queue only. Notes the key the open link chose (before links), on this Mac only:
+    /// as seen on its connection when it is the mouse's own key, and published for the
+    /// "same mouse?" question (`MouseLinkPrompter`).
+    private func noteSighting(_ d: any RazerTransport, key: String, settled: Bool) {
+        let pid = d.productID
+        // A dock answers for whichever mouse sits on it, under its own model and id, so it
+        // can't say which mouse that is. Left out: neither recorded nor asked about.
+        let dock = RazerDevices.lightingFollowsDockedMouse.contains(pid)
+        let connection = dock ? nil : RazerDevices.connection(pid: pid).map(MouseLinkConnection.init)
+        let model = dock ? nil : RazerDevices.model(pid: pid)
+        if settled, let connection, let model {
+            mouseLinks.update { $0.recordSeen(key, model: model, connection: connection, productID: pid, at: Date()) }
+        }
+        sightingSettled = settled
+        let sighting = MouseSighting(key: key, productID: pid, connection: connection, model: model, settled: settled)
+        publish { self.update(\.linkSighting, sighting) }
+    }
+
+    /// io-queue only. A link whose serial read was retried and found none: its product id key
+    /// is the mouse's own after all.
+    private func settleSightingIfSerialAbsent(_ d: any RazerTransport) {
+        guard !sightingSettled, serialGivenUp(for: d), let rawKey,
+              rawKey == String(format: "%04x", d.productID) else { return }
+        noteSighting(d, key: rawKey, settled: true)
+    }
+
+    /// Main thread. The user linked or unlinked mice (`MouseLinkStore`). The open mouse reads its
+    /// settings under the key it resolves to now, without a reopen.
+    /// Also while the handle is closed but the mouse still shows (asleep behind its dongle):
+    /// edits made meanwhile must land on the key it will have when it answers.
+    func mouseLinksChanged() {
+        guard deviceKey != nil else { return }
+        io.async { [weak self] in
+            guard let self, let raw = self.rawKey else { return }
+            let key = self.mouseLinks.load().resolve(raw)
+            guard key != self.historyKey else { return }
+            self.adoptKey(key, serial: nil, migrate: nil, upgradeTo: nil, sameMouse: true, relinked: true)
+            self.publish {
+                // Gone in the meantime: the next open publishes the key.
+                guard self.deviceKey != nil else { return }
+                self.publishKey(key)
+            }
+        }
+    }
+
+    /// Main thread. Publishes the key the settings are read under, with what was last set on
+    /// it that the mouse can't be asked for. After the connected mouse's id and link are
+    /// published: the effect check reads what it offers.
+    private func publishKey(_ key: String) {
+        update(\.deviceKey, key)
+        // What this mouse was last set to, if anything: shown, not sent (see
+        // `MouseLightingStore`). With nothing saved it keeps what was showing.
+        if let saved = lightingStore.load(forDevice: key) {
+            update(\.lightingColor, saved.color)
+            if let effect = saved.effect { update(\.effect, effect) }
+        }
+        // An effect left from another mouse that this one doesn't have (a static-only mouse
+        // after one on Wave), or saved on a linked mouse's other connection that offers more,
+        // starts as the static colour, so the picker, the wave slider, a saved profile and the
+        // next colour pick all agree with what it shows.
+        update(\.effect, supported(effect))
     }
 
     // MARK: - Gesture trace (diagnostic only)

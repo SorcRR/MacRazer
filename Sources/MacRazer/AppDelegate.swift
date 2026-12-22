@@ -29,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         model: DeviceTestModel(controller: controller, permissions: permissions,
                                reportEndpoint: SideKeypadMock.fromEnvironment == nil ? WorkerEndpoint.deviceReports : nil))
     private lazy var accessoryTestWindow = AccessoryTestWindowController(model: AccessoryTestModel())
+    /// Asks once whether a mouse on a new connection is one MacRazer has settings for.
+    private lazy var mouseLinkPrompter = MouseLinkPrompter(controller: controller)
     private let updateChecker = UpdateChecker()
     private let launchAtLogin = LaunchAtLogin()
     private let appearance = AppearanceSettings.shared
@@ -101,7 +103,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         onClosed: { [weak self] in self?.autoInstallIfEnabled() })
     private lazy var settingsWindow = SettingsWindowController(
         controller: controller, launchAtLogin: launchAtLogin, updateChecker: updateChecker,
-        onAutoInstallChanged: { [weak self] in self?.autoInstallSettingChanged() })
+        onAutoInstallChanged: { [weak self] in self?.autoInstallSettingChanged() },
+        onMouseLinksChanged: { [weak self] keys in self?.mouseLinkPrompter.noteHandledInSettings(keys) })
     /// Decides whether an automatic install may start; see `AutoInstallPolicy`.
     private var autoInstallPolicy = AutoInstallPolicy()
     private var updateTimer: Timer?
@@ -402,6 +405,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
 
         remapper.start()
         remapper.observeDpiCycle(controller: controller)
+        // Held while any other window, the popover or the menu is up. A window closing looks
+        // again by itself; the popover and the menu look again when they close.
+        mouseLinkPrompter.isBusy = { [weak self] in
+            guard let self else { return true }
+            return self.isShowingAWindow || self.popover.isShown || self.appMenuOpen
+        }
+        // It opens on its own, like the support prompt, so its closing re-asks the gate too.
+        mouseLinkPrompter.onClosed = { [weak self] in self?.autoInstallIfEnabled() }
+        mouseLinkPrompter.start()
         controller.$connected.combineLatest(remapper.$accessibilityGranted)
             .receive(on: RunLoop.main)
             .sink { [weak self] connected, _ in
@@ -704,7 +716,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // Tracking is over, so the choice is made: reopening the popover, opening a window, or
         // nothing. Deferred a turn for the same reason as `popoverDidClose`: the answer is read
         // after the chosen item has acted, rather than raced against it.
-        DispatchQueue.main.async { [weak self] in self?.returnFocusAfterPopover() }
+        DispatchQueue.main.async { [weak self] in
+            self?.returnFocusAfterPopover()
+            // By now a window picked from the menu is up, and the question waits for it.
+            self?.mouseLinkPrompter.lookSoon()
+        }
     }
 
     /// Lets go of the menu bar icon after its right-click menu. The menu opens on the press and
@@ -771,7 +787,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         let windows: [AppWindowPresenter] = [remapWindow, permissionsWindow, aboutWindow, settingsWindow,
                                              updatedWindow, deviceTestWindow, accessoryTestWindow, crashReportWindow,
                                              usageStatsWindow, supportPromptWindow, issueReportWindow,
-                                             holidayWrapUpWindow, holidayPresentsWindow]
+                                             holidayWrapUpWindow, holidayPresentsWindow,
+                                             mouseLinkPrompter.promptWindow]
         return windows.contains { $0.isVisible }
     }
 
@@ -1078,6 +1095,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // that directly.
         DispatchQueue.main.async { [weak self] in
             self?.autoInstallIfEnabled()
+            self?.mouseLinkPrompter.lookSoon()
             // Same reasoning decides focus: by now the window the close was for has come up,
             // or it has not.
             self?.returnFocusAfterPopover()

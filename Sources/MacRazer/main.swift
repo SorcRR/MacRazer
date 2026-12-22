@@ -479,10 +479,15 @@ case "render-settings":
     // `update` shows the Updates section in its available state, which is the only way to see
     // the Install Now button without waiting for a real release.
     if args.contains("update") { su.loadPreviewState() }
-    // A page name (`privacy`, `appearance`, `updates`) opens that page instead of General.
+    // A page name (`mice`, `privacy`, `appearance`, `updates`) opens that page instead of General.
     let settingsPane = SettingsPane.allCases.first { args.contains($0.rawValue) } ?? .general
+    // The Mice page lists made-up mice from the scratch suite (`MouseLinkData.preview`).
+    let renderLinks = MouseLinkStore(defaults: renderDefaults)
+    renderLinks.update { $0 = .preview() }
     // Hosted rather than `ImageRenderer`: each page is a scroll view.
     writeHostedPNG(SettingsView(controller: sc, launchAtLogin: sl, updateChecker: su, onDone: {},
+                                mouseLinkStore: renderLinks,
+                                mouseLinkHasSettings: { _ in true },
                                 scrolling: renderScrolling,
                                 usageStats: .preview(consent: args.contains("notsharing") ? .declined : .granted),
                                 pane: settingsPane),
@@ -534,6 +539,24 @@ case "render-support-prompt":
     writeHostedPNG(SupportPromptView(mouse: mouse, checkup: checkup, retest: retest, version: AppInfo.version ?? "0.12.0",
                                      onRunTest: {}, onNotNow: {}, onDontAsk: {}),
                    look: renderLook(args), to: outputPath(args.dropFirst(), default: "support-prompt-preview.png"))
+
+case "render-mouse-link":
+    // "Is this the same mouse?" for a Naga V2 HyperSpeed on Bluetooth with settings on its
+    // dongle. `many` offers two mice to pick from, and `keep` shows the second step, which
+    // asks which settings to keep when both sides have some.
+    _ = NSApplication.shared
+    let day: TimeInterval = 86_400
+    let dongle = MouseLinkData.SeenConnection(connection: .dongle, productID: 0x00B4, lastSeen: Date() - day)
+    var candidates = [MouseLinkResolver.Candidate(key: "preview-a", connections: [dongle])]
+    if args.contains("many") {
+        candidates.append(.init(key: "preview-b", connections: [
+            .init(connection: .dongle, productID: 0x00B4, lastSeen: Date() - 12 * day)]))
+    }
+    let question = MouseLinkQuestion(key: "preview", model: "Razer Naga V2 HyperSpeed", connection: .bluetooth,
+                                     candidates: candidates, hasOwnSettings: true)
+    writeHostedPNG(MouseLinkPromptView(question: question, choosingFor: args.contains("keep") ? "preview-a" : nil,
+                                       onAnswer: { _ in }, onNotNow: {}),
+                   look: renderLook(args), to: outputPath(args.dropFirst(), default: "mouse-link-preview.png"))
 
 case "render-about":
     _ = NSApplication.shared
