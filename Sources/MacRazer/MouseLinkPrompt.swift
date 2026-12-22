@@ -130,6 +130,12 @@ final class MouseLinkPrompter {
             .receive(on: RunLoop.main)
             .sink { [weak self] sighting in
                 guard let self else { return }
+                // The question on screen is about a key that just changed (its serial read
+                // late): its answer would land on a key that's gone. Ask about the new one.
+                if let asked = self.window.questionKey, let sighting, sighting.key != asked {
+                    self.window.close()
+                    self.askedThisLaunch.remove(asked)
+                }
                 if sighting?.settled == true {
                     self.pending = sighting
                 } else if sighting?.key != self.pending?.key {
@@ -197,6 +203,8 @@ final class MouseLinkPrompter {
     private func answered(_ question: MouseLinkQuestion, _ answer: Answer) {
         let now = Date()
         store.update { data in
+            // Rekeyed since it was asked (a late serial): the key is gone, so is the question.
+            guard data.seen[question.key] != nil else { return }
             switch answer {
             case .same(let candidate, let keepOwn):
                 let primary = keepOwn ? question.key : data.resolve(candidate)
@@ -231,8 +239,12 @@ final class MouseLinkPromptWindowController: NSObject, AppWindowPresenter, NSWin
     }
 
     var isVisible: Bool { window?.isVisible ?? false }
+    /// The key the question on screen is about, nil when none is.
+    private(set) var questionKey: String?
 
     func show() { window?.orderFrontRegardless() }
+
+    func close() { window?.close() }
 
     func show(_ question: MouseLinkQuestion) {
         window?.delegate = nil
@@ -253,10 +265,12 @@ final class MouseLinkPromptWindowController: NSObject, AppWindowPresenter, NSWin
         w.delegate = self
         w.center()
         window = w
+        questionKey = question.key
         w.orderFrontRegardless()
     }
 
     func windowWillClose(_ notification: Notification) {
+        questionKey = nil
         DispatchQueue.main.async { [weak self] in self?.onClosed() }
     }
 }

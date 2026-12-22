@@ -3073,13 +3073,16 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// io-queue only. How many times in a row a link refused the serial read.
     private var serialRefusals: (locationID: Int, pid: Int, count: Int)?
 
-    /// io-queue only. How many times in a row a link didn't answer the serial read. Only for
+    /// io-queue only. How many retries in a row on one open handle the serial read went
+    /// unanswered, while the handle stayed open (so the mouse answers its other reads). Only for
     /// whether its product id key counts as the mouse's own (`serialGivenUp`): the retry keeps
-    /// asking on the short interval, as a waking mouse needs.
+    /// asking on the short interval, as a waking mouse needs. Cleared on each new open.
     private var serialUnanswered: (locationID: Int, pid: Int, count: Int)?
 
     /// io-queue only. Reads the serial from the open link; remembers it when it answers.
-    private func probeSerial(_ d: any RazerTransport) -> String? {
+    /// `countsUnanswered`: only the retry on a handle kept open counts a missed read
+    /// (`serialUnanswered`). A sleeping mouse's reopens miss too, and say nothing about it.
+    private func probeSerial(_ d: any RazerTransport, countsUnanswered: Bool = false) -> String? {
         lastSerialAttempt = Date()
         switch DeviceIdentity.classify(Result { try d.sendWithRetry(RazerCommands.getSerial()) }) {
         case .serial(let serial):
@@ -3099,6 +3102,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             if DeviceIdentity.refusalsBackOff(count) { serialAbsent = (d.locationID, d.productID) }
             return nil
         case .noAnswer:
+            guard countsUnanswered else { return nil }
             let sameLink = serialUnanswered.map { $0.locationID == d.locationID && $0.pid == d.productID } ?? false
             serialUnanswered = (d.locationID, d.productID, (sameLink ? serialUnanswered?.count ?? 0 : 0) + 1)
             return nil
@@ -3282,7 +3286,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
               DeviceIdentity.serialRetryDue(serialKnown: serialKnown(for: d), serialAbsent: serialAbsent(for: d),
                                             lastAttempt: lastSerialAttempt, now: Date())
         else { return d }
-        guard let serial = probeSerial(d) else {
+        guard let serial = probeSerial(d, countsUnanswered: true) else {
             // A mouse that has no serial to give: its product id key is its own after all.
             settleSightingIfSerialAbsent(d)
             return d
@@ -3325,6 +3329,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         if let known = knownSerial, known.locationID == d.locationID, known.pid == pid {
             serial = known.serial
         } else {
+            // A new open: only misses on this handle count toward giving up on the serial.
+            serialUnanswered = nil
             serial = probeSerial(d)
         }
         let pidKey = String(format: "%04x", pid)
