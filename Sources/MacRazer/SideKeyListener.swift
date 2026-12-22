@@ -143,9 +143,19 @@ final class SideKeyListener: SideKeySource, @unchecked Sendable {
         IOHIDManagerSetDeviceMatching(manager, Self.matching(vendorID: vendorID, productID: productID))
         let open = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         defer { IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone)) }
-        let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []
+        // Only the devices with keys count, as in a start: the pointer's opens without Input
+        // Monitoring, so it alone says nothing about whether the keys can be heard.
+        let devices = (IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []).filter { !Self.keyElements($0).isEmpty }
         return DpiPrivateKeyWatcher.startWorks(managerOpen: open, present: devices.count,
                                                opened: open == kIOReturnSuccess ? devices.count : Self.openable(devices))
+    }
+
+    /// The keyboard page inputs of `device`: the side keys come on such a device only.
+    static func keyElements(_ device: IOHIDDevice) -> [IOHIDElement] {
+        (IOHIDDeviceCopyMatchingElements(device, [kIOHIDElementUsagePageKey: kHIDPage_KeyboardOrKeypad] as CFDictionary,
+                                         IOOptionBits(kIOHIDOptionsTypeNone)) as? [IOHIDElement] ?? [])
+            .filter { [kIOHIDElementTypeInput_Button, kIOHIDElementTypeInput_Misc, kIOHIDElementTypeInput_Axis]
+                .contains(IOHIDElementGetType($0)) }
     }
 
     /// How many of `devices` open on their own, each closed again at once: when the manager's
@@ -254,6 +264,10 @@ final class SideKeyListener: SideKeySource, @unchecked Sendable {
                                         productID: SideKeyListener.number($0, kIOHIDProductIDKey),
                                         wantedVendor: vendorID, wantedProduct: productID)
             }
+            // Only the devices a start keeps count (`SideKeyScope.keeps`). The mouse's pointer
+            // opens without Input Monitoring, so counting it would call a start that hears no
+            // key a good one.
+            .filter { scope.keeps(keyElements: SideKeyListener.keyElements($0).count) }
             let present = found.count
             let opened = open == kIOReturnSuccess ? present : SideKeyListener.openable(found)
             lock.withLock { self.manager = manager }
@@ -284,10 +298,7 @@ final class SideKeyListener: SideKeySource, @unchecked Sendable {
                                            vendor ?? 0, product ?? 0))
                 return
             }
-            let keys = (IOHIDDeviceCopyMatchingElements(device, [kIOHIDElementUsagePageKey: kHIDPage_KeyboardOrKeypad] as CFDictionary,
-                                                        IOOptionBits(kIOHIDOptionsTypeNone)) as? [IOHIDElement] ?? [])
-                .filter { [kIOHIDElementTypeInput_Button, kIOHIDElementTypeInput_Misc, kIOHIDElementTypeInput_Axis]
-                    .contains(IOHIDElementGetType($0)) }
+            let keys = SideKeyListener.keyElements(device)
             guard scope.keeps(keyElements: keys.count) else { return }
             nextSource += 1
             devices.append((device, nextSource))
