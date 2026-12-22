@@ -7,6 +7,15 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **One mouse, one set of settings on every connection.** A mouse can show up as a new mouse
+  on its dongle, its cable or Bluetooth, and its settings then seem to be gone. When that
+  happens, MacRazer now asks once: "Is this the same mouse?" Say yes and every connection
+  uses the same mappings, profiles, DPI and battery history. If both sides already had
+  settings, you pick which set to keep, and the other is kept for later. The window doesn't
+  take focus, and it waits while the screen is locked or a device test runs.
+- **Settings › Mice.** Lists the mice MacRazer has seen, their connections and when each was
+  last seen. Unlink a mouse, forget a "different mouse" answer, or link two by hand. This
+  list stays on this Mac and is never sent.
 - **Battery on keyboard cards.** The DeathStalker V2 Pro TKL's card shows its charge, and a
   bolt while it charges. If the keyboard is asleep or off, the last known charge is dimmed.
 - **DeathAdder V4 Pro: the device test tries polling above 1000 Hz.** MacRazer offers up to

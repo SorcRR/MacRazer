@@ -29,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         model: DeviceTestModel(controller: controller, permissions: permissions,
                                reportEndpoint: SideKeypadMock.fromEnvironment == nil ? WorkerEndpoint.deviceReports : nil))
     private lazy var accessoryTestWindow = AccessoryTestWindowController(model: AccessoryTestModel())
+    /// Asks once whether a mouse on a new connection is one MacRazer has settings for.
+    private lazy var mouseLinkPrompter = MouseLinkPrompter(controller: controller)
     private let updateChecker = UpdateChecker()
     private let launchAtLogin = LaunchAtLogin()
     private let appearance = AppearanceSettings.shared
@@ -98,10 +100,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             self.deviceTestWindow.model.checkup = checkup
             self.present(self.deviceTestWindow)
         },
-        onClosed: { [weak self] in self?.autoInstallIfEnabled() })
+        onClosed: { [weak self] in
+            self?.autoInstallIfEnabled()
+            self?.mouseLinkPrompter.lookSoon()
+        })
     private lazy var settingsWindow = SettingsWindowController(
         controller: controller, launchAtLogin: launchAtLogin, updateChecker: updateChecker,
-        onAutoInstallChanged: { [weak self] in self?.autoInstallSettingChanged() })
+        onAutoInstallChanged: { [weak self] in self?.autoInstallSettingChanged() },
+        onMouseLinksChanged: { [weak self] keys in self?.mouseLinkPrompter.noteHandledInSettings(keys) })
     /// Decides whether an automatic install may start; see `AutoInstallPolicy`.
     private var autoInstallPolicy = AutoInstallPolicy()
     private var updateTimer: Timer?
@@ -402,6 +408,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
 
         remapper.start()
         remapper.observeDpiCycle(controller: controller)
+        // Held while a test or the support question is on screen; each closing looks again.
+        mouseLinkPrompter.isBusy = { [weak self] in
+            guard let self else { return true }
+            return self.deviceTestWindow.isVisible || self.accessoryTestWindow.isVisible
+                || self.supportPromptWindow.isVisible
+        }
+        deviceTestWindow.onClosed = { [weak self] in self?.mouseLinkPrompter.lookSoon() }
+        mouseLinkPrompter.start()
         controller.$connected.combineLatest(remapper.$accessibilityGranted)
             .receive(on: RunLoop.main)
             .sink { [weak self] connected, _ in
@@ -771,7 +785,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         let windows: [AppWindowPresenter] = [remapWindow, permissionsWindow, aboutWindow, settingsWindow,
                                              updatedWindow, deviceTestWindow, accessoryTestWindow, crashReportWindow,
                                              usageStatsWindow, supportPromptWindow, issueReportWindow,
-                                             holidayWrapUpWindow, holidayPresentsWindow]
+                                             holidayWrapUpWindow, holidayPresentsWindow,
+                                             mouseLinkPrompter.promptWindow]
         return windows.contains { $0.isVisible }
     }
 

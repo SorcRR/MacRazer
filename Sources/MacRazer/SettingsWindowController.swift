@@ -15,13 +15,16 @@ final class SettingsWindowController: AppWindowPresenter {
 
     /// Called when the "install automatically" switch is flipped — see `SettingsView`.
     private let onAutoInstallChanged: () -> Void
+    /// The Mice page changed a link, with the keys it touched (`MouseLinkPrompter`).
+    private let onMouseLinksChanged: ([String]) -> Void
 
     init(controller: MouseController, launchAtLogin: LaunchAtLogin, updateChecker: UpdateChecker,
-         onAutoInstallChanged: @escaping () -> Void) {
+         onAutoInstallChanged: @escaping () -> Void, onMouseLinksChanged: @escaping ([String]) -> Void) {
         self.controller = controller
         self.launchAtLogin = launchAtLogin
         self.updateChecker = updateChecker
         self.onAutoInstallChanged = onAutoInstallChanged
+        self.onMouseLinksChanged = onMouseLinksChanged
     }
 
     /// Whether the window is actually on screen. Reading this builds the controller if it
@@ -34,7 +37,8 @@ final class SettingsWindowController: AppWindowPresenter {
             let root = SettingsView(controller: controller, launchAtLogin: launchAtLogin,
                                     updateChecker: updateChecker,
                                     onDone: { [weak self] in self?.window?.close() },
-                                    onAutoInstallChanged: onAutoInstallChanged)
+                                    onAutoInstallChanged: onAutoInstallChanged,
+                                    onMouseLinksChanged: onMouseLinksChanged)
             let hosting = NSHostingController(rootView: root)
             // No automatic sizing: the view is a fixed size, and the size the hosting
             // controller asks for counts the title bar strip the view draws under, which
