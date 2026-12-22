@@ -332,6 +332,27 @@ final class SideKeyTimingTests: XCTestCase {
         XCTAssertEqual(data.model?.rowHeard, 12)
     }
 
+    /// A DPI button's F13 to F24 bridge or a modifier doesn't bring the side buttons part.
+    func testWhichButtonStepKeysBringTheStep() {
+        XCTAssertTrue(DeviceTestSteps.isSideButtonKey("07:1e"))
+        XCTAssertTrue(DeviceTestSteps.isSideButtonKey("07:04"))
+        XCTAssertFalse(DeviceTestSteps.isSideButtonKey("07:6f"), "F20")
+        XCTAssertFalse(DeviceTestSteps.isSideButtonKey("07:68"), "F13")
+        XCTAssertFalse(DeviceTestSteps.isSideButtonKey("07:e0"), "left control")
+        XCTAssertFalse(DeviceTestSteps.isSideButtonKey("09:04"))
+        XCTAssertFalse(DeviceTestSteps.isSideButtonKey("0c:e9"))
+    }
+
+    /// A key the tap can't see as a key down is listed with the other inputs, not as a press
+    /// the tap missed.
+    func testAnUntimedKeyIsAnOtherInput() {
+        let (edges, _) = press(0xE0, at: 0)
+        let data = run([], extraEdges: edges, pid: 0x00DB)
+        XCTAssertTrue(data.keys.isEmpty)
+        XCTAssertEqual(data.other, ["07:e0"])
+        XCTAssertEqual(data.unmatchedMouse, 0)
+    }
+
     func testTheListenersScope() {
         let keys = SideKeyScope.keys(Set(SideKeys.numberRow.map(\.usage)))
         XCTAssertTrue(keys.passes(page: 0x07, usage: 0x1E))

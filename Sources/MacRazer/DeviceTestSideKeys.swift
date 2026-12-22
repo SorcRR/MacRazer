@@ -162,7 +162,16 @@ extension DeviceTestSteps {
     /// heard a keyboard key from the mouse itself. On every link: it reads only.
     static func offersSideKeysCheck(_ report: DeviceReport) -> Bool {
         RazerDevices.hasSideKeypad(pid: report.device.productID)
-            || report.buttons.data?.seen.contains { $0.hasPrefix(String(format: "%02x:", kHIDPage_KeyboardOrKeypad)) } == true
+            || report.buttons.data?.seen.contains(where: isSideButtonKey) == true
+    }
+
+    /// A button step entry that hints at side buttons typing keys: a keyboard page key, but
+    /// not F13 to F24 (a DPI button's bridge, `RemapCheck.f20Usage`) or a modifier.
+    static func isSideButtonKey(_ entry: String) -> Bool {
+        let parts = entry.split(separator: ":")
+        guard parts.count == 2, Int(parts[0], radix: 16) == kHIDPage_KeyboardOrKeypad,
+              let usage = Int(parts[1], radix: 16) else { return false }
+        return !(0x68...0x73).contains(usage) && !(0xE0...0xE7).contains(usage)
     }
 
     /// How long the side buttons part listens before it ends by itself.

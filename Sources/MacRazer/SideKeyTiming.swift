@@ -75,7 +75,9 @@ enum SideKeyTiming {
         for item in items {
             switch item {
             case .edge(let edge):
-                guard edge.page == kHIDPage_KeyboardOrKeypad else {
+                // A key the tap can't see as a key down (a modifier, or one with no key code)
+                // can't be timed: it is listed with the other inputs.
+                guard edge.page == kHIDPage_KeyboardOrKeypad, SideKeys.keyCode(usage: edge.usage) != nil else {
                     if edge.isDown, !edge.repeated,
                        let label = ButtonCapture.label(page: edge.page, usage: edge.usage, value: 1),
                        !other.contains(label), other.count < maxOther {

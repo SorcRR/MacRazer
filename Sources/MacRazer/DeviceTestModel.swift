@@ -1087,8 +1087,14 @@ final class DeviceTestModel: ObservableObject {
         if sideKeypadMock == nil, !Self.inputMonitoringGranted {
             permissions.grantInputMonitoring()
             sideKeysProblem = Self.sideKeysNeedInputMonitoring
+            // In the report too, so a check that couldn't run reads as that, not as skipped.
+            var data = DeviceReport.SideKeysData()
+            data.permissions.accessibility = AXIsProcessTrusted()
+            self.report?.sideKeys = data
             return
         }
+        // Here, not in the task: a Done or a quit before the task starts must still count.
+        sideKeysStop = false
         running = true
         sideKeysRun += 1
         Task { await runSideKeys(report.device) }
@@ -1099,7 +1105,6 @@ final class DeviceTestModel: ObservableObject {
 
     private func runSideKeys(_ device: DeviceReport.Device) async {
         let run = sideKeysRun
-        sideKeysStop = false
         sideKeysHeard = []
         // A mouse in the table: only its own keys are timed. Any other key is the mouse's too
         // (its memory set to another key, or a keyboard paired to the same dongle), and is
@@ -1113,6 +1118,7 @@ final class DeviceTestModel: ObservableObject {
         let row = SideKeys.model(productID: device.productID)
         let heard: @Sendable (SideKeyEdge) -> Void = { [weak self] edge in
             guard edge.page == kHIDPage_KeyboardOrKeypad, edge.isDown, !edge.repeated,
+                  SideKeys.keyCode(usage: edge.usage) != nil,
                   row.map({ $0.key(usage: edge.usage) != nil }) ?? true else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -1159,6 +1165,8 @@ final class DeviceTestModel: ObservableObject {
         running = false
         guard data.permissions.listener else {
             sideKeysProblem = Self.sideKeysCouldNotOpen
+            data.secureInput?.atEnd = SideKeyTestTap.secureInputOn
+            report?.sideKeys = data
             return
         }
         let snapshot = recorder.snapshot

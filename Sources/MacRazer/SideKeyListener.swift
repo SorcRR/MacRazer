@@ -143,9 +143,19 @@ final class SideKeyListener: SideKeySource, @unchecked Sendable {
         IOHIDManagerSetDeviceMatching(manager, Self.matching(vendorID: vendorID, productID: productID))
         let open = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         defer { IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone)) }
-        let present = (IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []).count
-        return DpiPrivateKeyWatcher.startWorks(managerOpen: open, present: present,
-                                               opened: open == kIOReturnSuccess ? present : 0)
+        let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []
+        return DpiPrivateKeyWatcher.startWorks(managerOpen: open, present: devices.count,
+                                               opened: open == kIOReturnSuccess ? devices.count : Self.openable(devices))
+    }
+
+    /// How many of `devices` open on their own, each closed again at once: when the manager's
+    /// open fails for one of them, the others may still listen.
+    static func openable(_ devices: Set<IOHIDDevice>) -> Int {
+        devices.filter { device in
+            guard IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else { return false }
+            IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
+            return true
+        }.count
     }
 
     func start(vendorID: Int, productID: Int, scope: SideKeyScope,
@@ -158,11 +168,10 @@ final class SideKeyListener: SideKeySource, @unchecked Sendable {
             return false
         }
         let session = Session(vendorID: vendorID, productID: productID, scope: scope, onEdge: onEdge, onDevice: onDevice)
-        let (open, present) = session.activate()
-        GestureDebugLog.log("SIDEKEY listener started for \(what): open=\(HIDDevice.HIDError.hex(open)), \(present) devices")
+        let (open, present, opened) = session.activate()
+        GestureDebugLog.log("SIDEKEY listener started for \(what): open=\(HIDDevice.HIDError.hex(open)), \(opened) of \(present) devices")
         // Opened with none of the mouse's devices there: the matching callback brings them.
-        guard DpiPrivateKeyWatcher.startWorks(managerOpen: open, present: present,
-                                              opened: open == kIOReturnSuccess ? present : 0) else {
+        guard DpiPrivateKeyWatcher.startWorks(managerOpen: open, present: present, opened: opened) else {
             session.cancel()
             GestureDebugLog.log("SIDEKEY listener stopped: the mouse wouldn't open")
             return false
@@ -213,7 +222,9 @@ final class SideKeyListener: SideKeySource, @unchecked Sendable {
 
         /// Creates, registers, opens and activates the manager. Returns the open's result and
         /// how many of the mouse's devices are there now.
-        func activate() -> (IOReturn, Int) {
+        /// The manager's open result, the mouse's devices there, and how many of those open.
+        /// One the manager couldn't open (held exclusively elsewhere) doesn't stop the rest.
+        func activate() -> (IOReturn, Int, Int) {
             let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
             IOHIDManagerSetDeviceMatching(manager, SideKeyListener.matching(vendorID: vendorID, productID: productID))
             IOHIDManagerSetInputValueMatchingMultiple(manager, scope.valueMatching as CFArray)
@@ -238,14 +249,16 @@ final class SideKeyListener: SideKeySource, @unchecked Sendable {
                 Unmanaged<Session>.fromOpaque(context).release()
             }
             let open = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-            let present = (IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []).filter {
+            let found = (IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []).filter {
                 SideKeyListener.accepts(vendorID: SideKeyListener.number($0, kIOHIDVendorIDKey),
                                         productID: SideKeyListener.number($0, kIOHIDProductIDKey),
                                         wantedVendor: vendorID, wantedProduct: productID)
-            }.count
+            }
+            let present = found.count
+            let opened = open == kIOReturnSuccess ? present : SideKeyListener.openable(found)
             lock.withLock { self.manager = manager }
             IOHIDManagerActivate(manager)
-            return (open, present)
+            return (open, present, opened)
         }
 
         /// Stops every callback. The manager is closed and let go on the queue, by the cancel

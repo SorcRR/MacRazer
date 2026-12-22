@@ -43,9 +43,10 @@ enum SideKeys {
     /// details.
     static let models: [SideKeyModel] = [
         // The twelve keys 1 to 9, 0, minus and equals, heard as page 0x07 usages on the mouse's
-        // own channel by a device test over Bluetooth. The dongle is expected to send the same.
+        // own channel by a device test over Bluetooth. The dongle (0x00B4) joins once a report
+        // from it shows the same: until then its check lists every key it sends.
         SideKeyModel(name: "Razer Naga V2 HyperSpeed",
-                     links: [0x00B4: Razer.vendorId, 0x00B5: BLEProtocol.vendorId],
+                     links: [0x00B5: BLEProtocol.vendorId],
                      keys: numberRow),
     ]
 

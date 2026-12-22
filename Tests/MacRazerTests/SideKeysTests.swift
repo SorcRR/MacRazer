@@ -51,19 +51,18 @@ final class SideKeysTests: XCTestCase {
     }
 
     func testTheNagaV2HyperSpeedTypesTheNumberRow() throws {
-        let model = try XCTUnwrap(SideKeys.model(productID: 0x00B4))
-        XCTAssertEqual(SideKeys.model(productID: 0x00B5), model, "the dongle and Bluetooth share a row")
+        let model = try XCTUnwrap(SideKeys.model(productID: 0x00B5))
+        XCTAssertNil(SideKeys.model(productID: 0x00B4), "the dongle waits for its own report")
         XCTAssertEqual(model.keys.map(\.usage), [0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x2D, 0x2E])
         // 5 and 6 are out of order among the key codes.
         XCTAssertEqual(model.keys.map(\.keyCode), [0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19, 0x1D, 0x1B, 0x18])
-        XCTAssertEqual(model.links[0x00B4], 0x1532)
         XCTAssertEqual(model.links[0x00B5], 0x068E)
     }
 
     /// Exactly the products with a row. `hasSideKeypad` stays wider: every Naga keeps its note.
     func testOnlyRowsRemapSideKeys() {
         let rows = Set(SideKeys.models.flatMap(\.links.keys))
-        XCTAssertEqual(rows, [0x00B4, 0x00B5])
+        XCTAssertEqual(rows, [0x00B5])
         for info in RazerDevices.known {
             XCTAssertEqual(RazerDevices.remapsSideKeys(pid: info.pid), rows.contains(info.pid), info.name)
         }
