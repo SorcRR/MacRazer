@@ -7,6 +7,12 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Naga V2 HyperSpeed side buttons, experimental.** Configure Buttons now lists its twelve side
+  buttons as Side 1 to Side 12, on the dongle and over Bluetooth. Give each one a shortcut, a
+  mouse button, a media key or Launchpad. A button left on None types its number as before.
+  MacRazer tells the side buttons from your keyboard by listening to the mouse itself, so it
+  needs Input Monitoring. Your keyboard's keys always go through. The mappings come back on
+  their own after sleep, a screen lock or a reconnect.
 - **The device test checks side buttons that type keys.** On a Naga, or any mouse whose side
   buttons type keys, the side keypad step now asks you to press each side button once. MacRazer
   listens to the mouse and times each press against what macOS sees, to find out whether it can

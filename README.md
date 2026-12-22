@@ -349,6 +349,29 @@ moving and the **Click** action runs.
 - Like every remap, it works while MacRazer is running and the mouse is connected, and needs
   Accessibility. MacRazer only watches pointer drags while at least one button is a gesture.
 
+### Naga side buttons
+
+Experimental, for the **Naga V2 HyperSpeed** on its dongle and over Bluetooth. Its twelve side
+buttons type 1 to 0, minus and equals. Configure Buttons lists them as Side 1 to Side 12, and
+each can get any action but Gesture. A button left on None types its number as before.
+
+macOS can't tell which device typed a key, so MacRazer also listens to the mouse itself and
+compares the hardware timestamps of the two. A key that came from the side button within a few
+milliseconds is swallowed and runs the action. Every other key goes through untouched, your
+keyboard's included. It needs Accessibility and Input Monitoring.
+
+- **It can miss now and then.** If macOS hands over the key before MacRazer hears it from the
+  mouse, the number is typed and the action doesn't run. MacRazer never holds keys back to wait.
+- **Keys held on the keyboard aren't added.** Hold Shift and press a side button set to "a", and
+  you get "a". Mouse button mappings work the same way.
+- **Side buttons set to other keys in the mouse** (on Windows, say) aren't seen. The device test
+  shows what each button really sends.
+- Password fields hide keys from every app, so a side button types its number there.
+- Games, virtual machines and remote desktop tools that read the keyboard directly still see the
+  numbers.
+- On the dongle it hasn't been tried yet, and a keyboard paired to the same receiver may have its
+  number keys taken for side buttons.
+
 ### The DPI button
 
 Over Bluetooth, the DPI button of the **Basilisk V3 X HyperSpeed** and the **Cobra
@@ -603,8 +626,9 @@ The screenshots in this README and on the website come from preview data, no mou
 - **Input Monitoring** is required to send and receive HID reports to the mouse. The app
   requests it on launch; grant it in System Settings > Privacy & Security > Input Monitoring.
   It is also what lets MacRazer see the DPI button's private keys on the Cobra (see
-  [The DPI button](#the-dpi-button)); granted while MacRazer runs, it takes effect once
-  MacRazer is reopened.
+  [The DPI button](#the-dpi-button)), and how it tells the Naga V2 HyperSpeed's side buttons
+  from your keyboard (see [Naga side buttons](#naga-side-buttons)), over Bluetooth too. Granted
+  while MacRazer runs, it takes effect once MacRazer is reopened.
 - **Accessibility** is required for button remapping and scroll reversal (the event tap). The remap screen
   has a button to open the right settings pane.
 

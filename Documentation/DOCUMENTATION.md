@@ -500,14 +500,21 @@ buttons are handled onboard and never reach macOS.
  of the tap and is cleared when Accessibility goes. The DPI button's F20 (`bridgeKeyIsDown`,
  `handleDpiBridge`) follows the same rule, its key repeats too: a fresh press starts over, and
  the flag survives a reinstall that still asks for the keys (`tapReplaced`). A tap without
- them never sees the release, so there it is dropped.
+ them never sees the release, so there it is dropped. Side buttons that type keys (§6.3.4)
+ follow the F20 rule: their swallowed presses are forgotten when the tap loses the keys, so
+ if the side buttons stop asking for keys mid-press, the release reaches the app on its own.
+ An up without its down is harmless there. A down without its up never happens.
 - **Tap mask** (`ButtonRemapper.eventMask(keyboard:gestures:privateKeyGesture:)`, the wanted one
  in `wantedEventMask`): always `otherMouseDown/Up`; `otherMouseDragged` only while a mapped
  button is a gesture, since drags come at the mouse's polling rate and a tap that doesn't ask
- for them never sees them; key down/up only for the DPI button's F20 bridge; `mouseMoved` only
+ for them never sees them; key down/up only for the DPI button's F20 bridge and for side
+ buttons that type keys while their listener runs (§6.3.4); `mouseMoved` only
  while the DPI button of a mouse with private keys is a gesture (§6.3.3), never with keys. A change in what is wanted
  reinstalls the tap (`installTapIfNeeded`). If macOS refuses the tap with keys, it falls back
- to the same mask without them (`keyboardEventsMask`), so gestures keep their drags.
+ to the same mask without them (`keyboardEventsMask`), so gestures keep their drags, and the
+ side buttons say they can't work (`keyboardTapRefused`). With keys in the mask, `handle`
+ reads a key event's code and nothing else: F20 goes to the bridge, the connected mouse's side
+ keys to `handleSideKey`, and every other key through at once, unread.
 - Mappings persist to UserDefaults. Needs **Accessibility** permission (banner + Open
  Settings / Re-check in the UI).
 - Available both inline (popover buttons page) and as a standalone window
@@ -1078,6 +1085,52 @@ Cobra's dongle (`0x00DB`) MacRazer only ever reads the device mode and puts norm
  swipe), `BLEProtocolTests` (device mode, `nextStage`, the trace's reads) and
  `GestureDebugTraceTests`. No test touches a real mouse.
 
+### 6.3.4 Side buttons that type keys, `ButtonRemapper.swift` + `SideKey*.swift`
+Experimental, for the Naga V2 HyperSpeed on its dongle (0x00B4) and over Bluetooth (0x00B5), the
+two links of its row in `SideKeys.models` (`RazerDevices.remapsSideKeys`). Its twelve side
+buttons type 1 to 0, minus and equals. The event tap can't tell which device sent a key, so
+MacRazer listens to the mouse's own HID devices too (`SideKeyListener`, without seizing them,
+on its own user interactive queue) and records each side key's edges with their hardware
+timestamps (`SideKeyEdges`). A key down at the tap is the side button's when an unclaimed
+record of the same key lies within 25 ms of the event's own timestamp (`SideKeyMatcher`,
+`EventTimestamp`). Then it is swallowed and the button's action fires once (`apply`, the
+action's saved modifiers only). Anything else goes through untouched. Nothing waits in the tap:
+a press the tap sees before its record types its number, and is counted `late`.
+- Ids: side button n is `100 + n` in the mappings (`SideKeys.id`), saved with the mouse buttons
+ under `buttonMappings-<deviceKey>`. So profiles, the popover's count, the key upgrade
+ (`migratePerDeviceData`) and linked connections (§6.10) carry them as they are. They never
+ join `seenButtons`, the mouse button list, a gesture (`makeGesture`) or the mouse button path
+ of `handle`. A build without this feature shows a saved one as a stray "Button 102" row.
+- The listener runs exactly while the mouse has a row, remapping isn't paused, a side button is
+ mapped to something `apply` carries out, Accessibility allows a tap, macOS didn't refuse keys,
+ and Input Monitoring reads as granted (`syncSideKeySource`, run from `installTapIfNeeded`). A
+ new link (product and vendor ids) starts it anew. The tap asks for keys only while it runs.
+ A listener that won't open while Input Monitoring reads as granted is `sideKeyInputBlocked`,
+ and the page offers a reopen.
+- Repeats follow their press, and are swallowed only while the mouse still holds the key.
+ Modifiers held on the keyboard play no part in matching and aren't added to the action.
+- Resets: a tap that loses the keys, or that macOS switched off, forgets the swallowed presses
+ (`resetTapState`). A HID device that goes takes its records (`sourceGone`), and the
+ listener's open manager brings the mouse back by itself. The Mac going to sleep or the
+ session switching away stops the listener. Waking, unlocking the screen, the session coming
+ back, and a Bluetooth wake that kept its session (`wakeRecoveryCounter`) each drop every
+ record and start a new listener once (`restartSideKeys`), and put back a tap macOS switched
+ off. Notifications only, no timer and no poll.
+- Buttons page: a "Side buttons" section with an Experimental tag, Side 1 to 12, every action
+ but Gesture, and a line when Input Monitoring is missing, not yet applied, or keys were
+ refused. On the dongle it adds that a keyboard paired to the same receiver may have its
+ number keys taken for side buttons. Other Nagas keep the note.
+- Known limits: software that reads the keyboard below the session tap still sees the numbers.
+ Side buttons set to other keys in the mouse aren't seen. A custom key mapping on these keys
+ (`hidutil`) changes their codes. During Secure Input the tap gets no keys, so the numbers are
+ typed and nothing fires.
+- Trace (`GestureDebugLog`, `SIDEKEY` lines): listener started, stopped and why, restarted
+ after a wake or unlock, devices added and removed (link and product id), each matched press
+ (side number, stamp difference, how long after the press the tap ran, which device), copies
+ dropped, late records, and a candidate that passed with no record (only that it happened and
+ whether the mouse held a side key then, never which key). `TAP` lines say when the tap was
+ re-enabled and which mask it got.
+
 ### 6.4 Device test, `DeviceTest*.swift` + the Worker
 The right-click menu's **Help Support This Mouse…** (or **Test This Mouse…** on a verified
 model) runs a guided test and builds a report a maintainer can turn into a registry entry.
@@ -1342,7 +1395,7 @@ Two units of one model are a real case, so MacRazer asks rather than guesses.
 
 | Permission | Why | How |
 |---|---|---|
-| **Input Monitoring** | Razer mice enumerate as keyboard/mouse HID; macOS gates opening them. Also how the DPI button is seen: its F20 through the tap (Basilisk V3 X) and its private keys in driver mode (Cobra, `DpiPrivateKeyWatcher`, §6.3.3). Granted while the app runs, it took effect only once the app was reopened (macOS 26.3), which the Buttons page asks for and offers. | Requested at launch via `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)`; in-app banner + settings link. Also asked once a run, the first time it is what the DPI button is missing (`ButtonRemapper.askForInputMonitoring`), so macOS lists the app with a switch. |
+| **Input Monitoring** | Razer mice enumerate as keyboard/mouse HID; macOS gates opening them. Also how the DPI button is seen: its F20 through the tap (Basilisk V3 X) and its private keys in driver mode (Cobra, `DpiPrivateKeyWatcher`, §6.3.3). And how side buttons that type keys are told from the keyboard (Naga V2 HyperSpeed, `SideKeyListener`, §6.3.4), Bluetooth included. Granted while the app runs, it took effect only once the app was reopened (macOS 26.3), which the Buttons page asks for and offers. | Requested at launch via `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)`; in-app banner + settings link. Also asked once a run, the first time it is what the DPI button is missing (`ButtonRemapper.askForInputMonitoring`), so macOS lists the app with a switch. |
 | **Accessibility** | The `CGEvent` tap for button remapping, gestures and scroll reversal. A DPI button action on the Cobra needs it together with Input Monitoring. | `AXIsProcessTrustedWithOptions`; Open Settings / Re-check in the relevant controls. |
 
 **Signing matters for permissions.** TCC binds a grant to the app's code identity. The
@@ -1457,12 +1510,12 @@ that path draws the content but needs an explicit size, since there is no window
 | `RazerDevices.swift` | PID to {name, supported, hasBattery} registry; `dpiButtonPrivateKeys` marks a mouse whose DPI button reports private keys in driver mode (the Cobra HyperSpeed, over Bluetooth and on its cable). |
 | `DpiPrivateKeys.swift` | The DPI button's private keys (`DpiButtonPrivateKeys`), report 4 (`PrivateKeyReport`), `PrivateKeyTracker`, the mouse's notifications in report 5 (`MouseNotice`, `MouseNoticeReport`), `DpiPrivateKeyWatcher`, and `PrivateKeyInterface`, which HID device carries the keys over Bluetooth or on a cable. |
 | `DpiDriverMode.swift` | `DpiDriverModeState`, `DpiDriverModeNeed` and the pure `DpiDriverModeBook`: when driver mode is wanted, engaged, re-checked (also as the mouse settles and on its notifications), retried and given back; `DeviceModeLink` and `DeviceModeChange`, the read and write one connection needs, Bluetooth or USB. |
-| `GestureDebugLog.swift` | The hidden `gestureDebugLog` trace: holds, pointer deltas, the dock swipe method, F20, HID reports (never typed keys), GATT, read-only probes, device mode and private keys, in `~/Library/Logs/MacRazer/gesture.log`. |
+| `GestureDebugLog.swift` | The hidden `gestureDebugLog` trace: holds, pointer deltas, the dock swipe method, F20, side button matches and the listener's life (never which key was typed), HID reports (never typed keys), GATT, read-only probes, device mode and private keys, in `~/Library/Logs/MacRazer/gesture.log`. |
 | `BatteryHistory.swift` | Sample log + learned discharge rate + time estimate. |
 | `PopoverView.swift` | Main popover UI + page navigation. |
 | `PopoverTheme.swift` | Settings › Appearance: theme, glass, the resolved look, the popover and window backdrops. |
 | `ColorPickerPage.swift` | Inline hue/sat colour wheel page + shared `BackButton`. |
-| `ButtonRemapper.swift` | CGEvent tap, action model (`RemapAction`, `GestureBindings`, `GestureSlot`), presets, `LaunchpadApp`, gesture holds, the DPI button (F20 on the Basilisk V3 X, private keys and driver mode on the Cobra), persistence, Accessibility. |
+| `ButtonRemapper.swift` | CGEvent tap, action model (`RemapAction`, `GestureBindings`, `GestureSlot`), presets, `LaunchpadApp`, gesture holds, the DPI button (F20 on the Basilisk V3 X, private keys and driver mode on the Cobra), side buttons that type keys (§6.3.4), persistence, Accessibility. |
 | `GestureRecognizer.swift` | `GestureDirection` and the pure `GestureRecognizer`: the net movement of one hold to at most one swipe. |
 | `DockSwipe.swift` | The trackpad's dock swipe from a mouse: the event format (`DockSwipe`), `SystemSwipe` and `SystemSwipeSlots`, the pure `DockSwipeTracker`, `DockSwipeOutput` and `DockSwipePoster`, `DockGestures` (the trackpad gesture settings the Dock goes by for Mission Control, App Exposé and the Spaces, and Natural scrolling). Mission Control, App Exposé and Spaces follow the pointer in a gesture: CGEvent fields on macOS 26 and earlier, an attached IOHIDEvent on macOS 27 and later. |
 | `RemapView.swift` | Button-config UI (inline + window), the shared action menu, gesture editor, DPI button section, key recorder. |
