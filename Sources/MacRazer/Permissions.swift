@@ -47,12 +47,24 @@ final class PermissionsModel: ObservableObject {
         self.controller = controller
     }
 
-    /// A mouse MacRazer controls over Bluetooth is connected. It needs no Input Monitoring.
+    /// A mouse MacRazer controls over Bluetooth is connected. It needs no Input Monitoring,
+    /// unless its side buttons are mapped (`sideButtonsMapped`).
     @Published private(set) var bluetoothControllable = false
+    /// The connected mouse has side buttons MacRazer remaps, and one of them is mapped
+    /// (`ButtonRemapper.sideButtonsMapped`). Their listener needs Input Monitoring on any link.
+    @Published private(set) var sideButtonsMapped = false
 
     /// Both required permissions satisfied (Accessibility is optional, so it doesn't gate this).
-    /// A Bluetooth-controlled mouse needs neither.
-    var allRequiredGranted: Bool { inputMonitoring || bluetoothControllable }
+    var allRequiredGranted: Bool {
+        Self.requiredGranted(inputMonitoring: inputMonitoring, bluetoothControllable: bluetoothControllable,
+                             sideButtonsMapped: sideButtonsMapped)
+    }
+
+    /// A Bluetooth-controlled mouse needs no Input Monitoring, unless its side buttons are mapped.
+    nonisolated static func requiredGranted(inputMonitoring: Bool, bluetoothControllable: Bool,
+                                            sideButtonsMapped: Bool) -> Bool {
+        inputMonitoring || (bluetoothControllable && !sideButtonsMapped)
+    }
 
     // MARK: - Status
 
@@ -62,6 +74,7 @@ final class PermissionsModel: ObservableObject {
         guard !RenderOptions.isActive else { return }
         inputMonitoring = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
         bluetoothControllable = HIDDevice.bluetoothRazerMouse()?.controllablePID != nil
+        sideButtonsMapped = remapper?.sideButtonsMapped ?? false
         // refreshAccessibility also (re)installs the event tap once granted.
         remapper?.refreshAccessibility(prompt: false)
         accessibility = remapper?.accessibilityGranted ?? accessibility

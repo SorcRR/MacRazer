@@ -540,8 +540,9 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         return action
     }
 
-    /// Some side button of the connected mouse does something.
-    private var sideButtonsMapped: Bool {
+    /// Some side button of the connected mouse does something. Its listener then needs Input
+    /// Monitoring on every link, Bluetooth included (`PermissionsModel.allRequiredGranted`).
+    var sideButtonsMapped: Bool {
         sideKeyModel?.keys.contains { sideAction(index: $0.index) != nil } ?? false
     }
 
