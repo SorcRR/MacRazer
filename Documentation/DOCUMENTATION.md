@@ -1263,6 +1263,7 @@ come from GitHub Releases.
  off, §6.9), Ask me to help test my mouse (§6.5), and Turn off mouse lights with the display
  (`lightsOffWithDisplay`, **off by default**, hidden for a connected mouse with no brightness
  to set).
+ - **Mice**: the mice MacRazer has seen and how they're linked (§6.10).
  - **Privacy** (only in a build with the Worker): usage stats and deleting what's stored (§6.6).
  - **Appearance**: Theme, Glass effect and Two-column popover (§6.2).
  - **Updates**: Install updates automatically, the version, and Check Now.
@@ -1297,6 +1298,48 @@ hides the setting.
 - Settings › General has the switch (`offerCrashReports`).
 
 ---
+
+
+### 6.10 Same mouse on another connection, `MouseLinks.swift` + `MouseLinkPrompt.swift` + `MouseLinksPage.swift`
+A mouse's settings live under its device key: its serial number, else its product id
+(`DeviceIdentity`). The product id differs per connection, so a mouse whose serial doesn't
+read on one connection gets another key there, and its settings look gone. The Cobra
+HyperSpeed reports the same serial over Bluetooth as on its dongle, so it keeps one key.
+Two units of one model are a real case, so MacRazer asks rather than guesses.
+
+- **The store.** `MouseLinkStore`, JSON in UserDefaults (`mouseLinks`): each key seen, with
+ its model, connection types, product ids and last seen dates. The links the user made, each
+ with a primary key. The saved "different mouse" answers. It holds serial numbers, so it
+ stays on this Mac: it is never in a device report, usage stats, a crash or issue report or a
+ log (`MouseLinkPrivacyTests`). Only a key that is the mouse's own is recorded as seen: a
+ serial read now or remembered for this link, or the product id when the mouse has no serial
+ (or kept not answering for it). Not a key carried over while a read failed. A Mouse Dock Pro
+ is left out: it answers under its own id for whichever mouse sits on it.
+- **Resolution.** `MouseController.identify` maps the key `DeviceIdentity` chose (`rawKey`)
+ to the linked mouse's primary (`MouseLinkData.resolve`). That is `deviceKey` and
+ `historyKey`, so mappings, profiles, DPI, lighting, battery and charge history and the last
+ battery snapshot all follow at once. Nothing is copied: the other keys' data stays where it
+ was and is theirs again after an unlink. A link or unlink re-resolves the open mouse without
+ a reopen (`mouseLinksChanged`). A saved "different mouse" answer, or a link on the product id
+ key, stops the session key from another link being carried over. A key upgrade from product
+ id to serial moves the key's links and answers with its data (`MouseLinkData.rekey`), when
+ the product id key was the mouse's own or the serial is one its link knew. A linked product id
+ key whose serial reads as an unknown one, settled or not, may be another unit: it leaves the link, its settings
+ stay under it, and the question comes again (`MouseLinkData.keyUpgrade`).
+- **When it asks.** `MouseLinkResolver.decide`: the key isn't linked, wasn't asked about this
+ launch, and another mouse of the same model was seen only on other connections, has settings
+ the user changed (`MouseLinkStore.hasUserSettings`), and has no saved answer with this key.
+ Two candidates give a choice by connection and last seen date.
+- **The window.** `MouseLinkPrompter` shows it when the mouse connects, with
+ `orderFrontRegardless`, so it doesn't take focus. It waits while the screen is locked or
+ asleep, another user has the session, a device test runs, or another MacRazer window, the
+ popover or the menu is open. The unlock, wake and window-closed notifications, and the popover
+ and menu closing, look again. No timer. "Same mouse" links the
+ keys, and asks which settings to keep when both sides have some. "Different mouse" is saved.
+ Closing the window asks again at the next launch.
+- **Settings › Mice.** One row per mouse with its connection chips and last seen dates,
+ "Linked by you" or "Matched by serial number", Unlink, Link (same model, no connection in
+ common), and Forget answer. Read from the store when shown and after each change.
 
 ## 7. Permissions & code signing
 
@@ -1375,6 +1418,8 @@ swift run MacRazer render-remap gesture out.png # the gesture editor
 swift run MacRazer render-about [notes] out.png
 swift run MacRazer render-remap out.png
 swift run MacRazer render-support-prompt [noaccess] out.png # the support prompt window
+swift run MacRazer render-mouse-link [many|keep] out.png   # "Is this the same mouse?"
+swift run MacRazer render-settings mice out.png           # Settings › Mice, with made-up mice
 swift run MacRazer render-settings out.png
 swift run MacRazer render-updated [nonotes] out.png # the window after an update
 swift run MacRazer render-usage-consent out.png
@@ -1433,6 +1478,9 @@ that path draws the content but needs an explicit size, since there is no window
 | `DeviceReportOutput.swift` | Copy, GitHub issue, size fitting and text limits for reports. |
 | `DeviceReportSender.swift` | Send: posts a report to the Worker. |
 | `SupportPrompt.swift` | When to ask for a device test, and the per-model records. |
+| `MouseLinks.swift` | Which device keys are one mouse: the store, the resolver, the Settings rows. |
+| `MouseLinkPrompt.swift` | "Is this the same mouse?": when to show it, and its window. |
+| `MouseLinksPage.swift` | Settings › Mice. |
 | `SupportPromptView.swift` | The support prompt window and its controller. |
 | `UsageStats.swift` | Opt-in usage stats: the ID, when to ping, Delete My Data. |
 | `UsageStatsView.swift` | The consent window, the Updated window's card, the shared summary. |
