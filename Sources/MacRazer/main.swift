@@ -717,6 +717,8 @@ case "render-remap":
     let r = renderRemapper()
     if args.contains("naga") {
         r.loadPreviewNagaTrinity(gesture: args.contains("gesture"))
+    } else if args.contains("naga-v2") {
+        r.loadPreviewNagaV2HyperSpeed(inputMonitoring: !args.contains("no-input-monitoring"))
     } else {
         r.loadPreviewState(gesture: args.contains("gesture"))
     }
@@ -725,6 +727,8 @@ case "render-remap":
     // `gesture`: the window with the gesture editor open on a gesture button.
     // `tip`: the window with the one tip note, after the first mapping that works.
     // `naga`: the window for a Naga Trinity, with the note on its number key side plates.
+    // `naga-v2`: the window for a Naga V2 HyperSpeed, with its side buttons section; add
+    // `no-input-monitoring` for the line that asks for it.
     if args.contains("tip") {
         writeHostedPNG(RemapView(remapper: r, previewTipNote: true), look: renderLook(args), to: path)
     } else if args.contains("gesture") {

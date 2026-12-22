@@ -38,8 +38,10 @@ struct RemapView: View {
     /// The one tip note (`RemapTip`), kept up for as long as this page is open once it shows.
     @State private var showsTipNote = false
 
+    /// The mouse buttons. Side buttons that type keys have their own section (`sideButtonSection`).
     private var buttons: [Int] {
-        Array(remapper.seenButtons.union(remapper.suggestedButtons).union(remapper.mappings.keys)).sorted()
+        Array(remapper.seenButtons.union(remapper.suggestedButtons).union(remapper.mappings.keys))
+            .filter { !SideKeys.isSideButton($0) }.sorted()
     }
 
     private var isRecording: Bool { recordingButton != nil || recordingDpiCycleShortcut || recordingSlot != nil }
@@ -56,8 +58,10 @@ struct RemapView: View {
             if twoColumns {
                 // What to do and how remapping works on the left; the mappings on the right.
                 HStack(alignment: .top, spacing: 18) {
+                    // The side buttons' twelve rows on the left, so neither column runs long.
                     VStack(alignment: .leading, spacing: 14) {
                         notices
+                        sideButtonSection
                         footer
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -70,6 +74,7 @@ struct RemapView: View {
             } else {
                 notices
                 buttonList
+                sideButtonSection
                 dpiAndModelNotes
                 footer
             }
@@ -177,7 +182,34 @@ struct RemapView: View {
             + "its clicks. Quit \(pronoun) and try again."
     }
 
-    /// Why a Naga's side keypad doesn't show up here (`RazerDevices.hasSideKeypad`).
+    /// The side buttons section's help, under its title (`sideButtonSection`). `unverifiedLink`:
+    /// the link has no device test report yet (`SideKeyModel.unverified`), the dongle.
+    nonisolated static func sideButtonsHelp(unverifiedLink: Bool) -> String {
+        "Pick an action for a side button. A button left on None types its number as before. "
+            + "Works while the side buttons type 1 to 0, minus and equals, as they do out of the box."
+            + (unverifiedLink ? " Not yet tried on the dongle. A keyboard paired to the same receiver may "
+                + "have its number keys taken for side buttons." : "")
+    }
+
+    /// The side buttons section's status line, or nil when there's nothing to say.
+    nonisolated static func sideButtonsStatus(_ state: ButtonRemapper.SideKeysState) -> String? {
+        switch state {
+        case .needsInputMonitoring:
+            return "MacRazer needs Input Monitoring to tell the side buttons from your keyboard. "
+                + "Turn it on in System Settings, then reopen MacRazer. Until then they type their numbers."
+        case .needsReopen:
+            return "Input Monitoring is on, but macOS hasn't applied it to MacRazer yet. Quit and reopen MacRazer. "
+                + "Until then the side buttons type their numbers."
+        case .keysRefused:
+            return "macOS didn't let MacRazer see keys, so the side buttons type their numbers for now. "
+                + "Check Input Monitoring for MacRazer, then press Re-check."
+        case .unavailable, .paused, .idle, .ready:
+            return nil
+        }
+    }
+
+    /// Why a Naga's side keypad doesn't show up here (`RazerDevices.hasSideKeypad`), on a Naga
+    /// MacRazer doesn't read the side buttons of (`RazerDevices.remapsSideKeys`).
     nonisolated static func sideKeypadExplanation() -> String {
         "The numbered side buttons type number keys (1, 2, 3 and on), not mouse "
             + "buttons. macOS can't tell those keys from your keyboard's, so MacRazer can't "
@@ -250,7 +282,8 @@ struct RemapView: View {
                                    onGesture: { editingGesture = ButtonRemapper.dpiButton })
         }
         if remapper.hasMultiFunctionTrigger { multiFunctionTriggerNote }
-        if remapper.hasSideKeypad { sideKeypadNote }
+        // A Naga MacRazer reads the side buttons of has its own section instead.
+        if remapper.hasSideKeypad && !remapper.remapsSideKeys { sideKeypadNote }
     }
 
     private func endRecording() {
@@ -504,6 +537,86 @@ struct RemapView: View {
     }
 
     private var sideKeypadNote: some View { modelNote(Self.sideKeypadExplanation()) }
+
+    /// Side 1 to N of a mouse whose side buttons type keys (`ButtonRemapper.sideKeyModel`), apart
+    /// from the mouse buttons: twelve rows on the Naga V2 HyperSpeed. No Gesture: a held side
+    /// button is a key, not a mouse button.
+    @ViewBuilder private var sideButtonSection: some View {
+        if remapper.remapsSideKeys {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Text("Side buttons").font(.system(size: 12, weight: .semibold))
+                    Text("Experimental")
+                        .font(.system(size: 9, weight: .semibold))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .foregroundStyle(Color.batteryMid)
+                        .background(Color.batteryMid.opacity(0.14), in: Capsule())
+                    Spacer(minLength: 0)
+                }
+                Text(Self.sideButtonsHelp(unverifiedLink: remapper.sideKeysOnUnverifiedLink))
+                    .font(.system(size: 10)).foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                sideButtonStatus
+                VStack(spacing: 0) {
+                    ForEach(Array(remapper.sideButtonIDs.enumerated()), id: \.element) { index, button in
+                        if index > 0 { Divider().overlay(Color.primary.opacity(0.1)) }
+                        HStack(spacing: 8) {
+                            Text(ButtonRemapper.label(for: button))
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                            Spacer(minLength: 6)
+                            RemapActionMenu(label: remapper.actionLabel(for: button),
+                                            onPick: { remapper.setAction($0, for: button) },
+                                            onRecord: { recordingButton = button })
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                    }
+                }
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+    }
+
+    /// What the side buttons are missing, with the button that fixes it. Input Monitoring turned
+    /// on while MacRazer runs takes effect only in a new run, so the reopen is offered with it.
+    @ViewBuilder private var sideButtonStatus: some View {
+        let state = remapper.sideKeysState
+        if let text = Self.sideButtonsStatus(state) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.batteryMid)
+                    Text(text).font(.system(size: 11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 8) {
+                    if state == .needsInputMonitoring || state == .keysRefused {
+                        Button("Input Monitoring") {
+                            // Asked first, so MacRazer is in the list the pane opens on.
+                            ButtonRemapper.askForInputMonitoring()
+                            SystemSettingsPanes.openInputMonitoring()
+                        }
+                    }
+                    if state == .keysRefused {
+                        RerunButton("Re-check", compact: true) { remapper.refreshAccessibility(prompt: true) }
+                    } else {
+                        Button("Reopen MacRazer") { remapper.reopenApp() }
+                    }
+                    if remapper.reopenFailed {
+                        Text(ButtonRemapper.reopenFailedText).font(.system(size: 10))
+                            .foregroundStyle(Color.batteryMid)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .font(.system(size: 11))
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.batteryMid.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
 
     /// The Basilisk V3 X's Multi-function trigger (`RazerDevices.hasMultiFunctionTrigger`).
     private var multiFunctionTriggerNote: some View {
