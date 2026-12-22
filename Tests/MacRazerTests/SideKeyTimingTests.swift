@@ -281,6 +281,7 @@ final class SideKeyTimingTests: XCTestCase {
         recorder.edge(edge(0x05, true, at: ms(240), arrival: ms(240)))
         XCTAssertEqual(recorder.snapshot.taps.count, SideKeyCheckRecorder.maxHeld)
         let fixed = SideKeyCheckRecorder(grows: false)
+        XCTAssertNotEqual(DeviceTestView.sideKeysPrivacy(inTable: false), DeviceTestView.sideKeysPrivacy(inTable: true))
         fixed.offer(tap(0x04, true, stamp: ms(0), arrival: ms(0)), keyCode: 0)
         fixed.edge(edge(0x04, true, at: ms(1), arrival: ms(1)))
         XCTAssertTrue(fixed.snapshot.taps.isEmpty)
@@ -532,7 +533,7 @@ final class SideKeyTimingTests: XCTestCase {
         XCTAssertEqual(DeviceTestView.sideKeysHeardSummary(data), "12 of 12")
         XCTAssertEqual(DeviceTestView.sideKeysMatchSummary(data), "Yes, all 12 presses")
         XCTAssertNil(DeviceTestView.sideKeysProblemText(data))
-        for text in [DeviceTestView.sideKeysPrivacy, DeviceTestModel.sideKeysNeedInputMonitoring, DeviceTestModel.sideKeysCouldNotOpen] {
+        for text in [DeviceTestView.sideKeysPrivacy(inTable: true), DeviceTestView.sideKeysPrivacy(inTable: false), DeviceTestModel.sideKeysNeedInputMonitoring, DeviceTestModel.sideKeysCouldNotOpen] {
             XCTAssertFalse(text.contains("\u{2014}"), "no em dashes")
         }
     }

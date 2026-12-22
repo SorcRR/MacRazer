@@ -11,7 +11,7 @@ expect rough edges until 1.0.
   buttons type keys, the side keypad step now asks you to press each side button once. MacRazer
   listens to the mouse and times each press against what macOS sees, to find out whether it can
   tell the side buttons from your keyboard. It works over Bluetooth too, and it only reads. It
-  doesn't record anything you type on your keyboard. The keypad memory check is still there on
+  notes only the keys your mouse sends. The keypad memory check is still there on
   the cable and the dongle, behind its own button.
 - **Battery on keyboard cards.** The DeathStalker V2 Pro TKL's card shows its charge, and a
   bolt while it charges. If the keyboard is asleep or off, the last known charge is dimmed.

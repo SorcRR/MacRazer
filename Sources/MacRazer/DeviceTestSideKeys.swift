@@ -18,8 +18,8 @@ import IOKit.hid
 /// table, the key code of any key the mouse itself sends during the check. The list only grows
 /// from what the mouse sends. A mouse in the table never grows it: a keyboard paired to the
 /// same dongle could send its keys under the mouse's product id. For a mouse outside the table,
-/// a key not on the list yet is held in memory for 100 ms, in case the mouse sends it just
-/// after the tap saw it, and then dropped.
+/// a key not on the list yet has its code, direction and time held in memory for 100 ms, in
+/// case the mouse sends it just after the tap saw it, and is then dropped.
 /// Every other key is dropped on its key code before anything else is read from it, and a
 /// press of a listed key the mouse didn't send is only counted. The tap exists only while the
 /// step waits for presses.
@@ -308,7 +308,8 @@ final class SideKeyTestTap: @unchecked Sendable {
             if let tap = owner.tap { CGEvent.tapEnable(tap: tap, enable: true) }
         case .keyDown, .keyUp:
             // The key code first, and nothing more for a key that isn't allowed. Only for a mouse
-            // outside the table is such a key held a moment, as the mouse may send it just after.
+            // outside the table is such a key held a moment, as the mouse may send it just after,
+            // and then only its direction and when: no keyboard type, no app.
             let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
             let allowed = owner.recorder.allows(keyCode: code)
             guard allowed || owner.recorder.grows, let usage = SideKeys.usage(keyCode: code) else { break }
@@ -316,8 +317,8 @@ final class SideKeyTestTap: @unchecked Sendable {
                 usage: usage, isDown: type == .keyDown,
                 isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
                 stamp: event.timestamp, arrival: MachTime.nowNanoseconds(),
-                keyboardType: Int(event.getIntegerValueField(.keyboardEventKeyboardType)),
-                postedBy: owner.postedBy(event))
+                keyboardType: allowed ? Int(event.getIntegerValueField(.keyboardEventKeyboardType)) : 0,
+                postedBy: allowed ? owner.postedBy(event) : nil)
             owner.recorder.offer(tapEvent, keyCode: code)
         default: break
         }

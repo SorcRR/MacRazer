@@ -390,7 +390,7 @@ struct DeviceTestView: View {
             if model.sideKeypadMock != nil {
                 reportWarning("Pretend mouse: the keys 1 to 0, minus and equals are its side buttons.")
             }
-            reportNote(Self.sideKeysPrivacy)
+            reportNote(Self.sideKeysPrivacy(inTable: model.report.map { SideKeys.model(productID: $0.device.productID) != nil } ?? true))
         } else if let data = model.report?.sideKeys {
             card {
                 VStack(alignment: .leading, spacing: 8) {
@@ -409,12 +409,18 @@ struct DeviceTestView: View {
                 Text("Press Start, then press each side button once, in order. Then press Done.")
                     .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             }
-            reportNote(Self.sideKeysPrivacy)
+            reportNote(Self.sideKeysPrivacy(inTable: model.report.map { SideKeys.model(productID: $0.device.productID) != nil } ?? true))
         }
         if model.sideKeysPhase == .idle, let problem = model.sideKeysProblem { reportWarning(problem) }
     }
 
-    nonisolated static let sideKeysPrivacy = "MacRazer listens to the side buttons and times them against what macOS sees. It doesn't record anything you type on your keyboard."
+    /// What the part records. A mouse outside the table has every key it sends listed, and a
+    /// keyboard sharing its receiver can show up as the mouse, so that one says so.
+    nonisolated static func sideKeysPrivacy(inTable: Bool) -> String {
+        inTable
+            ? "MacRazer listens to the side buttons and times them against what macOS sees. It doesn't record anything you type on your keyboard."
+            : "MacRazer listens to the side buttons and times them against what macOS sees. It notes which keys your mouse sends. A keyboard that shares the mouse's receiver can look like the mouse, so leave it alone until you press Done."
+    }
 
     /// "1st", "2nd", "3rd", "4th", ... "11th", "12th", "13th", "21st".
     nonisolated static func ordinal(_ n: Int) -> String {

@@ -16,6 +16,7 @@ struct SideKeyTapEvent: Equatable, Sendable {
     let stamp: UInt64
     /// When the tap got it, in nanoseconds since startup.
     let arrival: UInt64
+    /// 0 for an event held before its key was on the list (`SideKeyCheckRecorder.offer`).
     let keyboardType: Int
     /// The app that posted it, for one that didn't come from hardware: "unknown" when macOS
     /// doesn't say which. Nil from hardware.
@@ -122,7 +123,7 @@ enum SideKeyTiming {
                         stats[tap.usage]?.matched += 1
                         stats[tap.usage]?.pair(tapAt: at, tapArrival: tap.arrival, at: claim.at,
                                                arrival: downArrival[RecordKey(claim.key, claim.at, claim.source)] ?? tap.arrival)
-                        stats[tap.usage]?.keyboardTypes.insert(tap.keyboardType)
+                        if tap.keyboardType != 0 { stats[tap.usage]?.keyboardTypes.insert(tap.keyboardType) }
                     } else {
                         pending.append((tap.usage, at, tap.arrival))
                     }
