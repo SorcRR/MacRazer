@@ -161,7 +161,14 @@ enum SideKeyTiming {
         // An unverified link (`SideKeyModel.unverified`) lists every key, as another mouse does,
         // so its reports can confirm the row.
         let verified = model?.isVerified(productID: productID) == true
-        let listed = verified ? order.filter { model?.key(usage: $0) != nil } : order.sorted()
+        var listed = verified ? order.filter { model?.key(usage: $0) != nil } : order.sorted()
+        // At most `maxKeys`, the row's keys first: a row's keys get a place past the cap above,
+        // so a list by usage can run over.
+        if listed.count > maxKeys {
+            let row = listed.filter { model?.key(usage: $0) != nil }
+            let kept = Set(row + listed.filter { model?.key(usage: $0) == nil }.prefix(max(0, maxKeys - row.count)))
+            listed = listed.filter(kept.contains)
+        }
         let listedSet = Set(listed)
 
         // Presses the window missed: a tap down and a record of the same key still apart, up to

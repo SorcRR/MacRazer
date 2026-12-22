@@ -298,7 +298,8 @@ enum DeviceReportOutput {
             lines.append("Side buttons, timing: " + timing.joined(separator: "; "))
         }
 
-        let outside = data.keys.filter { $0.index == nil }.map { String(format: "07:%02x", $0.usage) }
+        // A public copy has a list by usage stripped to 0 (`publicCopy`): nothing to name.
+        let outside = data.keys.filter { $0.index == nil && $0.usage != 0 }.map { String(format: "07:%02x", $0.usage) }
         if data.model?.inTable == true, !outside.isEmpty || !data.other.isEmpty {
             lines.append("Side buttons, other keys from the mouse: " + (outside + data.other).joined(separator: ", "))
         } else if !data.other.isEmpty {
