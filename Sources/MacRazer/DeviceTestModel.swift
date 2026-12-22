@@ -1097,14 +1097,15 @@ final class DeviceTestModel: ObservableObject {
         sideKeysStop = false
         running = true
         sideKeysRun += 1
-        Task { await runSideKeys(report.device) }
+        // The run number now, not when the task starts: a reset in between must end it.
+        let run = sideKeysRun
+        Task { await runSideKeys(report.device, run: run) }
     }
 
     /// Done: stop listening to the side buttons now.
     func finishSideKeysCheck() { sideKeysStop = true }
 
-    private func runSideKeys(_ device: DeviceReport.Device) async {
-        let run = sideKeysRun
+    private func runSideKeys(_ device: DeviceReport.Device, run: Int) async {
         sideKeysHeard = []
         // A mouse in the table: only its own keys are timed. Any other key is the mouse's too
         // (its memory set to another key, or a keyboard paired to the same dongle), and is
