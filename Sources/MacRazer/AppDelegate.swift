@@ -1229,6 +1229,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         guard mouse.running || accessory.running || sendFirst else { return .terminateNow }
         // The DPI button check waits for presses: stop waiting, so it puts the mode back now.
         mouse.finishDpiButtonListening()
+        // So does the side buttons check, which has nothing to put back.
+        mouse.finishSideKeysCheck()
         mouse.whenIdle {
             accessory.whenIdle {
                 if sendFirst {

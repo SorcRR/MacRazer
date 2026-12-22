@@ -161,7 +161,7 @@
     ],
     "outcome" : "skipped"
   },
-  "schemaVersion" : 9,
+  "schemaVersion" : 10,
   "verdict" : {
     "failed" : [
       "Lighting"

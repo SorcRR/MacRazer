@@ -585,13 +585,13 @@ case "render-wrapup":
 case "render-device-test":
     // One screen of the device test, for checking layout and wording without a mouse:
     // `render-device-test <stage> [unknown|partly|unlit|wiredonly|dock] [several] [ran] [sent|failed] [path.png]`, stage one of
-    // intro, permission, identify, battery, dpi, polling, lighting, buttons, review.
+    // intro, permission, identify, battery, dpi, polling, lighting, buttons, dpibutton, sidekeypad, sidekeys, review.
     _ = NSApplication.shared
     let path = outputPath(args.dropFirst(), default: "device-test-preview.png")
     let stages: [String: DeviceTestModel.Stage] = [
         "intro": .intro, "permission": .permission, "identify": .identify, "battery": .battery,
         "dpi": .dpi, "polling": .polling, "lighting": .lighting, "buttons": .buttons, "review": .review,
-        "dpibutton": .dpiButton, "sidekeypad": .sideKeypad,
+        "dpibutton": .dpiButton, "sidekeypad": .sideKeypad, "sidekeys": .sideKeypad,
     ]
     let stage = args.dropFirst().compactMap { stages[$0] }.first ?? .intro
     let controller = MouseController()
@@ -602,7 +602,8 @@ case "render-device-test":
     // `unknown` and `partly` pick the intro: a model off the registry, and the Basilisk V4 Pro,
     // whose polling rate is still unverified. `unlit` and `wiredonly` show the steps for what a
     // mouse doesn't have: the Viper V3 HyperSpeed's lights and the Naga Trinity's battery.
-    let pid = stage == .sideKeypad ? 0x008F : args.contains("dock") ? 0x00A4 : args.contains("unknown") ? 0x9999 : args.contains("partly") ? 0x00E3
+    let sideKeysScreen = args.contains("sidekeys")
+    let pid = sideKeysScreen ? 0x00B5 : stage == .sideKeypad ? 0x008F : args.contains("dock") ? 0x00A4 : args.contains("unknown") ? 0x9999 : args.contains("partly") ? 0x00E3
         : args.contains("unlit") ? 0x00B8 : args.contains("wiredonly") ? 0x0067 : 0x00DB
     model.loadPreview(stage, pid: pid, ranSteps: args.contains("ran"))
     // `several` shows the intro's hint with two devices plugged in: a Mouse Dock and its dongle.
@@ -625,7 +626,13 @@ case "render-device-test":
     }
     // `sidekeypad` is the Naga Pro's keypad screen before it starts; `listening` during the
     // write part, `done` after it.
-    if stage == .sideKeypad {
+    // `sidekeys` is the side buttons part on a Naga V2 HyperSpeed over Bluetooth: before it
+    // starts, `listening` with five keys heard, or `done` with all twelve timed.
+    if sideKeysScreen {
+        model.loadPreviewBluetooth()
+        model.loadPreviewSideKeys(args.contains("done") ? DeviceTestModel.previewSideKeys : nil,
+                                  heard: args.contains("listening") ? Array(SideKeys.numberRow.prefix(5).map(\.usage)) : nil)
+    } else if stage == .sideKeypad {
         let entry = DeviceReport.SideKeypadEntry(id: 0x40, original: Array(DeviceTestSteps.typesOne.map(Int.init)), standIn: 0x6B,
                                                  written: true, readBack: true, restored: true)
         model.loadPreviewSideKeypad(args.contains("done") ? .init(seize: ["e00002c1", "e00002c1"], slot: 1, entries: [entry],

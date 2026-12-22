@@ -35,6 +35,10 @@ import Foundation
 /// private keys as they go down and up (`PRIVKEY` lines, `DpiPrivateKeyWatcher`), and the
 /// stages a short press steps to (`DPI cycle`).
 ///
+/// For side buttons that type keys, `SideKeyListener` writes `SIDEKEY` lines when it starts and
+/// stops and when one of the mouse's HID devices comes or goes, with the link and product id.
+/// Never which key.
+///
 /// To turn it off:
 ///
 ///     defaults delete com.macrazer.menubar gestureDebugLog
