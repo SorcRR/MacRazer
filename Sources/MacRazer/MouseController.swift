@@ -3361,6 +3361,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let upgrade = linksBefore.keyUpgrade(from: oldRaw, to: newRaw, isUpgrade: isSameUnitKeyUpgrade,
                                              settled: sightingSettled)
         if upgrade.rekeys, let oldRaw { mouseLinks.update { $0.rekey(oldRaw, to: newRaw) } }
+        if upgrade.dropsOld, let oldRaw { mouseLinks.update { $0.unlinkKey(oldRaw) } }
         let movesData = upgrade.movesData
         rawKey = newRaw
         // The key the settings are read under: the linked mouse's primary, or the key itself.
@@ -3381,7 +3382,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         noteSighting(d, key: newRaw, settled: settled)
         if key != historyKey {
             adoptKey(key, serial: serial, migrate: migrateLive, upgradeTo: migrateLive == nil ? nil : newRaw,
-                     sameMouse: isSameUnitKeyUpgrade)
+                     // A dropped key may be another unit's: not the same mouse.
+                     sameMouse: isSameUnitKeyUpgrade && !upgrade.dropsOld)
         }
 
         // A dock's lighting is the mouse's on it, so ask that mouse on every open. A mouse
