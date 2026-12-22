@@ -1118,7 +1118,8 @@ a press the tap sees before its record types its number, and is counted `late`.
  (`resetTapState`). A HID device that goes takes its records (`sourceGone`), and the
  listener's open manager brings the mouse back by itself: a Bluetooth mouse that sleeps and
  comes back shows up there as its HID devices going and coming. The Mac going to sleep or the
- session switching away stops the listener. Waking, unlocking the screen, the session coming
+ session switching away stops the listener and takes the keys out of the tap, and nothing
+ starts one again until it comes back (`sideKeysSuspended`). Waking, unlocking the screen, the session coming
  back and the mouse coming back online each drop every record and start a new listener once
  (`restartSideKeys`), try a blocked one afresh, and put back a tap macOS switched off.
  Notifications only, no timer and no poll.

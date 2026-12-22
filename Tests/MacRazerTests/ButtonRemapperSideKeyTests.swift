@@ -307,6 +307,22 @@ final class ButtonRemapperSideKeyTests: XCTestCase {
         XCTAssertFalse(rig.r.deviceTestRunning)
     }
 
+    /// Asleep or away, nothing starts a listener: not the mouse going offline and coming back,
+    /// not a mapping change. The tap drops the keys. A wake ends it.
+    func testNothingListensWhileAsleepOrAway() {
+        let rig = rig()
+        rig.r.suspendSideKeys(for: "sleep")
+        XCTAssertFalse(rig.source.isRunning)
+        XCTAssertFalse(ButtonRemapper.includesKeyboardEvents(rig.r.wantedEventMask))
+        rig.r.remappingPaused = true
+        rig.r.setAction(copy, for: SideKeys.id(index: 2))
+        rig.r.remappingPaused = false
+        XCTAssertFalse(rig.source.isRunning, "still asleep")
+        rig.r.restartSideKeys(after: "wake")
+        XCTAssertTrue(rig.source.isRunning)
+        XCTAssertTrue(ButtonRemapper.includesKeyboardEvents(rig.r.wantedEventMask))
+    }
+
     func testAnUnmappedSideButtonTypesItsNumber() {
         let rig = rig()
         XCTAssertTrue(sidePress(rig, 2))

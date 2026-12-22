@@ -595,7 +595,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
             // Waiting for a permission is pointless while the mouse is away.
             updatePermissionRecheck()
             if !remappingPaused, remapsSideKeys {
-                restartSideKeys(after: "mouse back online")
+                restartSideKeys(after: "mouse back online", resumes: false)
             } else {
                 installTapIfNeeded()
             }
@@ -1969,9 +1969,10 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
             sideKeyInputBlocked = false
             sideKeyStartFailed = false
         }
-        guard sideButtonsMapped, !deviceTestRunning, tapAllowed, !keyboardTapRefused, monitoring,
-              !sideKeyInputBlocked, let source = sideKeySource else {
-            stopSideKeys(because: !sideButtonsMapped ? "nothing mapped" : deviceTestRunning ? "device test"
+        guard sideButtonsMapped, !sideKeysSuspended, !deviceTestRunning, tapAllowed, !keyboardTapRefused,
+              monitoring, !sideKeyInputBlocked, let source = sideKeySource else {
+            stopSideKeys(because: !sideButtonsMapped ? "nothing mapped" : sideKeysSuspended ? "asleep or away"
+                         : deviceTestRunning ? "device test"
                          : !tapAllowed ? "no Accessibility" : keyboardTapRefused ? "keys refused"
                          : !monitoring ? "no Input Monitoring" : "blocked")
             return
@@ -2065,7 +2066,10 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// from before isn't trusted, so its records and the tap side's state go, and a new one is
     /// started if the side buttons still need it. A tap macOS switched off meanwhile is put back.
     /// One restart per notification, never a timer. Internal so tests can call it.
-    func restartSideKeys(after reason: String) {
+    /// `resumes` ends a suspension (`suspendSideKeys`): the Mac woke, the screen unlocked, or the
+    /// session came back. The mouse coming back online alone doesn't.
+    func restartSideKeys(after reason: String, resumes: Bool = true) {
+        if resumes { sideKeysSuspended = false }
         guard remapsSideKeys else { return }
         GestureDebugLog.log("SIDEKEY restart after \(reason)")
         stopSideKeys(because: reason)
@@ -2084,10 +2088,17 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// The Mac is going to sleep, or the session switched away: nothing is listened to until
     /// it comes back (`restartSideKeys`). Internal so tests can call it.
     func suspendSideKeys(for reason: String) {
+        sideKeysSuspended = true
         guard remapsSideKeys else { return }
         stopSideKeys(because: reason)
         sideKeyEdges.reset()
+        // The tap drops the keys too.
+        installTapIfNeeded()
     }
+
+    /// The Mac is asleep or the session is away (`suspendSideKeys`): no listener starts, whatever
+    /// changes meanwhile, until a wake, an unlock or the session coming back.
+    private(set) var sideKeysSuspended = false
 
     /// The side keys couldn't be listened to earlier in this run (`sideKeyInputBlocked`). Whether
     /// they can now is a try at opening the mouse that changes nothing on it
