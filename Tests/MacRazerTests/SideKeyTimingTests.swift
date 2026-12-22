@@ -217,6 +217,25 @@ final class SideKeyTimingTests: XCTestCase {
         XCTAssertEqual(SideKeyTiming.keyboards(many, interfaces: []).count, SideKeyTiming.maxKeyboards)
     }
 
+    /// The Worker refuses a whole report over its limits: at most 8 keyboard types per key, and
+    /// a transport of at most 32 characters.
+    func testTheBlockStaysWithinTheWorkersLimits() throws {
+        let presses = (0..<12).map { i -> ([SideKeyEdge], [SideKeyTapEvent]) in
+            let (edges, taps) = press(0x1E, at: Double(i) * 300)
+            return (edges, taps.map {
+                SideKeyTapEvent(usage: $0.usage, isDown: $0.isDown, isRepeat: $0.isRepeat, stamp: $0.stamp,
+                                arrival: $0.arrival, keyboardType: 40 + i, postedBy: nil)
+            })
+        }
+        let key = try XCTUnwrap(run(presses).keys.first)
+        XCTAssertEqual(key.matched, 12)
+        XCTAssertEqual(key.keyboardTypes, Array(40..<48))
+
+        let long = SideKeyChannel(source: 1, transport: String(repeating: "x", count: 40), usagePage: 1, usage: 6,
+                                  maxInputReportSize: 9, maxFeatureReportSize: 0, keyElements: 12, reportIDs: [6])
+        XCTAssertEqual(SideKeyTiming.keyboards([long], interfaces: []).first?.transport?.count, SideKeyTiming.maxTransport)
+    }
+
     // MARK: What the tap may look at
 
     /// The privacy rule: the tap starts with the model rows' keys and only ever adds a key the

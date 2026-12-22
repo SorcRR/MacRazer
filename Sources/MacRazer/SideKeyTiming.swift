@@ -35,6 +35,9 @@ enum SideKeyTiming {
     static let maxOther = 16
     static let maxKeyboards = 8
     static let maxPosted = 8
+    /// The Worker takes at most this many keyboard types per key, and a transport this long.
+    static let maxKeyboardTypes = 8
+    static let maxTransport = 32
     /// How far apart a press the window missed may be and still show in the spreads.
     static let wideWindow: UInt64 = 500_000_000
 
@@ -240,7 +243,7 @@ enum SideKeyTiming {
                   copyGapUs: copyGap.map { Int(clamping: $0 / 1000) },
                   tapDowns: matched + tapFirst, tapUps: tapUps, matched: matched, tapFirst: tapFirst,
                   stampUs: .init(stamps), arrivalUs: .init(arrivals),
-                  keyboardTypes: keyboardTypes.isEmpty ? nil : keyboardTypes.sorted())
+                  keyboardTypes: keyboardTypes.isEmpty ? nil : Array(keyboardTypes.sorted().prefix(SideKeyTiming.maxKeyboardTypes)))
         }
     }
 
@@ -257,7 +260,8 @@ enum SideKeyTiming {
                     && interface.transport == (channel.transport ?? interface.transport)
             }
             if let place { taken.insert(place) }
-            return .init(interface: place, transport: channel.transport, elements: channel.keyElements,
+            return .init(interface: place, transport: channel.transport.map { String($0.prefix(maxTransport)) },
+                         elements: channel.keyElements,
                          reportIDs: Array(channel.reportIDs.prefix(8)))
         }
     }

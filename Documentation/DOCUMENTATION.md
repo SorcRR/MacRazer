@@ -1115,7 +1115,7 @@ model) runs a guided test and builds a report a maintainer can turn into a regis
  It drops every other key on its key code before reading anything else, and a listed key that
  didn't come from the mouse is only counted. For a mouse outside the table, a key not listed yet
  has its code, direction and time held in memory, in case the mouse sends it within 100 ms.
- It's dropped at the next key after that, or when the check ends. Its keyboard type and app are never read. The step's note tells that
+ It's dropped at the next key or edge after that, or when the check ends. Its keyboard type and app are never read. The step's note tells that
  person a keyboard sharing the receiver can look like the mouse. A keyboard
  paired to the same dongle can send its keys under the mouse's product id, so a mouse in the
  table names only its row's keys and counts the rest, and another mouse's keys are listed by
