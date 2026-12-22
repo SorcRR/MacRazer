@@ -87,7 +87,10 @@ enum SideKeyTiming {
                     if edge.isDown { data.repeatsFromMouse = true }
                     continue
                 }
-                if edge.isDown, stats[edge.usage] == nil, order.count < maxKeys {
+                // A table mouse's row keys always get a place: other keys (a keyboard sharing
+                // the dongle) can't use up the cap before the side buttons are pressed.
+                if edge.isDown, stats[edge.usage] == nil,
+                   order.count < maxKeys || model?.key(usage: edge.usage) != nil {
                     order.append(edge.usage)
                     stats[edge.usage] = KeyStats()
                 }

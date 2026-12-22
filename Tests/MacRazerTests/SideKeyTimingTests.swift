@@ -323,6 +323,15 @@ final class SideKeyTimingTests: XCTestCase {
         XCTAssertEqual(data.posted, ["Razer Synapse"], "only for a key the mouse sent")
     }
 
+    /// Typing on a keyboard that shares the dongle first can't crowd out the side buttons.
+    func testTheRowsKeysAlwaysGetAPlace() {
+        let typed = (0..<40).map { i in press(0x04 + (i % 26) + (i >= 26 ? 0x2F - 0x04 : 0), at: Double(i) * 200) }
+        let side = SideKeys.numberRow.enumerated().map { i, key in press(key.usage, at: 10_000 + Double(i) * 200) }
+        let data = run(typed + side)
+        XCTAssertEqual(data.keys.count, 12)
+        XCTAssertEqual(data.model?.rowHeard, 12)
+    }
+
     func testTheListenersScope() {
         let keys = SideKeyScope.keys(Set(SideKeys.numberRow.map(\.usage)))
         XCTAssertTrue(keys.passes(page: 0x07, usage: 0x1E))
