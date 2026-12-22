@@ -415,6 +415,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                 || self.supportPromptWindow.isVisible
         }
         deviceTestWindow.onClosed = { [weak self] in self?.mouseLinkPrompter.lookSoon() }
+        accessoryTestWindow.onClosed = { [weak self] in self?.mouseLinkPrompter.lookSoon() }
+        // It opens on its own, like the support prompt, so its closing re-asks the gate too.
+        mouseLinkPrompter.onClosed = { [weak self] in self?.autoInstallIfEnabled() }
         mouseLinkPrompter.start()
         controller.$connected.combineLatest(remapper.$accessibilityGranted)
             .receive(on: RunLoop.main)

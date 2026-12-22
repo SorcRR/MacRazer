@@ -10,6 +10,9 @@ final class AccessoryTestWindowController: NSObject, AppWindowPresenter, NSWindo
     private var window: NSWindow?
     let model: AccessoryTestModel
 
+    /// Called a turn after the window closes, once it no longer counts as open.
+    var onClosed: (() -> Void)?
+
     init(model: AccessoryTestModel) { self.model = model }
 
     var isVisible: Bool { window?.isVisible ?? false }
@@ -40,5 +43,8 @@ final class AccessoryTestWindowController: NSObject, AppWindowPresenter, NSWindo
 
     /// Closing starts the next test from the top. A test still running finishes on the
     /// accessory's queue and puts everything back by itself.
-    func windowWillClose(_ notification: Notification) { model.reset() }
+    func windowWillClose(_ notification: Notification) {
+        model.reset()
+        DispatchQueue.main.async { [weak self] in self?.onClosed?() }
+    }
 }

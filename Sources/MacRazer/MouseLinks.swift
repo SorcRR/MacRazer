@@ -165,7 +165,8 @@ struct MouseLinkData: Codable, Equatable {
     /// A key that turned out to be a placeholder (the product id, before the serial read) is
     /// now `new`. Moves what is known about it to the new key, as
     /// `MouseController.migratePerDeviceData` moves its settings. When `new` already belongs to
-    /// a linked mouse, that link wins and `old` just leaves its own.
+    /// a linked mouse, that link wins and `old` just leaves its own, unless `old` is that same
+    /// link's primary.
     mutating func rekey(_ old: String, to new: String) {
         guard old != new else { return }
         if let entry = seen.removeValue(forKey: old) {
@@ -180,8 +181,10 @@ struct MouseLinkData: Codable, Equatable {
             merged.connections.sort { $0.connection < $1.connection }
             seen[new] = merged
         }
-        if link(containing: new) != nil {
-            removeFromLinks(old)
+        if let target = link(containing: new) {
+            // The primary of the very link the serial is in keeps its place: its settings are
+            // the set the user chose for this mouse, and they stay under its key.
+            if !(target.keys.contains(old) && target.primary == old) { removeFromLinks(old) }
         } else if let i = links.firstIndex(where: { $0.keys.contains(old) }) {
             links[i].keys = links[i].keys.map { $0 == old ? new : $0 }
             if links[i].primary == old { links[i].primary = new }

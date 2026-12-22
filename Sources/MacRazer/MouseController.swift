@@ -3328,11 +3328,14 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let isSameUnitKeyUpgrade = SnapshotDeviceTransition.resolve(
             currentKey: oldRaw, newKey: newRaw, serial: serial, pidKey: pidKey) == .upgradedFromPID
         if isSameUnitKeyUpgrade, let oldRaw { mouseLinks.update { $0.rekey(oldRaw, to: newRaw) } }
+        // A serial already in a linked mouse: that link wins (`rekey`), and the old key's
+        // settings stay where they are rather than be merged into a set the user linked.
+        let movesData = isSameUnitKeyUpgrade && linksBefore.link(containing: newRaw) == nil
         rawKey = newRaw
         // The key the settings are read under: the linked mouse's primary, or the key itself.
         let key = mouseLinks.load().resolve(newRaw)
         var migrateLive: ((String) -> Void)?
-        if isSameUnitKeyUpgrade, let oldRaw {
+        if movesData, let oldRaw {
             if historyKey == oldRaw {
                 // Its data is the live set: moved once the outgoing history is saved.
                 migrateLive = { old in Self.migratePerDeviceData(from: old, to: newRaw) }

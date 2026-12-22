@@ -100,9 +100,14 @@ final class MouseLinkPrompter {
     private let store: MouseLinkStore
     /// Another window that must not be covered: the device test, the support prompt.
     var isBusy: () -> Bool = { false }
+    /// Called a turn after the question's window closes, once it no longer counts as open.
+    var onClosed: (() -> Void)?
     private lazy var window = MouseLinkPromptWindowController(
         onAnswer: { [weak self] question, answer in self?.answered(question, answer) },
-        onClosed: { [weak self] in self?.lookSoon() })
+        onClosed: { [weak self] in
+            self?.onClosed?()
+            self?.lookSoon()
+        })
     /// The keys asked about this launch, answered or not. "Not now" asks again next launch.
     private(set) var askedThisLaunch: Set<String> = []
     /// The latest connected key that may need asking.

@@ -216,6 +216,23 @@ final class MouseLinkTests: XCTestCase {
         XCTAssertNil(data.link(containing: "B1"), "a link left with one key is no link")
     }
 
+    func testAnUpgradeToTheSerialOfItsOwnLinkKeepsThePrimarysSettings() {
+        // Bluetooth had no serial at first and was linked with the dongle's serial, keeping
+        // the Bluetooth settings. Later the serial reads the same as the dongle's.
+        var data = seenOnDongle()
+        data.link(btKey, with: dongleKey, primary: btKey, at: now)
+        data.rekey(btKey, to: dongleKey)
+        XCTAssertEqual(data.resolve(dongleKey), btKey, "the chosen set stays in use")
+    }
+
+    func testAnUpgradeOfANonPrimaryToItsOwnLinksSerialEndsTheLink() {
+        var data = seenOnDongle()
+        data.link(btKey, with: dongleKey, primary: dongleKey, at: now)
+        data.rekey(btKey, to: dongleKey)
+        XCTAssertTrue(data.links.isEmpty)
+        XCTAssertEqual(data.resolve(dongleKey), dongleKey)
+    }
+
     // MARK: - Seen
 
     func testSeenIsWrittenOnlyWhenSomethingChanges() {
