@@ -23,6 +23,26 @@ final class SideKeyMatcherTests: XCTestCase {
         XCTAssertTrue(m.swallowed.isEmpty)
     }
 
+    /// The keyboard holds the key, the mouse's press of it goes through first (its record came
+    /// late), and is let go. The tap must still know the keyboard holds the key: a side press
+    /// after that is swallowed, and the keyboard's release, with no record, is the keyboard's.
+    func testTheMousesPassedReleaseLeavesTheKeyboardsPressKnown() {
+        var m = matcher()
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(0), isRepeat: false, eligible: true), .pass)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(100), isRepeat: false, eligible: true), .pass)
+        m.hid(key: 1, isDown: true, at: ms(100), source: 1)
+        m.hid(key: 1, isDown: false, at: ms(200), source: 1)
+        XCTAssertEqual(m.keyUp(key: 1, at: ms(200)), .pass)
+        XCTAssertEqual(m.passedDown, [1], "the keyboard still holds it")
+        m.hid(key: 1, isDown: true, at: ms(300), source: 1)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(300), isRepeat: false, eligible: true), .swallowAndFire)
+        XCTAssertEqual(m.keyUp(key: 1, at: ms(400)), .pass, "the keyboard's release")
+        m.hid(key: 1, isDown: false, at: ms(500), source: 1)
+        XCTAssertEqual(m.keyUp(key: 1, at: ms(500)), .swallow, "the mouse's release")
+        XCTAssertTrue(m.passedDown.isEmpty)
+        XCTAssertTrue(m.swallowed.isEmpty)
+    }
+
     /// The tap sees the down before its record: it passes, and so do its repeats and its up.
     /// The record that comes after is spent on it, counted late.
     func testTheTapFirstLetsThePressThrough() {
