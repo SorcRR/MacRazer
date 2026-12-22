@@ -233,6 +233,19 @@ final class MouseLinkTests: XCTestCase {
         XCTAssertEqual(data.resolve(dongleKey), dongleKey)
     }
 
+    func testAnUpgradeOfAPrimaryToAKeyOfAnotherLinkEndsItsOwnLink() {
+        // The set the user chose was the leaving key's. The other keys don't quietly move to
+        // a set nobody picked: they're unlinked, each with its own settings.
+        var data = MouseLinkData()
+        data.link("S", with: btKey, primary: btKey, at: now)
+        data.link("CABLE", with: btKey, primary: btKey, at: now)
+        data.link("T2", with: "T", primary: "T", at: now)
+        data.rekey(btKey, to: "T")
+        XCTAssertEqual(data.resolve("S"), "S")
+        XCTAssertEqual(data.resolve("CABLE"), "CABLE")
+        XCTAssertEqual(data.resolve("T"), "T")
+    }
+
     // MARK: - Seen
 
     func testSeenIsWrittenOnlyWhenSomethingChanges() {

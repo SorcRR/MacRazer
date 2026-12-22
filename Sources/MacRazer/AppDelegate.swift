@@ -712,12 +712,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
             menu.popUp(positioning: nil, at: origin, in: button)
         }
         appMenuOpen = false
-        mouseLinkPrompter.lookSoon()
         endStatusItemPress()
         // Tracking is over, so the choice is made: reopening the popover, opening a window, or
         // nothing. Deferred a turn for the same reason as `popoverDidClose`: the answer is read
         // after the chosen item has acted, rather than raced against it.
-        DispatchQueue.main.async { [weak self] in self?.returnFocusAfterPopover() }
+        DispatchQueue.main.async { [weak self] in
+            self?.returnFocusAfterPopover()
+            // By now a window picked from the menu is up, and the question waits for it.
+            self?.mouseLinkPrompter.lookSoon()
+        }
     }
 
     /// Lets go of the menu bar icon after its right-click menu. The menu opens on the press and

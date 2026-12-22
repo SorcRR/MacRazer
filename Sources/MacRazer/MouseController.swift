@@ -903,6 +903,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             self.knownSerial = nil
             self.serialAbsent = nil
             self.serialRefusals = nil
+            self.serialUnanswered = nil
             // A cable plugged in may take a few seconds to answer (`scheduleCableRecheck`).
             self.cableRechecksLeft = Self.cableRechecks
             // Not mid-test: the steps must all talk to the device the test started on. Read
@@ -3072,6 +3073,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// io-queue only. How many times in a row a link refused the serial read.
     private var serialRefusals: (locationID: Int, pid: Int, count: Int)?
 
+    /// io-queue only. How many times in a row a link didn't answer the serial read. Only for
+    /// whether its product id key counts as the mouse's own (`serialGivenUp`): the retry keeps
+    /// asking on the short interval, as a waking mouse needs.
+    private var serialUnanswered: (locationID: Int, pid: Int, count: Int)?
+
     /// io-queue only. Reads the serial from the open link; remembers it when it answers.
     private func probeSerial(_ d: any RazerTransport) -> String? {
         lastSerialAttempt = Date()
@@ -3079,6 +3085,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         case .serial(let serial):
             serialAbsent = nil
             serialRefusals = nil
+            serialUnanswered = nil
             knownSerial = (d.locationID, d.productID, serial)
             rememberedSerials.remember(serial, pid: d.productID, locationID: d.locationID)
             return serial
@@ -3092,8 +3099,20 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             if DeviceIdentity.refusalsBackOff(count) { serialAbsent = (d.locationID, d.productID) }
             return nil
         case .noAnswer:
+            let sameLink = serialUnanswered.map { $0.locationID == d.locationID && $0.pid == d.productID } ?? false
+            serialUnanswered = (d.locationID, d.productID, (sameLink ? serialUnanswered?.count ?? 0 : 0) + 1)
             return nil
         }
+    }
+
+    /// io-queue only. Whether the open link's serial is not coming: the mouse answered without
+    /// one, kept refusing, or kept not answering (as many times as refusals back off after).
+    /// Its product id key is then the mouse's own, for `MouseLinkData`.
+    private func serialGivenUp(for d: any RazerTransport) -> Bool {
+        if serialAbsent(for: d) { return true }
+        guard let unanswered = serialUnanswered, unanswered.locationID == d.locationID,
+              unanswered.pid == d.productID else { return false }
+        return DeviceIdentity.refusalsBackOff(unanswered.count)
     }
 
     /// io-queue only. The link `historyKey` was chosen on, so a failed serial read on another
@@ -3351,7 +3370,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         }
         // A reconnect on the same link whose serial read failed keeps the key it had, and with
         // it what was known about that key.
-        let settled = Self.settles(choice.source, serialAbsent: serialAbsent(for: d))
+        let settled = Self.settles(choice.source, serialAbsent: serialGivenUp(for: d))
             || (choice.source == .sessionThisLink && newRaw == oldRaw && sightingSettled)
         noteSighting(d, key: newRaw, settled: settled)
         if key != historyKey {
@@ -3503,20 +3522,27 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// io-queue only. A link whose serial read was retried and found none: its product id key
     /// is the mouse's own after all.
     private func settleSightingIfSerialAbsent(_ d: any RazerTransport) {
-        guard !sightingSettled, serialAbsent(for: d), let rawKey,
+        guard !sightingSettled, serialGivenUp(for: d), let rawKey,
               rawKey == String(format: "%04x", d.productID) else { return }
         noteSighting(d, key: rawKey, settled: true)
     }
 
     /// Main thread. The user linked or unlinked mice (`MouseLinkStore`). The open mouse reads its
     /// settings under the key it resolves to now, without a reopen.
+    /// Also while the handle is closed but the mouse still shows (asleep behind its dongle):
+    /// edits made meanwhile must land on the key it will have when it answers.
     func mouseLinksChanged() {
+        guard deviceKey != nil else { return }
         io.async { [weak self] in
-            guard let self, self.device != nil, let raw = self.rawKey else { return }
+            guard let self, let raw = self.rawKey else { return }
             let key = self.mouseLinks.load().resolve(raw)
             guard key != self.historyKey else { return }
             self.adoptKey(key, serial: nil, migrate: nil, upgradeTo: nil, sameMouse: true, relinked: true)
-            self.publish { self.publishKey(key) }
+            self.publish {
+                // Gone in the meantime: the next open publishes the key.
+                guard self.deviceKey != nil else { return }
+                self.publishKey(key)
+            }
         }
     }
 

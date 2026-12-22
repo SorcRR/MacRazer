@@ -197,15 +197,13 @@ struct MouseLinkData: Codable, Equatable {
         }
     }
 
-    /// Takes `key` out of any link. A link left with one key is no link.
+    /// Takes `key` out of any link. A link left with one key is no link. A link whose primary
+    /// leaves ends too, as an unlink does: each other key goes back to its own settings rather
+    /// than quietly switch to another key's set the user didn't pick.
     private mutating func removeFromLinks(_ key: String) {
         for i in links.indices.reversed() where links[i].keys.contains(key) {
             links[i].keys.removeAll { $0 == key }
-            if links[i].keys.count < 2 {
-                links.remove(at: i)
-            } else if links[i].primary == key {
-                links[i].primary = links[i].keys[0]
-            }
+            if links[i].keys.count < 2 || links[i].primary == key { links.remove(at: i) }
         }
     }
 
