@@ -249,12 +249,31 @@ final class MouseLinkTests: XCTestCase {
         XCTAssertEqual(data.resolve("PM0000ABT"), "00b4", "the chosen set stays in use")
     }
 
-    func testASettledPIDKeyMovesItsLinkWithItsData() {
-        // This session took the product id key as the mouse's own, then the serial read.
+    func testASettledLinkedPIDKeyIsDroppedForASerialTheLinkDoesntKnow() {
+        // A's dongle has no serial, so `00b4` settled. Then a serial reads on that dongle: it
+        // may be unit B, paired to the same dongle. B must not take A's link or settings over.
         var data = linkedDonglePID(primary: "00b4")
-        let result = upgrade(&data, "00b4", to: "PM0000ADONGLE", settled: true)
+        let result = upgrade(&data, "00b4", to: "PM0000BDONGLE", settled: true)
+        XCTAssertFalse(result.movesData)
+        XCTAssertEqual(result.key, "PM0000BDONGLE")
+        XCTAssertTrue(data.links.isEmpty)
+        XCTAssertEqual(data.resolve("PM0000ABT"), "PM0000ABT")
+    }
+
+    func testASettledUnlinkedPIDKeyStillUpgrades() {
+        var data = seenOnDongle()
+        data.recordSeen(btKey, model: naga, connection: .bluetooth, productID: 0x00B5, at: now)
+        let result = upgrade(&data, btKey, to: "PM0000BTSERIAL", settled: true)
         XCTAssertTrue(result.movesData)
-        XCTAssertEqual(data.resolve("PM0000ABT"), "PM0000ADONGLE", "Bluetooth follows the data")
+        XCTAssertNil(data.seen[btKey])
+        XCTAssertNotNil(data.seen["PM0000BTSERIAL"])
+    }
+
+    func testSettingsHoldsOnlyTheConnectedKeyUntilItReconnects() {
+        XCTAssertEqual(MouseLinkPrompter.held(["a", "b"], connected: "b"), ["b"])
+        XCTAssertEqual(MouseLinkPrompter.held(["a", "b"], connected: nil), [],
+                       "a mouse not connected is asked at its next connection")
+        XCTAssertEqual(MouseLinkPrompter.held(["a"], connected: "c"), [])
     }
 
     func testAnUnsettledUnlinkedPIDKeyLeavesTheStoreAlone() {

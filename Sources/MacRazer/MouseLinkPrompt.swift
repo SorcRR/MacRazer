@@ -195,11 +195,19 @@ final class MouseLinkPrompter {
                                       hasOwnSettings: MouseLinkStore.hasUserSettings(sighting.key)))
     }
 
-    /// The user unlinked or forgot an answer in Settings while this key is connected: the
-    /// question waits for its next connection, as the page says.
+    /// The user unlinked or forgot an answer in Settings: the question waits for the key's
+    /// next connection, as the page says.
     func noteHandledInSettings(_ keys: [String]) {
         askedThisLaunch.subtract(keys)
-        heldUntilReconnect.formUnion(keys)
+        heldUntilReconnect.formUnion(Self.held(keys, connected: controller.linkSighting?.key))
+    }
+
+    /// Of the keys handled in Settings, the ones held until they reconnect: only the key
+    /// connected now. A key not connected is asked about at its next connection, which is
+    /// that very sighting, so holding it would skip that question.
+    nonisolated static func held(_ keys: [String], connected: String?) -> Set<String> {
+        guard let connected, keys.contains(connected) else { return [] }
+        return [connected]
     }
 
     enum Answer: Equatable {

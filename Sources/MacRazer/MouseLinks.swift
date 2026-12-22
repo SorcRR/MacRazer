@@ -200,10 +200,11 @@ struct MouseLinkData: Codable, Equatable {
     /// A key upgrade in `MouseController.identify`: `old` (a product id key) became `new` (a
     /// serial) on one open link. `isUpgrade` is `SnapshotDeviceTransition`'s same unit upgrade,
     /// `settled` whether this session took `old` as the mouse's own.
-    /// - `rekeys`: the links and answers move with it (`rekey`). When settled, or when `new`
-    ///   is a key of the very link `old` is in (the serial the link already knew).
-    /// - `dropsOld`: `old` is in a link but wasn't settled, and the serial isn't one that link
-    ///   knew. A product id key is shared by every unit of the model on that connection, so the
+    /// - `rekeys`: the links and answers move with it (`rekey`). For a linked `old`, only when
+    ///   `new` is a key of that very link (the serial the link already knew). For one in no
+    ///   link, when settled.
+    /// - `dropsOld`: `old` is in a link and the serial isn't one that link knew, settled or
+    ///   not (a mouse with no serial settles its key, and another unit can join its dongle). A product id key is shared by every unit of the model on that connection, so the
     ///   serial may be another unit's. It must not take the link over: `old` leaves the link
     ///   (`unlinkKey`), its settings stay where they are, and the question can come again.
     /// - `movesData`: its settings may move to the serial (the caller moves them only when they
@@ -214,7 +215,7 @@ struct MouseLinkData: Codable, Equatable {
         guard isUpgrade, let old, old != new else { return (false, false, false) }
         let oldLink = link(containing: old)
         let known = oldLink?.keys.contains(new) == true
-        let rekeys = settled || known
+        let rekeys = oldLink == nil ? settled : known
         let dropsOld = oldLink != nil && !rekeys
         return (rekeys, dropsOld, link(containing: new) == nil && !dropsOld)
     }
