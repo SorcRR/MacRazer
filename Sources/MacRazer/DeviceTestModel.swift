@@ -1099,6 +1099,8 @@ final class DeviceTestModel: ObservableObject {
         sideKeysRun += 1
         // The run number now, not when the task starts: a reset in between must end it.
         let run = sideKeysRun
+        // Side button mappings hold off until this run ends (`ButtonRemapper.deviceTestRunning`).
+        controller.sideKeysCheckStarted(run: run)
         Task { await runSideKeys(report.device, run: run) }
     }
 
@@ -1158,6 +1160,7 @@ final class DeviceTestModel: ObservableObject {
         listener.stop()
         if let monitor { NSEvent.removeMonitor(monitor) }
         sideKeysPhase = .idle
+        controller.sideKeysCheckEnded(run: run)
         guard run == sideKeysRun, stage == .sideKeypad, report != nil else {
             // The window closed while it listened. Unless a new test began meanwhile.
             if stage == .intro { running = false }

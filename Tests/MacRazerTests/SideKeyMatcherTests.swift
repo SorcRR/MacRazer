@@ -23,6 +23,40 @@ final class SideKeyMatcherTests: XCTestCase {
         XCTAssertTrue(m.swallowed.isEmpty)
     }
 
+    /// A repeat made just before the mouse let go reaches the tap after the release was recorded
+    /// (a busy main thread): it is still the mouse's, and swallowed, so no lone key down reaches
+    /// an app. One made after the release passes.
+    func testARepeatMadeBeforeTheReleaseIsTheMousesEvenWhenItComesAfter() {
+        var m = matcher()
+        m.hid(key: 1, isDown: true, at: ms(0), source: 1)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(0), isRepeat: false, eligible: true), .swallowAndFire)
+        m.hid(key: 1, isDown: false, at: ms(600), source: 1)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(595), isRepeat: true, eligible: true), .swallow)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(610), isRepeat: true, eligible: true), .pass, "made after the release")
+        XCTAssertEqual(m.keyDown(key: 1, at: nil, isRepeat: true, eligible: true), .pass, "no stamp, not held")
+        XCTAssertEqual(m.keyUp(key: 1, at: ms(600)), .swallow)
+    }
+
+    /// The keyboard holds the key, the mouse's press of it goes through first (its record came
+    /// late), and is let go. The tap must still know the keyboard holds the key: a side press
+    /// after that is swallowed, and the keyboard's release, with no record, is the keyboard's.
+    func testTheMousesPassedReleaseLeavesTheKeyboardsPressKnown() {
+        var m = matcher()
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(0), isRepeat: false, eligible: true), .pass)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(100), isRepeat: false, eligible: true), .pass)
+        m.hid(key: 1, isDown: true, at: ms(100), source: 1)
+        m.hid(key: 1, isDown: false, at: ms(200), source: 1)
+        XCTAssertEqual(m.keyUp(key: 1, at: ms(200)), .pass)
+        XCTAssertEqual(m.passedDown, [1], "the keyboard still holds it")
+        m.hid(key: 1, isDown: true, at: ms(300), source: 1)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(300), isRepeat: false, eligible: true), .swallowAndFire)
+        XCTAssertEqual(m.keyUp(key: 1, at: ms(400)), .pass, "the keyboard's release")
+        m.hid(key: 1, isDown: false, at: ms(500), source: 1)
+        XCTAssertEqual(m.keyUp(key: 1, at: ms(500)), .swallow, "the mouse's release")
+        XCTAssertTrue(m.passedDown.isEmpty)
+        XCTAssertTrue(m.swallowed.isEmpty)
+    }
+
     /// The tap sees the down before its record: it passes, and so do its repeats and its up.
     /// The record that comes after is spent on it, counted late.
     func testTheTapFirstLetsThePressThrough() {
@@ -242,6 +276,35 @@ final class SideKeyMatcherTests: XCTestCase {
         XCTAssertEqual(m.keyUp(key: 1, at: ms(80)), .pass, "macOS turned the tap off: the next up is the keyboard's")
         m.hid(key: 2, isDown: true, at: ms(100), source: 1)
         XCTAssertEqual(m.keyDown(key: 2, at: ms(100), isRepeat: false, eligible: true), .swallowAndFire)
+    }
+
+    /// The tap was switched off for a moment while a mapped side button was held: its repeats
+    /// stay swallowed, so the app doesn't type the number over and over. Its release goes
+    /// through, as a repeat or a keyboard press may have reached the app while the tap was off.
+    func testAHeldSideKeyKeepsItsRepeatsAcrossABriefTapOutage() {
+        var m = matcher()
+        m.hid(key: 1, isDown: true, at: ms(0), source: 1)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(0), isRepeat: false, eligible: true), .swallowAndFire)
+        m.resetTapState(keepingHeld: true)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(500), isRepeat: true, eligible: true), .swallow)
+        m.hid(key: 1, isDown: false, at: ms(700), source: 1)
+        XCTAssertEqual(m.keyUp(key: 1, at: ms(700)), .pass, "an up without its down is harmless")
+        XCTAssertTrue(m.swallowed.isEmpty)
+
+        // Released while the tap was off: nothing is kept, and the keyboard's key is its own.
+        m.hid(key: 2, isDown: true, at: ms(1000), source: 1)
+        XCTAssertEqual(m.keyDown(key: 2, at: ms(1000), isRepeat: false, eligible: true), .swallowAndFire)
+        m.hid(key: 2, isDown: false, at: ms(1100), source: 1)
+        m.resetTapState(keepingHeld: true)
+        XCTAssertEqual(m.keyDown(key: 2, at: ms(2000), isRepeat: false, eligible: true), .pass)
+        XCTAssertEqual(m.keyDown(key: 2, at: ms(2300), isRepeat: true, eligible: true), .pass)
+        XCTAssertEqual(m.keyUp(key: 2, at: ms(2400)), .pass)
+
+        // A plain reset keeps nothing.
+        m.hid(key: 4, isDown: true, at: ms(4000), source: 1)
+        XCTAssertEqual(m.keyDown(key: 4, at: ms(4000), isRepeat: false, eligible: true), .swallowAndFire)
+        m.resetTapState()
+        XCTAssertEqual(m.keyDown(key: 4, at: ms(4500), isRepeat: true, eligible: true), .pass)
     }
 
     /// The shared buffer under load from two threads: no record is claimed twice.

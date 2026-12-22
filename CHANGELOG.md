@@ -7,6 +7,12 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Naga V2 HyperSpeed side buttons, experimental.** Configure Buttons now lists its twelve side
+  buttons as Side 1 to Side 12, on the dongle and over Bluetooth. Give each one a shortcut, a
+  mouse button, a media key or Launchpad. A button left on None types its number as before.
+  MacRazer tells the side buttons from your keyboard by listening to the mouse itself, so it
+  needs Input Monitoring. Your keyboard's keys always go through. The mappings come back on
+  their own after sleep, a screen lock or a reconnect.
 - **One mouse, one set of settings on every connection.** A mouse can show up as a new mouse
   on its dongle, its cable or Bluetooth, and its settings then seem to be gone. When that
   happens, MacRazer now asks once: "Is this the same mouse?" Say yes and every connection

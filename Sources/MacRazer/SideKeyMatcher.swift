@@ -21,7 +21,9 @@ import os
 /// - A release follows its press: the up of a swallowed down is swallowed, unless the same key
 ///   is also down on the keyboard, when only an up record of the mouse's within the window
 ///   swallows it.
-/// - Repeats follow the last press, and are swallowed only while the mouse still holds the key.
+/// - Repeats follow the last press, and are swallowed only while the mouse still held the key
+///   when the repeat was made: it holds it now, or its release was recorded after the repeat's
+///   stamp.
 /// - Records leave only by count (`capacity`), never because they are old next to a newer
 ///   one: a tap that runs hundreds of milliseconds late must still find its press, even with
 ///   the release recorded in between.
@@ -82,10 +84,20 @@ struct SideKeyMatcher: Sendable {
     private var heldBy: [Int: Int] = [:]
     /// Tap side: keys whose down was swallowed and whose up hasn't been seen.
     private(set) var swallowed: Set<Int> = []
-    /// Tap side: keys whose down went through and whose up hasn't: the keyboard holds them.
-    private(set) var passedDown: Set<Int> = []
+    /// Tap side: how many downs of each key went through whose ups haven't: the keyboard holds
+    /// them, or the mouse does after a press the tap saw first. Counted, at most 2 (the mouse and
+    /// the keyboard), so the mouse's passed release doesn't make the tap forget that the keyboard
+    /// still holds the same key.
+    private var passedDowns: [Int: Int] = [:]
+    /// Tap side: keys whose down went through and whose up hasn't.
+    var passedDown: Set<Int> { Set(passedDowns.keys) }
     /// Tap side: keys whose latest down was swallowed, for the repeats that follow it.
     private var lastDownSwallowed: Set<Int> = []
+    /// Tap side: swallowed keys the mouse still held when the tap was switched off for a moment
+    /// (`resetTapState(keepingHeld:)`). Their repeats are still swallowed while the mouse holds
+    /// them. A repeat, or a keyboard press of the same key, may have reached an app unseen
+    /// meanwhile, so their release always goes through: an up without its down is harmless.
+    private var unsure: Set<Int> = []
     /// Downs that passed though they could have matched, newest last, so a record that
     /// arrives after them is counted late rather than left to match something else.
     private var passedEligible: [(key: Int, at: UInt64)] = []
@@ -153,10 +165,16 @@ struct SideKeyMatcher: Sendable {
     /// Forgets what the tap side knew, keeping the records: the tap missed events (macOS turned
     /// it off for a moment), so a swallowed down whose up went by unseen must not swallow the
     /// keyboard's next up.
-    mutating func resetTapState() {
-        swallowed = []
-        passedDown = []
-        lastDownSwallowed = []
+    /// `keepingHeld`: the tap sees keys again at once (it was only switched off for a moment).
+    /// A swallowed key the mouse still holds then hasn't been released, so its repeats stay
+    /// swallowed rather than typing the number over and over in an app. Its release goes
+    /// through (`unsure`).
+    mutating func resetTapState(keepingHeld: Bool = false) {
+        let kept: Set<Int> = keepingHeld ? swallowed.intersection(lastDownSwallowed).filter { heldBy[$0] != nil } : []
+        swallowed = kept
+        lastDownSwallowed = kept
+        unsure = kept
+        passedDowns = [:]
         passedEligible = []
     }
 
@@ -167,8 +185,13 @@ struct SideKeyMatcher: Sendable {
     /// paused, listener running).
     mutating func keyDown(key: Int, at: UInt64?, isRepeat: Bool, eligible: Bool) -> Verdict {
         if isRepeat {
-            let fromMouse = swallowed.contains(key) && lastDownSwallowed.contains(key) && heldBy[key] != nil
-            return fromMouse ? .swallow : .pass
+            guard swallowed.contains(key), lastDownSwallowed.contains(key) else { return .pass }
+            if heldBy[key] != nil { return .swallow }
+            // The mouse let go, but after this repeat was made: a busy main thread can hand the
+            // tap a repeat after the release was recorded. It is still the mouse's.
+            let stamp = at.flatMap { $0 == 0 ? nil : $0 }
+            if let stamp, records.contains(where: { $0.key == key && !$0.isDown && $0.at >= stamp }) { return .swallow }
+            return .pass
         }
         let stamp = at.flatMap { $0 == 0 ? nil : $0 }
         if eligible, let stamp, let i = closest(key: key, isDown: true, to: stamp) {
@@ -178,9 +201,10 @@ struct SideKeyMatcher: Sendable {
             // Already there: its last release went missing, and this press starts over.
             swallowed.insert(key)
             lastDownSwallowed.insert(key)
+            unsure.remove(key)
             return .swallowAndFire
         }
-        passedDown.insert(key)
+        passedDowns[key] = min(2, (passedDowns[key] ?? 0) + 1)
         lastDownSwallowed.remove(key)
         if eligible, let stamp {
             if passedEligible.count >= capacity { passedEligible.removeFirst() }
@@ -190,13 +214,22 @@ struct SideKeyMatcher: Sendable {
     }
 
     mutating func keyUp(key: Int, at: UInt64?) -> Verdict {
+        if unsure.remove(key) != nil {
+            // An app may have seen a down of this key while the tap was off: let the up through.
+            let stamp = at.flatMap { $0 == 0 ? nil : $0 }
+            if let stamp, let record = closest(key: key, isDown: false, to: stamp) { records[record].claimed = true }
+            swallowed.remove(key)
+            lastDownSwallowed.remove(key)
+            passedUp(key)
+            return .pass
+        }
         guard swallowed.contains(key) else {
-            passedDown.remove(key)
+            passedUp(key)
             return .pass
         }
         let stamp = at.flatMap { $0 == 0 ? nil : $0 }
         let record = stamp.flatMap { closest(key: key, isDown: false, to: $0) }
-        if !passedDown.contains(key) {
+        if passedDowns[key] == nil {
             // A release follows its press, record or not. Its record, if there, is spent.
             if let record { records[record].claimed = true }
             swallowed.remove(key)
@@ -205,13 +238,18 @@ struct SideKeyMatcher: Sendable {
         }
         // The same key is down on the keyboard too: only the mouse's own release is swallowed.
         guard let record else {
-            passedDown.remove(key)
+            passedUp(key)
             return .pass
         }
         records[record].claimed = true
         swallowed.remove(key)
         lastDownSwallowed.remove(key)
         return .swallow
+    }
+
+    private mutating func passedUp(_ key: Int) {
+        guard let count = passedDowns[key] else { return }
+        passedDowns[key] = count > 1 ? count - 1 : nil
     }
 
     /// The unclaimed record of `key` in that direction nearest to `stamp`, within `window`.
@@ -258,7 +296,7 @@ final class SideKeyEdges: @unchecked Sendable {
 
     func sourceGone(_ source: Int) { lock.withLock { $0.sourceGone(source) } }
     func reset() { lock.withLock { $0.reset() } }
-    func resetTapState() { lock.withLock { $0.resetTapState() } }
+    func resetTapState(keepingHeld: Bool = false) { lock.withLock { $0.resetTapState(keepingHeld: keepingHeld) } }
     var counters: SideKeyMatcher.Counters { lock.withLock { $0.counters } }
     var held: Set<Int> { lock.withLock { $0.held } }
 }

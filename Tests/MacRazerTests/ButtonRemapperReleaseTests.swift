@@ -129,6 +129,9 @@ final class ButtonRemapperReleaseTests: XCTestCase {
     @discardableResult
     private func sendF20(_ r: ButtonRemapper, down: Bool, repeating: Bool = false) -> Bool {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: 90, keyDown: down)!
+        // Not the modifiers someone holds on the Mac's keyboard while the tests run: F20 passes
+        // when one is held.
+        event.flags = []
         if repeating { event.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }
         return r.handle(type: down ? .keyDown : .keyUp, event: event) != nil
     }
