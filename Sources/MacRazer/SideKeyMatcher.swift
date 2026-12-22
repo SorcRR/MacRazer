@@ -21,7 +21,9 @@ import os
 /// - A release follows its press: the up of a swallowed down is swallowed, unless the same key
 ///   is also down on the keyboard, when only an up record of the mouse's within the window
 ///   swallows it.
-/// - Repeats follow the last press, and are swallowed only while the mouse still holds the key.
+/// - Repeats follow the last press, and are swallowed only while the mouse still held the key
+///   when the repeat was made: it holds it now, or its release was recorded after the repeat's
+///   stamp.
 /// - Records leave only by count (`capacity`), never because they are old next to a newer
 ///   one: a tap that runs hundreds of milliseconds late must still find its press, even with
 ///   the release recorded in between.
@@ -172,8 +174,13 @@ struct SideKeyMatcher: Sendable {
     /// paused, listener running).
     mutating func keyDown(key: Int, at: UInt64?, isRepeat: Bool, eligible: Bool) -> Verdict {
         if isRepeat {
-            let fromMouse = swallowed.contains(key) && lastDownSwallowed.contains(key) && heldBy[key] != nil
-            return fromMouse ? .swallow : .pass
+            guard swallowed.contains(key), lastDownSwallowed.contains(key) else { return .pass }
+            if heldBy[key] != nil { return .swallow }
+            // The mouse let go, but after this repeat was made: a busy main thread can hand the
+            // tap a repeat after the release was recorded. It is still the mouse's.
+            let stamp = at.flatMap { $0 == 0 ? nil : $0 }
+            if let stamp, records.contains(where: { $0.key == key && !$0.isDown && $0.at >= stamp }) { return .swallow }
+            return .pass
         }
         let stamp = at.flatMap { $0 == 0 ? nil : $0 }
         if eligible, let stamp, let i = closest(key: key, isDown: true, to: stamp) {

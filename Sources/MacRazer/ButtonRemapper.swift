@@ -602,7 +602,9 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         }
     }
 
-    /// A device test is running (`MouseController.deviceTestActive`). Its side buttons part asks
+    /// A device test is running (`MouseController.deviceTestActive`), or its side buttons part
+    /// listens, which over Bluetooth it does with no test session open
+    /// (`MouseController.sideKeysCheckRun`). That part asks
     /// for every side button in turn, so their mappings must not fire meanwhile: the keys pass
     /// as if nothing were mapped. Set by `observeDpiCycle`.
     var deviceTestRunning = false {
@@ -1561,10 +1563,11 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
             }.store(in: &dpiObservers)
 
         // Side buttons don't fire while a device test runs: its side buttons part asks for each.
-        controller.$deviceTestActive
+        controller.$deviceTestActive.combineLatest(controller.$sideKeysCheckRun)
+            .map { active, run in active || run != nil }
             .removeDuplicates()
             .receive(on: RunLoop.main)
-            .sink { [weak self] active in self?.deviceTestRunning = active }
+            .sink { [weak self] running in self?.deviceTestRunning = running }
             .store(in: &dpiObservers)
 
         controller.$dpiCycleButtonBinding

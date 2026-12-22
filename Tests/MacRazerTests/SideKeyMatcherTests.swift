@@ -23,6 +23,20 @@ final class SideKeyMatcherTests: XCTestCase {
         XCTAssertTrue(m.swallowed.isEmpty)
     }
 
+    /// A repeat made just before the mouse let go reaches the tap after the release was recorded
+    /// (a busy main thread): it is still the mouse's, and swallowed, so no lone key down reaches
+    /// an app. One made after the release passes.
+    func testARepeatMadeBeforeTheReleaseIsTheMousesEvenWhenItComesAfter() {
+        var m = matcher()
+        m.hid(key: 1, isDown: true, at: ms(0), source: 1)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(0), isRepeat: false, eligible: true), .swallowAndFire)
+        m.hid(key: 1, isDown: false, at: ms(600), source: 1)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(595), isRepeat: true, eligible: true), .swallow)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(610), isRepeat: true, eligible: true), .pass, "made after the release")
+        XCTAssertEqual(m.keyDown(key: 1, at: nil, isRepeat: true, eligible: true), .pass, "no stamp, not held")
+        XCTAssertEqual(m.keyUp(key: 1, at: ms(600)), .swallow)
+    }
+
     /// The keyboard holds the key, the mouse's press of it goes through first (its record came
     /// late), and is let go. The tap must still know the keyboard holds the key: a side press
     /// after that is swallowed, and the keyboard's release, with no record, is the keyboard's.

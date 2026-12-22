@@ -1432,6 +1432,19 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// `deviceTestActive` as `io` sees it, set in queue order with the test's own steps.
     private var deviceTestActiveForIO = false
 
+    /// Main thread. The run number of the device test's side buttons part while it listens, nil
+    /// otherwise. It can run with no test session open (over Bluetooth the session ends after the
+    /// Bluetooth test), so side button mappings follow this as well as `deviceTestActive`: the
+    /// part asks for every side button in turn, and none of their actions may fire meanwhile.
+    @Published private(set) var sideKeysCheckRun: Int?
+
+    func sideKeysCheckStarted(run: Int) { sideKeysCheckRun = run }
+
+    /// Only the run that started it ends it: a run that a newer one replaced leaves the flag on.
+    func sideKeysCheckEnded(run: Int) {
+        if sideKeysCheckRun == run { sideKeysCheckRun = nil }
+    }
+
     func beginDeviceTest() {
         deviceTestActive = true
         io.async { [weak self] in self?.deviceTestActiveForIO = true }

@@ -1102,7 +1102,8 @@ a press the tap sees before its record types its number, and is counted `late`.
  join `seenButtons`, the mouse button list, a gesture (`makeGesture`) or the mouse button path
  of `handle`. A build without this feature shows a saved one as a stray "Button 102" row.
 - The listener runs exactly while the mouse has a row, a side button is mapped to something
- `apply` carries out, no device test runs (its side buttons part asks for every button),
+ `apply` carries out, no device test runs and its side buttons part isn't listening (it asks for every button,
+ and over Bluetooth it listens with no test session open, `sideKeysCheckRun`),
  Accessibility allows a tap, macOS didn't refuse keys, and Input Monitoring reads as granted
  (`syncSideKeySource`, run from `installTapIfNeeded`). A new link (product and vendor ids)
  starts it anew. The tap asks for keys only while it runs and remapping isn't paused. While

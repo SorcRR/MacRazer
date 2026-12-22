@@ -279,6 +279,34 @@ final class ButtonRemapperSideKeyTests: XCTestCase {
         XCTAssertEqual(rig.r.sideKeyCounters.matched, 1)
     }
 
+    func testARepeatHandedOverAfterTheReleaseWasRecordedIsSwallowed() {
+        let rig = rig()
+        XCTAssertFalse(sidePress(rig, 1))
+        rig.clock.now += 600 * Self.ms
+        let repeatAt = rig.clock.now
+        rig.source.edge(1, down: false, at: repeatAt + 5 * Self.ms)
+        XCTAssertFalse(key(rig.r, 1, down: true, at: repeatAt, repeating: true))
+        XCTAssertFalse(key(rig.r, 1, down: false, at: repeatAt + 5 * Self.ms))
+        XCTAssertEqual(rig.emitted.actions, [mission])
+    }
+
+    func testTheDeviceTestsSideButtonsPartHoldsTheMappingsWithoutASession() {
+        let rig = rig()
+        let controller = MouseController()
+        rig.r.observeDpiCycle(controller: controller)
+        rig.r.setActiveDevice("NAGA", deviceID: Self.bluetooth)
+        controller.sideKeysCheckStarted(run: 1)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertTrue(rig.r.deviceTestRunning)
+        controller.sideKeysCheckStarted(run: 2)
+        controller.sideKeysCheckEnded(run: 1)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertTrue(rig.r.deviceTestRunning, "a replaced run doesn't end the newer one")
+        controller.sideKeysCheckEnded(run: 2)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertFalse(rig.r.deviceTestRunning)
+    }
+
     func testAnUnmappedSideButtonTypesItsNumber() {
         let rig = rig()
         XCTAssertTrue(sidePress(rig, 2))
