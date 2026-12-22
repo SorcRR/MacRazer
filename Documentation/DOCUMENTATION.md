@@ -1119,7 +1119,10 @@ model) runs a guided test and builds a report a maintainer can turn into a regis
  person a keyboard sharing the receiver can look like the mouse. A keyboard
  paired to the same dongle can send its keys under the mouse's product id, so a mouse in the
  table names only its row's keys and counts the rest, and another mouse's keys are listed by
- usage, never in the order typed. `SideKeyTiming` plays both back through
+ usage, never in the order typed. A link in a row that no report has confirmed yet
+ (`SideKeyModel.unverified`, today the Naga V2 HyperSpeed's dongle) is checked like a mouse
+ outside the table, so its reports can confirm the row. Keys listed by usage stay in the emailed
+ report, but the public copy for a GitHub issue keeps only their counts and timing. `SideKeyTiming` plays both back through
  `SideKeyMatcher`, so "matched" is what remapping would do. The report holds, per key the mouse
  sent: copies from a second HID device, how many the tap saw and matched, how often the tap came
  first, and the spread of stamp and arrival differences. Also the mouse's keyboard channels, the

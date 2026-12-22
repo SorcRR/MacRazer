@@ -1109,13 +1109,13 @@ final class DeviceTestModel: ObservableObject {
         // A mouse in the table: only its own keys are timed. Any other key is the mouse's too
         // (its memory set to another key, or a keyboard paired to the same dongle), and is
         // listed but the tap never looks at it.
-        let recorder = SideKeyCheckRecorder(grows: SideKeys.model(productID: device.productID) == nil)
+        let recorder = SideKeyCheckRecorder(grows: SideKeys.verifiedModel(productID: device.productID) == nil)
         var data = DeviceReport.SideKeysData()
         data.permissions.inputMonitoring = Self.inputMonitoringGranted
         data.permissions.accessibility = AXIsProcessTrusted()
         data.secureInput = .init(atStart: SideKeyTestTap.secureInputOn, atEnd: false)
         // A mouse in the table counts only its row's keys, as the report lists only those.
-        let row = SideKeys.model(productID: device.productID)
+        let row = SideKeys.verifiedModel(productID: device.productID)
         let heard: @Sendable (SideKeyEdge) -> Void = { [weak self] edge in
             guard edge.page == kHIDPage_KeyboardOrKeypad, edge.isDown, !edge.repeated,
                   SideKeys.keyCode(usage: edge.usage) != nil,

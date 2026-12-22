@@ -33,7 +33,7 @@ extension DeviceReport {
         var clock: Clock?
         /// The mouse's HID devices that have keyboard page inputs, at most 8.
         var keyboards: [Keyboard] = []
-        /// One per key the mouse sent, at most 32. For a mouse in the table, only its row's keys,
+        /// One per key the mouse sent, at most 32. For a verified table link, only its row's keys,
         /// in the order first heard. For another mouse, every key, by usage.
         var keys: [Key] = []
         /// Keys left out of `keys` to fit the report under the Worker's size
@@ -92,12 +92,13 @@ extension DeviceReport {
         }
 
         struct Key: Codable, Equatable, Sendable {
-            /// Its place in `keys`, from 1: the order first heard for a mouse in the table, by usage
+            /// Its place in `keys`, from 1: the order first heard for a verified table link, by usage
             /// for another.
             var order: Int
             /// Its side button number in the model's row (`SideKeys.models`), nil when it isn't in one.
             var index: Int?
-            /// The keyboard page usage.
+            /// The keyboard page usage. 0 in a public copy of a mouse whose keys are listed by
+            /// usage (`DeviceReportOutput.publicCopy`).
             var usage: Int
             /// Downs and ups from the mouse, copies left out.
             var downs: Int

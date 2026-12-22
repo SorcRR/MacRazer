@@ -42,6 +42,12 @@ enum DeviceReportOutput {
             copy.software = software
         }
         if var sideKeys = copy.sideKeys {
+            // Keys listed by usage (a mouse outside the table, or a link not yet verified) may
+            // include a keyboard sharing the receiver: only counts and timing go public.
+            if SideKeys.verifiedModel(productID: report.device.productID) == nil {
+                for i in sideKeys.keys.indices { sideKeys.keys[i].usage = 0 }
+                sideKeys.other.removeAll { $0.hasPrefix(String(format: "%02x:", kHIDPage_KeyboardOrKeypad)) }
+            }
             var posted: [String] = []
             for app in sideKeys.posted.map({ razer($0) ? $0 : anotherApp }) where !posted.contains(app) { posted.append(app) }
             sideKeys.posted = posted

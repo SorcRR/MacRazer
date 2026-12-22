@@ -390,7 +390,7 @@ struct DeviceTestView: View {
             if model.sideKeypadMock != nil {
                 reportWarning("Pretend mouse: the keys 1 to 0, minus and equals are its side buttons.")
             }
-            reportNote(Self.sideKeysPrivacy(inTable: model.report.map { SideKeys.model(productID: $0.device.productID) != nil } ?? true))
+            reportNote(Self.sideKeysPrivacy(inTable: model.report.map { SideKeys.verifiedModel(productID: $0.device.productID) != nil } ?? true))
         } else if let data = model.report?.sideKeys {
             card {
                 VStack(alignment: .leading, spacing: 8) {
@@ -409,7 +409,7 @@ struct DeviceTestView: View {
                 Text("Press Start, then press each side button once, in order. Then press Done.")
                     .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             }
-            reportNote(Self.sideKeysPrivacy(inTable: model.report.map { SideKeys.model(productID: $0.device.productID) != nil } ?? true))
+            reportNote(Self.sideKeysPrivacy(inTable: model.report.map { SideKeys.verifiedModel(productID: $0.device.productID) != nil } ?? true))
         }
         if model.sideKeysPhase == .idle, let problem = model.sideKeysProblem { reportWarning(problem) }
     }

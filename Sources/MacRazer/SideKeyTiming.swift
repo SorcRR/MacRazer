@@ -158,7 +158,10 @@ enum SideKeyTiming {
         // other key is only counted (`model.extra`): a keyboard paired to the same dongle can
         // send its keys under the mouse's product id. Another mouse: every key, by usage, so the
         // order keys were typed in isn't kept.
-        let listed = model.map { row in order.filter { row.key(usage: $0) != nil } } ?? order.sorted()
+        // An unverified link (`SideKeyModel.unverified`) lists every key, as another mouse does,
+        // so its reports can confirm the row.
+        let verified = model?.isVerified(productID: productID) == true
+        let listed = verified ? order.filter { model?.key(usage: $0) != nil } : order.sorted()
         let listedSet = Set(listed)
 
         // Presses the window missed: a tap down and a record of the same key still apart, up to

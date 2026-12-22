@@ -465,6 +465,39 @@ final class SideKeyTimingTests: XCTestCase {
         XCTAssertEqual(fitted.sideKeys?.keysDropped, 20)
     }
 
+    /// The dongle's link is unverified: its check lists every key, by usage, as another
+    /// mouse's does, while still saying how the row's keys came out.
+    func testTheDongleListsEveryKey() {
+        let presses = [press(0x1E, at: 0), press(0x0B, at: 200), press(0x1F, at: 400)]
+        let dongle = run(presses, pid: 0x00B4)
+        XCTAssertEqual(dongle.keys.map(\.usage), [0x0B, 0x1E, 0x1F])
+        XCTAssertEqual(dongle.keys.map(\.index), [nil, 1, 2])
+        XCTAssertEqual(dongle.model?.rowHeard, 2)
+        XCTAssertEqual(run(presses).keys.map(\.usage), [0x1E, 0x1F], "Bluetooth is verified")
+    }
+
+    /// Keys listed by usage keep their usages in the emailed report, but a public copy shows
+    /// only counts and timing. A verified link's row keys stay named.
+    func testAPublicCopyHidesKeysListedByUsage() throws {
+        var data = run([press(0x1E, at: 0), press(0x0B, at: 200)], extraEdges: [edge(0xE0, true, at: ms(400))], pid: 0x00B4)
+        data.other.append("0c:e9")
+        for pid in [0x00B4, 0x00DB] {
+            var report = withSideKeys(data)
+            report.device.productID = pid
+            XCTAssertEqual(report.sideKeys?.keys.map(\.usage), [0x0B, 0x1E], "the email keeps them")
+            let copy = try XCTUnwrap(DeviceReportOutput.publicCopy(report).sideKeys)
+            XCTAssertEqual(copy.keys.map(\.usage), [0, 0])
+            XCTAssertEqual(copy.keys.map(\.downs), data.keys.map(\.downs), "counts stay")
+            XCTAssertEqual(copy.keys.map(\.arrivalUs), data.keys.map(\.arrivalUs), "timing stays")
+            XCTAssertEqual(copy.other, ["0c:e9"])
+            XCTAssertFalse(DeviceReportOutput.json(report, forPublic: true).contains("07:e0"))
+            XCTAssertFalse(DeviceReportOutput.summary(report).contains("07:e0"))
+        }
+        var verified = withSideKeys(run([press(0x1E, at: 0)]))
+        verified.device.productID = 0x00B5
+        XCTAssertEqual(DeviceReportOutput.publicCopy(verified).sideKeys?.keys.map(\.usage), [0x1E])
+    }
+
     func testAPublicCopyNamesOnlyRazersApps() {
         var data = DeviceReport.SideKeysData()
         data.posted = ["Razer Synapse", "Some Remapper", "Another Tool"]

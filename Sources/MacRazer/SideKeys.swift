@@ -23,6 +23,12 @@ struct SideKeyModel: Equatable, Sendable {
     let links: [Int: Int]
     /// In the order the mouse numbers them.
     let keys: [SideKey]
+    /// Links no device test report has confirmed yet. Remapping still runs on them (shown as
+    /// experimental), but the device test lists every key such a link sends, as for a mouse
+    /// outside the table, so its reports can confirm the row.
+    var unverified: Set<Int> = []
+
+    func isVerified(productID: Int) -> Bool { links[productID] != nil && !unverified.contains(productID) }
 
     func key(index: Int) -> SideKey? { keys.first { $0.index == index } }
     func key(usage: Int) -> SideKey? { keys.first { $0.usage == usage } }
@@ -43,11 +49,12 @@ enum SideKeys {
     /// details.
     static let models: [SideKeyModel] = [
         // The twelve keys 1 to 9, 0, minus and equals, heard as page 0x07 usages on the mouse's
-        // own channel by a device test over Bluetooth. The dongle (0x00B4) joins once a report
-        // from it shows the same: until then its check lists every key it sends.
+        // own channel by a device test over Bluetooth. The dongle (0x00B4) is expected to send
+        // the same but no report has shown it yet: clear its `unverified` flag once a dongle
+        // report confirms the twelve keys.
         SideKeyModel(name: "Razer Naga V2 HyperSpeed",
-                     links: [0x00B5: BLEProtocol.vendorId],
-                     keys: numberRow),
+                     links: [0x00B4: Razer.vendorId, 0x00B5: BLEProtocol.vendorId],
+                     keys: numberRow, unverified: [0x00B4]),
     ]
 
     /// The keys 1 to 9, 0, minus and equals, as side buttons 1 to 12. Note that 5 and 6 are
@@ -59,6 +66,12 @@ enum SideKeys {
 
     static func model(productID: Int) -> SideKeyModel? {
         models.first { $0.links[productID] != nil }
+    }
+
+    /// The row for `productID` only when a report confirmed that link: what the device test
+    /// checks a mouse against. Nil for an unverified link, whose check lists every key.
+    static func verifiedModel(productID: Int) -> SideKeyModel? {
+        model(productID: productID).flatMap { $0.isVerified(productID: productID) ? $0 : nil }
     }
 
     /// The vendor id a model's link `productID` is matched with, or nil for a product with no row.
