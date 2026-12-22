@@ -147,7 +147,7 @@ final class ButtonRemapperSideKeyTests: XCTestCase {
 
         rig.r.remappingPaused = true
         XCTAssertFalse(ButtonRemapper.includesKeyboardEvents(rig.r.wantedEventMask), "paused")
-        XCTAssertFalse(rig.source.isRunning)
+        XCTAssertTrue(rig.source.isRunning, "still listening, for a press that wakes the mouse")
         XCTAssertEqual(rig.r.sideKeysState, .paused)
         rig.r.remappingPaused = false
         XCTAssertTrue(ButtonRemapper.includesKeyboardEvents(rig.r.wantedEventMask))
@@ -169,6 +169,15 @@ final class ButtonRemapperSideKeyTests: XCTestCase {
         rig.r.lookAtPermissionsForTesting(granted: false)
         XCTAssertFalse(ButtonRemapper.includesKeyboardEvents(rig.r.wantedEventMask), "no Accessibility")
         rig.r.lookAtPermissionsForTesting(granted: true)
+
+        rig.r.deviceTestRunning = true
+        XCTAssertFalse(ButtonRemapper.includesKeyboardEvents(rig.r.wantedEventMask), "a device test runs")
+        XCTAssertFalse(rig.source.isRunning)
+        XCTAssertTrue(sidePress(rig, 1), "the device test's presses aren't remapped")
+        XCTAssertTrue(sideRelease(rig, 1))
+        rig.r.deviceTestRunning = false
+        XCTAssertTrue(ButtonRemapper.includesKeyboardEvents(rig.r.wantedEventMask))
+        XCTAssertTrue(rig.emitted.actions.isEmpty)
 
         rig.r.setActiveDevice("COBRA", deviceID: 0x00DB)
         XCTAssertFalse(ButtonRemapper.includesKeyboardEvents(rig.r.wantedEventMask), "another mouse")
@@ -204,6 +213,31 @@ final class ButtonRemapperSideKeyTests: XCTestCase {
         XCTAssertEqual(rig.emitted.actions, [mission, mission])
     }
 
+    /// A start that fails while the mouse comes back (a wake, a replug) is tried once more before
+    /// the page asks for a reopen. A wake or the mouse coming back tries afresh.
+    func testAFailedStartIsTriedOnceMoreBeforeAskingForAReopen() {
+        let rig = rig(map: false)
+        rig.source.refuses = true
+        rig.r.setAction(mission, for: SideKeys.id(index: 1))
+        XCTAssertFalse(rig.r.sideKeyInputBlocked, "one failure isn't a reopen yet")
+        let tries = rig.source.starts.count
+        rig.r.setAction(copy, for: SideKeys.id(index: 2))
+        XCTAssertEqual(rig.source.starts.count, tries, "the retry waits for its moment")
+        rig.source.refuses = false
+        rig.r.retryFailedSideKeyStart()
+        XCTAssertTrue(rig.source.isRunning)
+        XCTAssertFalse(rig.r.sideKeyInputBlocked)
+
+        rig.source.refuses = true
+        rig.r.restartSideKeys(after: "wake")
+        rig.r.retryFailedSideKeyStart()
+        XCTAssertTrue(rig.r.sideKeyInputBlocked, "two failures in a row ask for a reopen")
+        rig.source.refuses = false
+        rig.r.restartSideKeys(after: "unlock")
+        XCTAssertFalse(rig.r.sideKeyInputBlocked)
+        XCTAssertTrue(rig.source.isRunning, "an unlock tries afresh")
+    }
+
     func testAMouseThatWontOpenAsksForAReopenAndLetsKeysThrough() {
         let source = FakeSideKeySource()
         source.refuses = true
@@ -213,6 +247,7 @@ final class ButtonRemapperSideKeyTests: XCTestCase {
         r.setActiveDevice("NAGA", deviceID: Self.bluetooth)
         r.lookAtPermissionsForTesting(granted: true)
         r.setAction(mission, for: SideKeys.id(index: 1))
+        r.retryFailedSideKeyStart()
         XCTAssertTrue(r.sideKeyInputBlocked)
         XCTAssertEqual(r.sideKeysState, .needsReopen)
         XCTAssertFalse(ButtonRemapper.includesKeyboardEvents(r.wantedEventMask))
@@ -436,12 +471,24 @@ final class ButtonRemapperSideKeyTests: XCTestCase {
         XCTAssertTrue(keyboard(rig, 1, down: false))
     }
 
-    func testARestartWhileTheMouseIsAwayStartsNothing() {
+    /// The mouse reads as offline: its listener goes on, with no keys in the tap, and a press of a
+    /// mapped side button asks for a check, as a mapped mouse button's does. The mouse back online
+    /// starts a new listener, once.
+    func testWhileTheMouseIsAwayAMappedSidePressAsksForACheck() {
         let rig = rig()
+        var checks = 0
+        rig.r.onPressWhilePaused = { checks += 1 }
         rig.r.remappingPaused = true
+        rig.clock.now += 50 * Self.ms
+        rig.source.edge(2, down: true, at: rig.clock.now)
+        rig.source.edge(1, down: true, at: rig.clock.now)
+        rig.source.edge(1, down: false, at: rig.clock.now + 80 * Self.ms)
+        let expectation = expectation(description: "main queue")
+        DispatchQueue.main.async { expectation.fulfill() }
+        wait(for: [expectation], timeout: 2)
+        XCTAssertEqual(checks, 1, "Side 1 is mapped, Side 2 isn't, and a release says nothing")
+        XCTAssertTrue(rig.emitted.actions.isEmpty)
         let starts = rig.source.starts.count
-        rig.r.restartSideKeys(after: "wake")
-        XCTAssertEqual(rig.source.starts.count, starts)
         rig.r.remappingPaused = false
         XCTAssertEqual(rig.source.starts.count, starts + 1, "the mouse back is one start")
         XCTAssertFalse(sidePress(rig, 1))

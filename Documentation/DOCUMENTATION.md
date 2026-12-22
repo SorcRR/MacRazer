@@ -1101,21 +1101,26 @@ a press the tap sees before its record types its number, and is counted `late`.
  (`migratePerDeviceData`) and linked connections (§6.10) carry them as they are. They never
  join `seenButtons`, the mouse button list, a gesture (`makeGesture`) or the mouse button path
  of `handle`. A build without this feature shows a saved one as a stray "Button 102" row.
-- The listener runs exactly while the mouse has a row, remapping isn't paused, a side button is
- mapped to something `apply` carries out, Accessibility allows a tap, macOS didn't refuse keys,
- and Input Monitoring reads as granted (`syncSideKeySource`, run from `installTapIfNeeded`). A
- new link (product and vendor ids) starts it anew. The tap asks for keys only while it runs.
- A listener that won't open while Input Monitoring reads as granted is `sideKeyInputBlocked`,
- and the page offers a reopen.
+- The listener runs exactly while the mouse has a row, a side button is mapped to something
+ `apply` carries out, no device test runs (its side buttons part asks for every button),
+ Accessibility allows a tap, macOS didn't refuse keys, and Input Monitoring reads as granted
+ (`syncSideKeySource`, run from `installTapIfNeeded`). A new link (product and vendor ids)
+ starts it anew. The tap asks for keys only while it runs and remapping isn't paused. While
+ paused (the mouse reads as offline) the listener goes on, so a press of a mapped side button
+ asks for a check (`onPressWhilePaused`), as a mapped mouse button's does, and the mouse coming
+ back online starts a new listener. A start that fails is tried once more two seconds later. A
+ second failure while Input Monitoring reads as granted is `sideKeyInputBlocked`, and the page
+ offers a reopen.
 - Repeats follow their press, and are swallowed only while the mouse still holds the key.
  Modifiers held on the keyboard play no part in matching and aren't added to the action.
 - Resets: a tap that loses the keys, or that macOS switched off, forgets the swallowed presses
  (`resetTapState`). A HID device that goes takes its records (`sourceGone`), and the
- listener's open manager brings the mouse back by itself. The Mac going to sleep or the
+ listener's open manager brings the mouse back by itself: a Bluetooth mouse that sleeps and
+ comes back shows up there as its HID devices going and coming. The Mac going to sleep or the
  session switching away stops the listener. Waking, unlocking the screen, the session coming
- back, and a Bluetooth wake that kept its session (`wakeRecoveryCounter`) each drop every
- record and start a new listener once (`restartSideKeys`), and put back a tap macOS switched
- off. Notifications only, no timer and no poll.
+ back and the mouse coming back online each drop every record and start a new listener once
+ (`restartSideKeys`), try a blocked one afresh, and put back a tap macOS switched off.
+ Notifications only, no timer and no poll.
 - Buttons page: a "Side buttons" section with an Experimental tag, Side 1 to 12, every action
  but Gesture, and a line when Input Monitoring is missing, not yet applied, or keys were
  refused. On the dongle it adds that a keyboard paired to the same receiver may have its

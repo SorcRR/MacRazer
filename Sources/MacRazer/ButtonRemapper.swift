@@ -567,7 +567,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         if sideKeyInputBlocked { return .needsReopen }
         if keyboardTapRefused { return .keysRefused }
         if remappingPaused { return .paused }
-        return sideKeysListening ? .ready : .idle
+        return sideKeysTakeKeys ? .ready : .idle
     }
 
     var remappingPermissionsGranted: Bool {
@@ -584,14 +584,30 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// remap UI can say why nothing is firing (button detection still works while paused).
     /// Pausing ends a gesture hold: its release fires nothing, and is still swallowed as its
     /// press was.
-    /// A change also works out the tap's mask and the side keys' listener again
-    /// (`installTapIfNeeded`): side buttons ask for keys only while not paused.
+    /// A change also works out the tap's mask again (`installTapIfNeeded`): side buttons ask for
+    /// keys only while not paused. Their listener keeps running while paused, so a side press
+    /// that wakes the mouse is noticed (`onPressWhilePaused`), and the mouse coming back starts a
+    /// new one: a listener from before the mouse slept isn't trusted (`restartSideKeys`).
     @Published var remappingPaused = false {
         didSet {
             if remappingPaused { gestureHold = nil }
             guard remappingPaused != oldValue else { return }
             // Waiting for a permission is pointless while the mouse is away.
             updatePermissionRecheck()
+            if !remappingPaused, remapsSideKeys {
+                restartSideKeys(after: "mouse back online")
+            } else {
+                installTapIfNeeded()
+            }
+        }
+    }
+
+    /// A device test is running (`MouseController.deviceTestActive`). Its side buttons part asks
+    /// for every side button in turn, so their mappings must not fire meanwhile: the keys pass
+    /// as if nothing were mapped. Set by `observeDpiCycle`.
+    var deviceTestRunning = false {
+        didSet {
+            guard deviceTestRunning != oldValue else { return }
             installTapIfNeeded()
         }
     }
@@ -959,8 +975,12 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// keyboard types. When it does, `handle` looks at a key's code and nothing else, and lets
     /// every key that isn't F20 or one of the row's at once.
     private var shouldCaptureKeyboard: Bool {
-        (usesDpiBridge && dpiCycleSoftwareAction != nil) || sideKeysListening
+        (usesDpiBridge && dpiCycleSoftwareAction != nil) || sideKeysTakeKeys
     }
+
+    /// The side buttons are MacRazer's now: the listener runs, and remapping isn't paused or held
+    /// for a device test.
+    private var sideKeysTakeKeys: Bool { sideKeysListening && !remappingPaused && !deviceTestRunning }
 
     private func installTap(mask: CGEventMask) {
         guard let tap = CGEvent.tapCreate(
@@ -1540,12 +1560,11 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
                 controller.refreshDpiCycleButtonBinding()
             }.store(in: &dpiObservers)
 
-        // A Bluetooth mouse that woke with its session kept: its side keys' listener is started
-        // anew, as after the Mac's own wake (`restartSideKeys`). Once per wake.
-        controller.$wakeRecoveryCounter
-            .dropFirst()
+        // Side buttons don't fire while a device test runs: its side buttons part asks for each.
+        controller.$deviceTestActive
+            .removeDuplicates()
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.restartSideKeys(after: "mouse wake") }
+            .sink { [weak self] active in self?.deviceTestRunning = active }
             .store(in: &dpiObservers)
 
         controller.$dpiCycleButtonBinding
@@ -1898,7 +1917,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         }
         let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         let action = sideAction(index: key.index)
-        let eligible = action != nil && !remappingPaused && sideKeysListening
+        let eligible = action != nil && sideKeysTakeKeys
         let (verdict, record) = sideKeyEdges.keyDown(key: key.index, at: stamp, isRepeat: isRepeat, eligible: eligible)
         switch verdict {
         case .swallowAndFire:
@@ -1924,9 +1943,12 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     }
 
     /// Runs the side keys' listener exactly while the side buttons can be told from the keyboard
-    /// and something is mapped: the mouse has a row in `SideKeys.models`, remapping isn't paused,
-    /// a side button does something (`sideAction`), the tap may exist and may have keys, and
-    /// Input Monitoring reads as granted. A change of link (the dongle and Bluetooth have other
+    /// and something is mapped: the mouse has a row in `SideKeys.models`, a side button does
+    /// something (`sideAction`), no device test runs, the tap may exist and may have keys, and
+    /// Input Monitoring reads as granted. It keeps running while remapping is paused (the mouse
+    /// reads as offline), with no keys in the tap: a press of a mapped side button then says the
+    /// mouse is back (`onPressWhilePaused`), as a mapped mouse button's does. A listener with no
+    /// device of the mouse there wakes for nothing. A change of link (the dongle and Bluetooth have other
     /// product and vendor ids) starts it anew. One that won't open while Input Monitoring reads as
     /// granted is `sideKeyInputBlocked`: the page asks for a reopen, and the keys pass. Called
     /// wherever that state changes (`installTapIfNeeded`, which every change of mouse, mapping,
@@ -1940,23 +1962,33 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         // Read on each change, so the page's line is current, but never on a redraw or a timer.
         let monitoring = readInputMonitoring()
         // A grant after a refusal, or after it was taken back, is tried afresh.
-        if !monitoring, sideKeyInputBlocked { sideKeyInputBlocked = false }
-        guard !remappingPaused, sideButtonsMapped, tapAllowed, !keyboardTapRefused, monitoring,
+        if !monitoring, sideKeyInputBlocked || sideKeyStartFailed {
+            sideKeyInputBlocked = false
+            sideKeyStartFailed = false
+        }
+        guard sideButtonsMapped, !deviceTestRunning, tapAllowed, !keyboardTapRefused, monitoring,
               !sideKeyInputBlocked, let source = sideKeySource else {
-            stopSideKeys(because: remappingPaused ? "paused" : !sideButtonsMapped ? "nothing mapped"
+            stopSideKeys(because: !sideButtonsMapped ? "nothing mapped" : deviceTestRunning ? "device test"
                          : !tapAllowed ? "no Accessibility" : keyboardTapRefused ? "keys refused"
                          : !monitoring ? "no Input Monitoring" : "blocked")
             return
         }
         if let listen = sideKeyListen, listen == (vendorID, productID), source.isRunning { return }
         stopSideKeys(because: "link changed")
+        // A failed start waits for its one retry.
+        guard sideKeyRetry == nil else { return }
         let usages = Dictionary(uniqueKeysWithValues: model.keys.map { ($0.usage, $0.index) })
         let edges = sideKeyEdges
+        // Weak, and only ever read on the main thread.
+        let pressed: @Sendable (Int) -> Void = { [weak self] index in
+            DispatchQueue.main.async { self?.sideKeyPressedOnTheMouse(index: index) }
+        }
         let started = source.start(
             vendorID: vendorID, productID: productID, scope: .keys(Set(usages.keys)),
             onEdge: { edge in
                 // On the listener's own queue. A down the device already held is not a press.
                 guard !edge.repeated, let index = usages[edge.usage] else { return }
+                if edge.isDown { pressed(index) }
                 switch edges.record(key: index, isDown: edge.isDown, at: edge.at, source: edge.source) {
                 case .recorded: break
                 case .duplicate(let gap):
@@ -1972,12 +2004,49 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
             })
         if started {
             sideKeyListen = (vendorID, productID)
+            sideKeyStartFailed = false
             if !sideKeysListening { sideKeysListening = true }
             GestureDebugLog.log(String(format: "SIDEKEY remapping listens to vendor %04x product %04x", vendorID, productID))
+        } else if !sideKeyStartFailed {
+            // The mouse may be coming back (a wake, a replug) and not open yet: one more try in a
+            // moment before asking for a reopen.
+            sideKeyStartFailed = true
+            GestureDebugLog.log("SIDEKEY remapping can't listen yet: the mouse wouldn't open, trying once more")
+            let retry = UUID()
+            sideKeyRetry = retry
+            // idle: once per failed start, never again until a start succeeds or an event clears it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.sideKeyRetryDelay) { [weak self] in
+                guard let self, self.sideKeyRetry == retry else { return }
+                self.retryFailedSideKeyStart()
+            }
         } else {
             sideKeyInputBlocked = true
             GestureDebugLog.log("SIDEKEY remapping can't listen: the mouse wouldn't open, a reopen may be needed")
         }
+    }
+
+    /// A start failed and its one retry is due (`syncSideKeySource`). Cleared by a start that
+    /// works, and by each wake, unlock or the mouse coming back, which try afresh.
+    private var sideKeyStartFailed = false
+    /// The pending retry of a failed start, nil when none is. A wake, unlock or the mouse coming
+    /// back drops it and tries at once.
+    private var sideKeyRetry: UUID?
+    /// The retry of a failed start is due. Internal so tests can make it come now.
+    func retryFailedSideKeyStart() {
+        guard sideKeyRetry != nil else { return }
+        sideKeyRetry = nil
+        installTapIfNeeded()
+    }
+    /// How long after a failed start the listener is tried once more.
+    static let sideKeyRetryDelay: TimeInterval = 2
+
+    /// The mouse's own channel heard a side button go down (main thread). While remapping is
+    /// paused, a press of a mapped one is a sign the mouse just woke, as a mapped mouse button's
+    /// is (`onPressWhilePaused`). The key itself went through: the tap has no keys while paused.
+    private func sideKeyPressedOnTheMouse(index: Int) {
+        guard remappingPaused, sideKeysListening, sideAction(index: index) != nil else { return }
+        GestureDebugLog.log("SIDEKEY a mapped side button was pressed while paused: checking the mouse")
+        onPressWhilePaused?()
     }
 
     private func stopSideKeys(because reason: String) {
@@ -1998,6 +2067,10 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         GestureDebugLog.log("SIDEKEY restart after \(reason)")
         stopSideKeys(because: reason)
         sideKeyEdges.reset()
+        // A start that failed before this is tried afresh: the mouse may open now.
+        sideKeyStartFailed = false
+        sideKeyRetry = nil
+        sideKeyInputBlocked = false
         if let tap, !CGEvent.tapIsEnabled(tap: tap) {
             GestureDebugLog.log("TAP was off after \(reason), installing it again")
             removeTap()
@@ -2023,6 +2096,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
               sideKeySource?.canWatch(vendorID: vendorID, productID: productID) == true else { return }
         GestureDebugLog.log("SIDEKEY the mouse opens now")
         sideKeyInputBlocked = false
+        sideKeyStartFailed = false
     }
 
     /// The side keys' matcher counts, for the trace and tests. Never which key.
