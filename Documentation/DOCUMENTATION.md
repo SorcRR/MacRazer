@@ -1387,7 +1387,7 @@ Two units of one model are a real case, so MacRazer asks rather than guesses.
  key, stops the session key from another link being carried over. A key upgrade from product
  id to serial moves the key's links and answers with its data (`MouseLinkData.rekey`), when
  the product id key was the mouse's own or the serial is one its link knew. A linked product id
- key whose serial reads as an unknown one may be another unit: it leaves the link, its settings
+ key whose serial reads as an unknown one, settled or not, may be another unit: it leaves the link, its settings
  stay under it, and the question comes again (`MouseLinkData.keyUpgrade`).
 - **When it asks.** `MouseLinkResolver.decide`: the key isn't linked, wasn't asked about this
  launch, and another mouse of the same model was seen only on other connections, has settings
