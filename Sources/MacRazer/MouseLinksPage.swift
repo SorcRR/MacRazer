@@ -157,7 +157,8 @@ struct MouseLinksPage: View {
 
     private func differentText(_ other: MouseLinkData.Mouse?) -> String {
         guard let other else { return "You said this is a different mouse." }
-        return "You said it's not the one \(MouseLinkQuestion.phrase(Array(other.connectionTypes)))."
+        let labels = other.connectionTypes.sorted().map(\.label)
+        return "You said this is a different mouse from your other one (\(ListFormatter.english(labels)))."
     }
 
     private func targetLabel(_ target: MouseLinkData.Mouse) -> String {
