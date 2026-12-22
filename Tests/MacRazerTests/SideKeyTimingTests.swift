@@ -450,6 +450,20 @@ final class SideKeyTimingTests: XCTestCase {
     }
 
     /// Another mouse's keys have no row: fitting keeps twelve of them, never none.
+    /// A list by usage has the row's keys after the letters: fitting drops the letters first.
+    func testFittingKeepsTheRowsKeysOfAListByUsage() throws {
+        var data = DeviceTestModel.previewSideKeys
+        let letters = (0..<20).map { i in
+            DeviceReport.SideKeysData.Key(order: 0, index: nil, usage: 0x04 + i, downs: 99, ups: 99, copies: 99, copyGapUs: 3999,
+                                          tapDowns: 99, tapUps: 99, matched: 99, tapFirst: 99,
+                                          stampUs: .init(min: -99999, mid: 99999, max: 99999),
+                                          arrivalUs: .init(min: -99999, mid: 99999, max: 99999), keyboardTypes: [40, 41])
+        }
+        data.keys = letters + data.keys
+        let fitted = DeviceReportOutput.fitted(withSideKeys(data), maxBytes: 1000)
+        XCTAssertEqual(try XCTUnwrap(fitted.sideKeys).keys.map(\.index), Array(1...12).map(Optional.some))
+    }
+
     func testFittingKeepsAnotherMousesKeys() throws {
         var data = DeviceTestModel.previewSideKeys
         data.keys = (0..<32).map { i in
@@ -487,6 +501,8 @@ final class SideKeyTimingTests: XCTestCase {
             XCTAssertEqual(report.sideKeys?.keys.map(\.usage), [0x0B, 0x1E], "the email keeps them")
             let copy = try XCTUnwrap(DeviceReportOutput.publicCopy(report).sideKeys)
             XCTAssertEqual(copy.keys.map(\.usage), [0, 0])
+            XCTAssertEqual(copy.keys.map(\.index), [nil, nil], "a side button number names the key too")
+            XCTAssertEqual(copy.keys.compactMap(\.keyboardTypes), [])
             XCTAssertEqual(copy.keys.map(\.downs), data.keys.map(\.downs), "counts stay")
             XCTAssertEqual(copy.keys.map(\.arrivalUs), data.keys.map(\.arrivalUs), "timing stays")
             XCTAssertEqual(copy.other, ["0c:e9"])

@@ -18,8 +18,9 @@ import IOKit.hid
 /// table, the key code of any key the mouse itself sends during the check. The list only grows
 /// from what the mouse sends. A mouse in the table never grows it: a keyboard paired to the
 /// same dongle could send its keys under the mouse's product id. For a mouse outside the table,
-/// a key not on the list yet has its code, direction and time held in memory for 100 ms, in
-/// case the mouse sends it just after the tap saw it, and is then dropped.
+/// a key not on the list yet has its code, direction and time held in memory, in case the mouse
+/// sends it within 100 ms of the tap. It's dropped at the next key or edge after that, or when
+/// the check ends.
 /// Every other key is dropped on its key code before anything else is read from it, and a
 /// press of a listed key the mouse didn't send is only counted. The tap exists only while the
 /// step waits for presses.

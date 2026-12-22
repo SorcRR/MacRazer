@@ -45,7 +45,12 @@ enum DeviceReportOutput {
             // Keys listed by usage (a mouse outside the table, or a link not yet verified) may
             // include a keyboard sharing the receiver: only counts and timing go public.
             if SideKeys.verifiedModel(productID: report.device.productID) == nil {
-                for i in sideKeys.keys.indices { sideKeys.keys[i].usage = 0 }
+                for i in sideKeys.keys.indices {
+                    // The side button number names the key as surely as the usage does.
+                    sideKeys.keys[i].usage = 0
+                    sideKeys.keys[i].index = nil
+                    sideKeys.keys[i].keyboardTypes = nil
+                }
                 sideKeys.other.removeAll { $0.hasPrefix(String(format: "%02x:", kHIDPage_KeyboardOrKeypad)) }
             }
             var posted: [String] = []
@@ -110,14 +115,14 @@ enum DeviceReportOutput {
             r.dpiButton?.driver = phase
         }
         // Then the side buttons part's lists, which a normal run keeps whole, before the
-        // person's own words: other inputs and channels down to a few, then keys from the end,
-        // down to as many as a row has. A mouse in the table lists only its row's keys, so it
-        // keeps them all.
+        // person's own words: other inputs and channels down to a few, then keys outside a row
+        // from the end, then any key from the end, down to as many as a row has.
         while size(r) > maxBytes, var keys = r.sideKeys {
             if keys.other.count > 4 { keys.other.removeLast() }
             else if keys.keyboards.count > 2 { keys.keyboards.removeLast() }
             else if keys.keys.count > SideKeys.numberRow.count {
-                keys.keys.removeLast()
+                // A list by usage puts the row's keys after the letters: keys outside the row go first.
+                keys.keys.remove(at: keys.keys.lastIndex { $0.index == nil } ?? keys.keys.count - 1)
                 keys.keysDropped = (keys.keysDropped ?? 0) + 1
             } else { break }
             r.sideKeys = keys
