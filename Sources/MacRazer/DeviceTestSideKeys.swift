@@ -15,10 +15,11 @@ import IOKit.hid
 /// through a `SideKeyMatcher`, so the report says what remapping would have done.
 ///
 /// What the tap may look at: the key codes of `SideKeys.models`, plus, for a mouse not in that
-/// table, the key code of any key the mouse itself sends during the check. The list only grows
-/// from what the mouse sends. A mouse in the table never grows it: a keyboard paired to the
-/// same dongle could send its keys under the mouse's product id. For a mouse outside the table,
-/// a key not on the list yet has its code, direction and time held in memory, in case the mouse
+/// table or on a link a report hasn't verified yet (`SideKeyModel.unverified`), the key code of
+/// any key the mouse itself sends during the check. The list only grows from what the mouse
+/// sends. A verified link never grows it: a keyboard paired to the same dongle could send its
+/// keys under the mouse's product id. For a mouse outside the table or an unverified link, a
+/// key not on the list yet has its code, direction and time held in memory, in case the mouse
 /// sends it within 100 ms of the tap. It's dropped at the next key or edge after that, or when
 /// the check ends.
 /// Every other key is dropped on its key code before anything else is read from it, and a
@@ -207,9 +208,10 @@ final class SideKeyCheckRecorder: @unchecked Sendable {
     /// One joins `taps` when the mouse sends its key in that time. The rest are dropped unread.
     private var held: [SideKeyTapEvent] = []
 
-    /// `grows`: a key the mouse sends joins what the tap may look at. Off for a mouse in the
-    /// table, whose own keys are known: a keyboard paired to the same dongle can show up under
-    /// the mouse's product id, and its keys then never reach the tap's list.
+    /// `grows`: a key the mouse sends joins what the tap may look at. Off for a verified table
+    /// link (`SideKeys.verifiedModel`), whose own keys are known: a keyboard paired to the same
+    /// dongle can show up under the mouse's product id, and its keys then never reach the tap's
+    /// list. On for an unverified link, whose keys a report has yet to confirm.
     init(allowed: Set<Int> = SideKeys.modelKeyCodes, grows: Bool = true) {
         self.allowed = allowed
         self.grows = grows
