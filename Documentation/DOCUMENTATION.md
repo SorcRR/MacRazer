@@ -1285,8 +1285,9 @@ Two units of one model are a real case, so MacRazer asks rather than guesses.
  with a primary key. The saved "different mouse" answers. It holds serial numbers, so it
  stays on this Mac: it is never in a device report, usage stats, a crash or issue report or a
  log (`MouseLinkPrivacyTests`). Only a key that is the mouse's own is recorded as seen: a
- serial read now or remembered for this link, or the product id when the mouse has no serial.
- Not a key carried over while a read failed.
+ serial read now or remembered for this link, or the product id when the mouse has no serial
+ (or kept not answering for it). Not a key carried over while a read failed. A Mouse Dock Pro
+ is left out: it answers under its own id for whichever mouse sits on it.
 - **Resolution.** `MouseController.identify` maps the key `DeviceIdentity` chose (`rawKey`)
  to the linked mouse's primary (`MouseLinkData.resolve`). That is `deviceKey` and
  `historyKey`, so mappings, profiles, DPI, lighting, battery and charge history and the last

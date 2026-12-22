@@ -3433,7 +3433,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         // A missing serial is a failed identity probe, not evidence of a new mouse, and a
         // link the user just made is the same mouse. Preserve the current offline snapshot
         // and all other devices' snapshots.
-        let savedSnapshotForKey = serial == nil || relinked
+        // After a link the reading just taken is this very mouse's, and newer than anything
+        // stored under the primary, which may be from its other connection last week.
+        let savedSnapshotForKey = relinked
+            ? (latestBatterySnapshotForIO ?? lastBatterySnapshotStore.load(key))
+            : serial == nil
             ? (lastBatterySnapshotStore.load(key) ?? latestBatterySnapshotForIO)
             : lastBatterySnapshotStore.load(key)
         latestBatterySnapshotForIO = savedSnapshotForKey
@@ -3509,8 +3513,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// "same mouse?" question (`MouseLinkPrompter`).
     private func noteSighting(_ d: any RazerTransport, key: String, settled: Bool) {
         let pid = d.productID
-        let connection = RazerDevices.connection(pid: pid).map(MouseLinkConnection.init)
-        let model = RazerDevices.model(pid: pid)
+        // A dock answers for whichever mouse sits on it, under its own model and id, so it
+        // can't say which mouse that is. Left out: neither recorded nor asked about.
+        let dock = RazerDevices.lightingFollowsDockedMouse.contains(pid)
+        let connection = dock ? nil : RazerDevices.connection(pid: pid).map(MouseLinkConnection.init)
+        let model = dock ? nil : RazerDevices.model(pid: pid)
         if settled, let connection, let model {
             mouseLinks.update { $0.recordSeen(key, model: model, connection: connection, productID: pid, at: Date()) }
         }

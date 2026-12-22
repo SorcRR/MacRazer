@@ -113,8 +113,8 @@ struct MouseLinkData: Codable, Equatable {
     @discardableResult
     mutating func recordSeen(_ key: String, model: String, connection: MouseLinkConnection, productID: Int,
                              at now: Date) -> Bool {
+        // The first model a key was seen as stays its name.
         var entry = seen[key] ?? SeenKey(model: model, connections: [])
-        entry.model = model
         if let i = entry.connections.firstIndex(where: { $0.connection == connection }) {
             let old = entry.connections[i]
             guard old.productID != productID || now.timeIntervalSince(old.lastSeen) >= 3600 else {
