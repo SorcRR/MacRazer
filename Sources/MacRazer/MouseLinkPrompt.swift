@@ -98,7 +98,8 @@ struct MouseLinkQuestion: Equatable {
 final class MouseLinkPrompter {
     private let controller: MouseController
     private let store: MouseLinkStore
-    /// Another window that must not be covered: the device test, the support prompt.
+    /// Something the question must not cover or interrupt: any of the app's other windows,
+    /// the popover, the menu.
     var isBusy: () -> Bool = { false }
     /// Called a turn after the question's window closes, once it no longer counts as open.
     var onClosed: (() -> Void)?
@@ -129,7 +130,13 @@ final class MouseLinkPrompter {
             .receive(on: RunLoop.main)
             .sink { [weak self] sighting in
                 guard let self else { return }
-                self.pending = sighting?.settled == true ? sighting : nil
+                if sighting?.settled == true {
+                    self.pending = sighting
+                } else if sighting?.key != self.pending?.key {
+                    // Another mouse, or none. The same key read again without its serial
+                    // keeps its place in line.
+                    self.pending = nil
+                }
                 self.lookSoon()
             }.store(in: &cancellables)
         controller.$deviceTestActive
@@ -138,6 +145,11 @@ final class MouseLinkPrompter {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.lookSoon() }
             .store(in: &cancellables)
+        // Any of the app's windows closing may be what held the question back.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.lookSoon() }
+            })
         let workspace = NSWorkspace.shared.notificationCenter
         let distributed = DistributedNotificationCenter.default()
         for (center, name) in [(workspace, NSWorkspace.sessionDidBecomeActiveNotification),

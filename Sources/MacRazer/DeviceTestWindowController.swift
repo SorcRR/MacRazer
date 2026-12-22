@@ -9,9 +9,6 @@ final class DeviceTestWindowController: NSObject, AppWindowPresenter, NSWindowDe
     private var window: NSWindow?
     let model: DeviceTestModel
 
-    /// Called a turn after the window closes, once it no longer counts as open.
-    var onClosed: (() -> Void)?
-
     init(model: DeviceTestModel) { self.model = model }
 
     var isVisible: Bool { window?.isVisible ?? false }
@@ -45,8 +42,5 @@ final class DeviceTestWindowController: NSObject, AppWindowPresenter, NSWindowDe
 
     /// Closing at any point hands the mouse back. Every step has already put back what it
     /// changed; this resumes the app's own reads and starts the next test from the top.
-    func windowWillClose(_ notification: Notification) {
-        model.reset()
-        DispatchQueue.main.async { [weak self] in self?.onClosed?() }
-    }
+    func windowWillClose(_ notification: Notification) { model.reset() }
 }

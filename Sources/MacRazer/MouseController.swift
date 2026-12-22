@@ -3269,8 +3269,12 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             return d
         }
         // The usual answer is the key already in use (the remembered serial was right, or a
-        // plug event only cleared `knownSerial`): keep the handle.
-        guard DeviceIdentity.reopensAfterRetry(probed: serial, sessionKey: rawKey) else { return d }
+        // plug event only cleared `knownSerial`): keep the handle. The key is now known to be
+        // the mouse's own.
+        guard DeviceIdentity.reopensAfterRetry(probed: serial, sessionKey: rawKey) else {
+            if !sightingSettled { noteSighting(d, key: serial, settled: true) }
+            return d
+        }
         // Another serial: reopen so the key and the settings follow it. Bluetooth tears down
         // on its own queue, so wait for it, or the cancel could land on the new connection.
         if let bluetooth = d as? BluetoothDevice { bluetooth.closeAndWait() } else { d.close() }
@@ -3345,7 +3349,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 Self.migratePerDeviceData(from: oldRaw, to: newRaw)
             }
         }
-        noteSighting(d, key: newRaw, settled: Self.settles(choice.source, serialAbsent: serialAbsent(for: d)))
+        // A reconnect on the same link whose serial read failed keeps the key it had, and with
+        // it what was known about that key.
+        let settled = Self.settles(choice.source, serialAbsent: serialAbsent(for: d))
+            || (choice.source == .sessionThisLink && newRaw == oldRaw && sightingSettled)
+        noteSighting(d, key: newRaw, settled: settled)
         if key != historyKey {
             adoptKey(key, serial: serial, migrate: migrateLive, upgradeTo: migrateLive == nil ? nil : newRaw,
                      sameMouse: isSameUnitKeyUpgrade)
@@ -3362,7 +3370,6 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         publish {
             self.update(\.deviceIsBluetooth, bluetooth)
             self.update(\.deviceID, pid)
-            self.publishKey(key)
             self.update(\.deviceName, name)
             self.update(\.deviceSupported, RazerDevices.fullySupported(pid: pid))
             self.update(\.deviceHasBattery, battery)
@@ -3375,10 +3382,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 self.update(\.dpiStagesReadOnly, false)
                 self.update(\.activeDpiStage, nil)
             }
-            // An effect left from another mouse that this one doesn't have (a static-only
-            // mouse after one on Wave) starts as the static colour, so the picker, the wave
-            // slider, a saved profile and the next colour pick all agree with what it shows.
-            self.update(\.effect, self.supported(self.effect))
+            // Last: the effect check reads what this mouse offers, published above.
+            self.publishKey(key)
         }
         if GestureDebugLog.enabled, let bluetooth = d as? BluetoothDevice { scheduleTraceProbes(bluetooth) }
         return d
@@ -3516,7 +3521,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     }
 
     /// Main thread. Publishes the key the settings are read under, with what was last set on
-    /// it that the mouse can't be asked for.
+    /// it that the mouse can't be asked for. After the connected mouse's id and link are
+    /// published: the effect check reads what it offers.
     private func publishKey(_ key: String) {
         update(\.deviceKey, key)
         // What this mouse was last set to, if anything: shown, not sent (see
@@ -3525,6 +3531,11 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             update(\.lightingColor, saved.color)
             if let effect = saved.effect { update(\.effect, effect) }
         }
+        // An effect left from another mouse that this one doesn't have (a static-only mouse
+        // after one on Wave), or saved on a linked mouse's other connection that offers more,
+        // starts as the static colour, so the picker, the wave slider, a saved profile and the
+        // next colour pick all agree with what it shows.
+        update(\.effect, supported(effect))
     }
 
     // MARK: - Gesture trace (diagnostic only)

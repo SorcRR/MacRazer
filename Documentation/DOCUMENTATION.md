@@ -1301,8 +1301,9 @@ Two units of one model are a real case, so MacRazer asks rather than guesses.
  Two candidates give a choice by connection and last seen date.
 - **The window.** `MouseLinkPrompter` shows it when the mouse connects, with
  `orderFrontRegardless`, so it doesn't take focus. It waits while the screen is locked or
- asleep, another user has the session, a device test runs, or the support prompt is up. The
- unlock, wake and window-closed notifications look again. No timer. "Same mouse" links the
+ asleep, another user has the session, a device test runs, or another MacRazer window, the
+ popover or the menu is open. The unlock, wake and window-closed notifications, and the popover
+ and menu closing, look again. No timer. "Same mouse" links the
  keys, and asks which settings to keep when both sides have some. "Different mouse" is saved.
  Closing the window asks again at the next launch.
 - **Settings › Mice.** One row per mouse with its connection chips and last seen dates,
