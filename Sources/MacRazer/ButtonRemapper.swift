@@ -1147,9 +1147,10 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
             GestureDebugLog.log("TAP DISABLED type=\(type.rawValue)")
             // Events went by unseen, perhaps the release that would have ended a hold, or a side
             // key's: a swallowed press whose release went by must not swallow the keyboard's
-            // next release of that key.
+            // next release of that key. A side button the mouse still holds keeps its repeats
+            // swallowed, as the tap sees keys again at once.
             gestureHold = nil
-            sideKeyEdges.resetTapState()
+            sideKeyEdges.resetTapState(keepingHeld: true)
             if let tap {
                 CGEvent.tapEnable(tap: tap, enable: true)
                 GestureDebugLog.log("TAP re-enabled, side key state cleared")
@@ -1961,15 +1962,18 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         guard !RenderOptions.isActive else { return }
         guard let model = sideKeyModel, let productID = activeDeviceID, let vendorID = model.links[productID] else {
             stopSideKeys(because: "no mouse with side keys")
+            clearSideKeyFailure()
             return
         }
+        // A failure belongs to the link it happened on: the other link, or another mouse, is
+        // tried afresh, with its own retry.
+        if let failed = sideKeyFailedLink, failed != (vendorID, productID) { clearSideKeyFailure() }
         // Read on each change, so the page's line is current, but never on a redraw or a timer.
         let monitoring = readInputMonitoring()
         // A grant after a refusal, or after it was taken back, is tried afresh.
-        if !monitoring, sideKeyInputBlocked || sideKeyStartFailed {
-            sideKeyInputBlocked = false
-            sideKeyStartFailed = false
-        }
+        if !monitoring { clearSideKeyFailure() }
+        // Nothing to listen for: a later mapping starts with a fresh try and its own retry.
+        if !sideButtonsMapped, !sideKeyInputBlocked { clearSideKeyFailure() }
         guard sideButtonsMapped, !sideKeysSuspended, !deviceTestRunning, tapAllowed, !keyboardTapRefused,
               monitoring, !sideKeyInputBlocked, let source = sideKeySource else {
             stopSideKeys(because: !sideButtonsMapped ? "nothing mapped" : sideKeysSuspended ? "asleep or away"
@@ -2010,12 +2014,14 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         if started {
             sideKeyListen = (vendorID, productID)
             sideKeyStartFailed = false
+            sideKeyFailedLink = nil
             if !sideKeysListening { sideKeysListening = true }
             GestureDebugLog.log(String(format: "SIDEKEY remapping listens to vendor %04x product %04x", vendorID, productID))
         } else if !sideKeyStartFailed {
             // The mouse may be coming back (a wake, a replug) and not open yet: one more try in a
             // moment before asking for a reopen.
             sideKeyStartFailed = true
+            sideKeyFailedLink = (vendorID, productID)
             GestureDebugLog.log("SIDEKEY remapping can't listen yet: the mouse wouldn't open, trying once more")
             let retry = UUID()
             sideKeyRetry = retry
@@ -2033,6 +2039,18 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// A start failed and its one retry is due (`syncSideKeySource`). Cleared by a start that
     /// works, and by each wake, unlock or the mouse coming back, which try afresh.
     private var sideKeyStartFailed = false
+    /// The link the failed start was for (`sideKeyStartFailed`, `sideKeyInputBlocked`). Another
+    /// link drops the failure.
+    private var sideKeyFailedLink: (vendorID: Int, productID: Int)?
+
+    /// Forgets a failed start, its pending retry and the block that followed, so the next
+    /// sync tries at once.
+    private func clearSideKeyFailure() {
+        sideKeyStartFailed = false
+        sideKeyRetry = nil
+        sideKeyFailedLink = nil
+        if sideKeyInputBlocked { sideKeyInputBlocked = false }
+    }
     /// The pending retry of a failed start, nil when none is. A wake, unlock or the mouse coming
     /// back drops it and tries at once.
     private var sideKeyRetry: UUID?
@@ -2076,9 +2094,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         stopSideKeys(because: reason)
         sideKeyEdges.reset()
         // A start that failed before this is tried afresh: the mouse may open now.
-        sideKeyStartFailed = false
-        sideKeyRetry = nil
-        sideKeyInputBlocked = false
+        clearSideKeyFailure()
         if let tap, !CGEvent.tapIsEnabled(tap: tap) {
             GestureDebugLog.log("TAP was off after \(reason), installing it again")
             removeTap()
@@ -2110,8 +2126,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
               let vendorID = model.links[productID],
               sideKeySource?.canWatch(vendorID: vendorID, productID: productID) == true else { return }
         GestureDebugLog.log("SIDEKEY the mouse opens now")
-        sideKeyInputBlocked = false
-        sideKeyStartFailed = false
+        clearSideKeyFailure()
     }
 
     /// The side keys' matcher counts, for the trace and tests. Never which key.

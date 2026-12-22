@@ -93,6 +93,11 @@ struct SideKeyMatcher: Sendable {
     var passedDown: Set<Int> { Set(passedDowns.keys) }
     /// Tap side: keys whose latest down was swallowed, for the repeats that follow it.
     private var lastDownSwallowed: Set<Int> = []
+    /// Tap side: swallowed keys the mouse still held when the tap was switched off for a moment
+    /// (`resetTapState(keepingHeld:)`). Their repeats are still swallowed while the mouse holds
+    /// them. A repeat, or a keyboard press of the same key, may have reached an app unseen
+    /// meanwhile, so their release always goes through: an up without its down is harmless.
+    private var unsure: Set<Int> = []
     /// Downs that passed though they could have matched, newest last, so a record that
     /// arrives after them is counted late rather than left to match something else.
     private var passedEligible: [(key: Int, at: UInt64)] = []
@@ -160,10 +165,16 @@ struct SideKeyMatcher: Sendable {
     /// Forgets what the tap side knew, keeping the records: the tap missed events (macOS turned
     /// it off for a moment), so a swallowed down whose up went by unseen must not swallow the
     /// keyboard's next up.
-    mutating func resetTapState() {
-        swallowed = []
+    /// `keepingHeld`: the tap sees keys again at once (it was only switched off for a moment).
+    /// A swallowed key the mouse still holds then hasn't been released, so its repeats stay
+    /// swallowed rather than typing the number over and over in an app. Its release goes
+    /// through (`unsure`).
+    mutating func resetTapState(keepingHeld: Bool = false) {
+        let kept: Set<Int> = keepingHeld ? swallowed.intersection(lastDownSwallowed).filter { heldBy[$0] != nil } : []
+        swallowed = kept
+        lastDownSwallowed = kept
+        unsure = kept
         passedDowns = [:]
-        lastDownSwallowed = []
         passedEligible = []
     }
 
@@ -190,6 +201,7 @@ struct SideKeyMatcher: Sendable {
             // Already there: its last release went missing, and this press starts over.
             swallowed.insert(key)
             lastDownSwallowed.insert(key)
+            unsure.remove(key)
             return .swallowAndFire
         }
         passedDowns[key] = min(2, (passedDowns[key] ?? 0) + 1)
@@ -202,6 +214,15 @@ struct SideKeyMatcher: Sendable {
     }
 
     mutating func keyUp(key: Int, at: UInt64?) -> Verdict {
+        if unsure.remove(key) != nil {
+            // An app may have seen a down of this key while the tap was off: let the up through.
+            let stamp = at.flatMap { $0 == 0 ? nil : $0 }
+            if let stamp, let record = closest(key: key, isDown: false, to: stamp) { records[record].claimed = true }
+            swallowed.remove(key)
+            lastDownSwallowed.remove(key)
+            passedUp(key)
+            return .pass
+        }
         guard swallowed.contains(key) else {
             passedUp(key)
             return .pass
@@ -275,7 +296,7 @@ final class SideKeyEdges: @unchecked Sendable {
 
     func sourceGone(_ source: Int) { lock.withLock { $0.sourceGone(source) } }
     func reset() { lock.withLock { $0.reset() } }
-    func resetTapState() { lock.withLock { $0.resetTapState() } }
+    func resetTapState(keepingHeld: Bool = false) { lock.withLock { $0.resetTapState(keepingHeld: keepingHeld) } }
     var counters: SideKeyMatcher.Counters { lock.withLock { $0.counters } }
     var held: Set<Int> { lock.withLock { $0.held } }
 }

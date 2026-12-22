@@ -278,6 +278,35 @@ final class SideKeyMatcherTests: XCTestCase {
         XCTAssertEqual(m.keyDown(key: 2, at: ms(100), isRepeat: false, eligible: true), .swallowAndFire)
     }
 
+    /// The tap was switched off for a moment while a mapped side button was held: its repeats
+    /// stay swallowed, so the app doesn't type the number over and over. Its release goes
+    /// through, as a repeat or a keyboard press may have reached the app while the tap was off.
+    func testAHeldSideKeyKeepsItsRepeatsAcrossABriefTapOutage() {
+        var m = matcher()
+        m.hid(key: 1, isDown: true, at: ms(0), source: 1)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(0), isRepeat: false, eligible: true), .swallowAndFire)
+        m.resetTapState(keepingHeld: true)
+        XCTAssertEqual(m.keyDown(key: 1, at: ms(500), isRepeat: true, eligible: true), .swallow)
+        m.hid(key: 1, isDown: false, at: ms(700), source: 1)
+        XCTAssertEqual(m.keyUp(key: 1, at: ms(700)), .pass, "an up without its down is harmless")
+        XCTAssertTrue(m.swallowed.isEmpty)
+
+        // Released while the tap was off: nothing is kept, and the keyboard's key is its own.
+        m.hid(key: 2, isDown: true, at: ms(1000), source: 1)
+        XCTAssertEqual(m.keyDown(key: 2, at: ms(1000), isRepeat: false, eligible: true), .swallowAndFire)
+        m.hid(key: 2, isDown: false, at: ms(1100), source: 1)
+        m.resetTapState(keepingHeld: true)
+        XCTAssertEqual(m.keyDown(key: 2, at: ms(2000), isRepeat: false, eligible: true), .pass)
+        XCTAssertEqual(m.keyDown(key: 2, at: ms(2300), isRepeat: true, eligible: true), .pass)
+        XCTAssertEqual(m.keyUp(key: 2, at: ms(2400)), .pass)
+
+        // A plain reset keeps nothing.
+        m.hid(key: 4, isDown: true, at: ms(4000), source: 1)
+        XCTAssertEqual(m.keyDown(key: 4, at: ms(4000), isRepeat: false, eligible: true), .swallowAndFire)
+        m.resetTapState()
+        XCTAssertEqual(m.keyDown(key: 4, at: ms(4500), isRepeat: true, eligible: true), .pass)
+    }
+
     /// The shared buffer under load from two threads: no record is claimed twice.
     func testEachRecordIsClaimedAtMostOnceAcrossThreads() {
         let edges = SideKeyEdges(SideKeyMatcher(capacity: 64))

@@ -1115,7 +1115,10 @@ a press the tap sees before its record types its number, and is counted `late`.
 - Repeats follow their press, and are swallowed only while the mouse still holds the key.
  Modifiers held on the keyboard play no part in matching and aren't added to the action.
 - Resets: a tap that loses the keys, or that macOS switched off, forgets the swallowed presses
- (`resetTapState`). A HID device that goes takes its records (`sourceGone`), and the
+ (`resetTapState`). After a brief switch off, a side button the mouse still holds keeps its
+ repeats swallowed, and its release goes through, as an app may have seen a key down meanwhile.
+ A start failure belongs to its link: the other link, or another mouse, is tried afresh.
+ A HID device that goes takes its records (`sourceGone`), and the
  listener's open manager brings the mouse back by itself: a Bluetooth mouse that sleeps and
  comes back shows up there as its HID devices going and coming. The Mac going to sleep or the
  session switching away stops the listener and takes the keys out of the tap, and nothing

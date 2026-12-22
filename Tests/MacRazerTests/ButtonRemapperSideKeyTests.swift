@@ -238,6 +238,49 @@ final class ButtonRemapperSideKeyTests: XCTestCase {
         XCTAssertTrue(rig.source.isRunning, "an unlock tries afresh")
     }
 
+    /// A failure belongs to its link: the dongle failing to open doesn't hold up or block
+    /// Bluetooth, and unmapping everything drops a pending retry.
+    func testAFailureOnOneLinkLeavesTheOtherAlone() {
+        let rig = rig(map: false, pid: Self.dongle)
+        rig.source.refuses = true
+        rig.r.setAction(mission, for: SideKeys.id(index: 1))
+        XCTAssertFalse(rig.source.isRunning)
+        rig.source.refuses = false
+        rig.r.setActiveDevice("NAGA", deviceID: Self.bluetooth)
+        XCTAssertTrue(rig.source.isRunning, "Bluetooth is tried at once")
+        XCTAssertEqual(rig.source.starts.last?.productID, Self.bluetooth)
+
+        rig.source.refuses = true
+        rig.r.setActiveDevice("NAGA", deviceID: Self.dongle)
+        rig.r.retryFailedSideKeyStart()
+        XCTAssertTrue(rig.r.sideKeyInputBlocked)
+        rig.source.refuses = false
+        rig.r.setActiveDevice("NAGA", deviceID: Self.bluetooth)
+        XCTAssertFalse(rig.r.sideKeyInputBlocked, "the dongle's block isn't Bluetooth's")
+        XCTAssertTrue(rig.source.isRunning)
+
+        // A failed start, then everything unmapped: the next mapping starts with a fresh try.
+        rig.source.refuses = true
+        rig.r.restartSideKeys(after: "wake")
+        rig.r.setAction(.passthrough, for: SideKeys.id(index: 1))
+        rig.r.setAction(mission, for: SideKeys.id(index: 1))
+        XCTAssertFalse(rig.r.sideKeyInputBlocked, "one failure after the unmap isn't a reopen yet")
+    }
+
+    /// The tap was switched off for a moment while Side 1 was held: its repeats don't type the
+    /// number, and its release goes through, as a repeat may have reached the app meanwhile.
+    func testAHeldSideButtonsRepeatsStaySwallowedAfterABriefTapOutage() {
+        let rig = rig()
+        XCTAssertFalse(sidePress(rig, 1))
+        _ = rig.r.handle(type: .tapDisabledByTimeout, event: CGEvent(source: nil)!)
+        rig.clock.now += 400 * Self.ms
+        XCTAssertFalse(key(rig.r, 1, down: true, at: rig.clock.now, repeating: true))
+        XCTAssertTrue(sideRelease(rig, 1))
+        XCTAssertFalse(sidePress(rig, 1), "the next press is the side button's again")
+        XCTAssertFalse(sideRelease(rig, 1))
+        XCTAssertEqual(rig.emitted.actions, [mission, mission])
+    }
+
     func testAMouseThatWontOpenAsksForAReopenAndLetsKeysThrough() {
         let source = FakeSideKeySource()
         source.refuses = true
@@ -642,6 +685,8 @@ final class ButtonRemapperSideKeyTests: XCTestCase {
         let rig = rig()
         // On the Naga F20 isn't a bridge: it goes through untouched.
         let f20 = CGEvent(keyboardEventSource: nil, virtualKey: 90, keyDown: true)!
+        // Not the modifiers someone holds on the Mac's keyboard while the tests run.
+        f20.flags = []
         XCTAssertNotNil(rig.r.handle(type: .keyDown, event: f20))
         XCTAssertFalse(sidePress(rig, 1))
         // On the Basilisk V3 X the side keys' codes are plain keys, and F20 is the bridge.
