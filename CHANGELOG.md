@@ -13,12 +13,6 @@ expect rough edges until 1.0.
   MacRazer tells the side buttons from your keyboard by listening to the mouse itself, so it
   needs Input Monitoring. Your keyboard's keys always go through. The mappings come back on
   their own after sleep, a screen lock or a reconnect.
-- **The device test checks side buttons that type keys.** On a Naga, or any mouse whose side
-  buttons type keys, the side keypad step now asks you to press each side button once. MacRazer
-  listens to the mouse and times each press against what macOS sees, to find out whether it can
-  tell the side buttons from your keyboard. It works over Bluetooth too, and it only reads. It
-  notes only the keys your mouse sends. The keypad memory check is still there on
-  the cable and the dongle, behind its own button.
 - **One mouse, one set of settings on every connection.** A mouse can show up as a new mouse
   on its dongle, its cable or Bluetooth, and its settings then seem to be gone. When that
   happens, MacRazer now asks once: "Is this the same mouse?" Say yes and every connection
@@ -28,6 +22,12 @@ expect rough edges until 1.0.
 - **Settings › Mice.** Lists the mice MacRazer has seen, their connections and when each was
   last seen. Unlink a mouse, forget a "different mouse" answer, or link two by hand. This
   list stays on this Mac and is never sent.
+- **The device test checks side buttons that type keys.** On a Naga, or any mouse whose side
+  buttons type keys, the side keypad step now asks you to press each side button once. MacRazer
+  listens to the mouse and times each press against what macOS sees, to find out whether it can
+  tell the side buttons from your keyboard. It works over Bluetooth too, and it only reads. It
+  notes only the keys your mouse sends. The keypad memory check is still there on
+  the cable and the dongle, behind its own button.
 - **Battery on keyboard cards.** The DeathStalker V2 Pro TKL's card shows its charge, and a
   bolt while it charges. If the keyboard is asleep or off, the last known charge is dimmed.
 - **DeathAdder V4 Pro: the device test tries polling above 1000 Hz.** MacRazer offers up to
