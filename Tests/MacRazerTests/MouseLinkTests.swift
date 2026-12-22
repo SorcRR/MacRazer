@@ -199,37 +199,62 @@ final class MouseLinkTests: XCTestCase {
         XCTAssertEqual(data.resolve(dongleKey), "PM0000BTSERIAL")
     }
 
-    /// What `identify` does on a key upgrade: rekey when the plan says so, then resolve.
+    /// What `identify` does on a key upgrade: rekey or drop as the plan says, then resolve.
     private func upgrade(_ data: inout MouseLinkData, _ old: String, to new: String,
                          settled: Bool) -> (key: String, movesData: Bool) {
         let plan = data.keyUpgrade(from: old, to: new, isUpgrade: true, settled: settled)
         if plan.rekeys { data.rekey(old, to: new) }
+        if plan.dropsOld { data.unlinkKey(old) }
         return (data.resolve(new), plan.movesData)
     }
 
-    func testAnUnsettledPrimaryPIDKeyMovesItsLinkWithItsData() {
-        // The product id key holds the set the user chose. A late serial this session must not
-        // carry that set away from the link, leaving the other connection an empty primary.
-        var data = seenOnDongle()
-        data.recordSeen(btKey, model: naga, connection: .bluetooth, productID: 0x00B5, at: now)
-        data.link(btKey, with: dongleKey, primary: btKey, at: now)
-        let result = upgrade(&data, btKey, to: "PM0000BTSERIAL", settled: false)
-        XCTAssertTrue(result.movesData)
-        XCTAssertEqual(result.key, "PM0000BTSERIAL")
-        XCTAssertEqual(data.resolve(dongleKey), "PM0000BTSERIAL", "the dongle follows the data")
+    /// Two Nagas. Unit A's dongle serial never reads, so its product id key `00b4` was linked
+    /// to A's Bluetooth serial.
+    private func linkedDonglePID(primary: String) -> MouseLinkData {
+        var data = MouseLinkData()
+        data.recordSeen("PM0000ABT", model: naga, connection: .bluetooth, productID: 0x00B5, at: now)
+        data.recordSeen("00b4", model: naga, connection: .dongle, productID: 0x00B4, at: now)
+        data.link("00b4", with: "PM0000ABT", primary: primary, at: now)
+        return data
     }
 
-    func testAnUnsettledLinkedPIDKeyHandsItsPlaceToTheSerial() {
-        // Not the primary: the serial joins the link and reads the primary's settings. No stale
-        // product id key is left on that connection to block the question or a link by hand.
-        var data = MouseLinkData()
-        data.recordSeen("PM0000BTSERIAL", model: naga, connection: .bluetooth, productID: 0x00B5, at: now)
-        data.recordSeen("00b4", model: naga, connection: .dongle, productID: 0x00B4, at: now)
-        data.link("00b4", with: "PM0000BTSERIAL", primary: "PM0000BTSERIAL", at: now)
-        let result = upgrade(&data, "00b4", to: "PM0000DONGLE9", settled: false)
-        XCTAssertEqual(result.key, "PM0000BTSERIAL")
-        XCTAssertNil(data.link(containing: "00b4"))
-        XCTAssertNil(data.seen["00b4"])
+    func testAnotherUnitsLateSerialDoesNotTakeOverTheLink() {
+        // Unit B on the dongle: its first read missed, so it used `00b4`, then its serial read.
+        var data = linkedDonglePID(primary: "PM0000ABT")
+        let result = upgrade(&data, "00b4", to: "PM0000BDONGLE", settled: false)
+        XCTAssertEqual(result.key, "PM0000BDONGLE", "B reads its own settings, not A's")
+        XCTAssertFalse(result.movesData)
+        XCTAssertNil(data.link(containing: "00b4"), "the product id key leaves the link")
+        XCTAssertNotNil(data.seen["00b4"], "and is kept, with A's settings under it")
+        // B is asked again, against A's Bluetooth.
+        XCTAssertEqual(decide(data, key: "PM0000BDONGLE", connection: .dongle, settings: ["PM0000ABT"]),
+                       .ask([.init(key: "PM0000ABT", connections: data.seen["PM0000ABT"]!.connections)]))
+    }
+
+    func testAnotherUnitsLateSerialLeavesAPrimaryPIDKeysSettingsInPlace() {
+        var data = linkedDonglePID(primary: "00b4")
+        let result = upgrade(&data, "00b4", to: "PM0000BDONGLE", settled: false)
+        XCTAssertFalse(result.movesData, "the set the user chose stays under its key")
+        XCTAssertEqual(result.key, "PM0000BDONGLE")
+        XCTAssertTrue(data.links.isEmpty, "a link whose primary leaves ends")
+    }
+
+    func testTheSameMouseWhoseSerialNowReadsKeepsItsLink() {
+        // The dongle's serial reads as the one the link already knew: a true upgrade.
+        var data = linkedDonglePID(primary: "00b4")
+        let plan = data.keyUpgrade(from: "00b4", to: "PM0000ABT", isUpgrade: true, settled: false)
+        XCTAssertTrue(plan.rekeys)
+        XCTAssertFalse(plan.dropsOld)
+        data.rekey("00b4", to: "PM0000ABT")
+        XCTAssertEqual(data.resolve("PM0000ABT"), "00b4", "the chosen set stays in use")
+    }
+
+    func testASettledPIDKeyMovesItsLinkWithItsData() {
+        // This session took the product id key as the mouse's own, then the serial read.
+        var data = linkedDonglePID(primary: "00b4")
+        let result = upgrade(&data, "00b4", to: "PM0000ADONGLE", settled: true)
+        XCTAssertTrue(result.movesData)
+        XCTAssertEqual(data.resolve("PM0000ABT"), "PM0000ADONGLE", "Bluetooth follows the data")
     }
 
     func testAnUnsettledUnlinkedPIDKeyLeavesTheStoreAlone() {
