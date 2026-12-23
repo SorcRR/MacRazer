@@ -15,7 +15,7 @@ final class BasiliskV4HyperSpeedTests: XCTestCase {
     }
 
     func testPollingWriteIsOne000ECommandWithClassicCodes() {
-        for (hz, code) in [(1000, UInt8(0x01)), (500, 0x02), (125, 0x08)] {
+        for (hz, code) in [(1000, UInt8(0x01)), (500, 0x02), (250, 0x04), (125, 0x08)] {
             let reports = RazerCommands.setPollingRateReports(hz, command: .basiliskV4HyperSpeed)
             XCTAssertEqual(reports.count, 1, "\(hz)")
             XCTAssertEqual(reports[0].commandClass, 0x00)
@@ -24,16 +24,42 @@ final class BasiliskV4HyperSpeedTests: XCTestCase {
             XCTAssertEqual(Array(reports[0].arguments[0...1]), [0x01, code], "\(hz)")
         }
         // A rate this mouse lacks falls back to 1000 Hz.
-        XCTAssertEqual(RazerCommands.setPollingRateV4HyperSpeed(250).arguments[1], 0x01)
+        XCTAssertEqual(RazerCommands.setPollingRateV4HyperSpeed(8000).arguments[1], 0x01)
     }
 
     func testPollingAnswerDecodesTheSecondArgument() {
         var resp = RazerReport(commandClass: 0x00, commandId: 0x8E, dataSize: 0x02)
         resp.arguments[0] = 0x01
-        for (code, hz) in [(UInt8(0x01), 1000), (0x02, 500), (0x08, 125), (0x04, 0)] {
+        for (code, hz) in [(UInt8(0x01), 1000), (0x02, 500), (0x04, 250), (0x08, 125), (0x10, 0)] {
             resp.arguments[1] = code
             XCTAssertEqual(RazerCommands.parsePollingRateV4HyperSpeed(resp), hz, "code \(code)")
         }
+    }
+
+    /// The cable can leave the mouse at 250 Hz. The dongle then reads it as that, and the device
+    /// test puts it back rather than leaving 1000 Hz.
+    func testTheDeviceTestPuts250HzBack() {
+        let mouse = PollingMouse(code: 0x04)
+        let record = DeviceTestSteps.polling(mouse, command: .basiliskV4HyperSpeed)
+        XCTAssertEqual(record.outcome, .passed)
+        XCTAssertEqual(record.data?.original, 250)
+        XCTAssertEqual(record.data?.restored, true)
+        XCTAssertEqual(mouse.code, 0x04)
+        XCTAssertEqual(PopoverView.pollRates(pid: 0x00EA, showsQuarter: true), [125, 250, 500, 1000])
+        XCTAssertEqual(PopoverView.pollRates(pid: 0x00EA, showsQuarter: false), [125, 500, 1000])
+    }
+
+    private final class PollingMouse: DeviceProbeChannel {
+        var code: UInt8
+        init(code: UInt8) { self.code = code }
+        func send(_ report: RazerReport) throws -> RazerReport {
+            if report.commandId == 0x0E { code = report.arguments[1] }
+            var reply = report
+            reply.status = RazerStatus.successful.rawValue
+            reply.arguments[1] = code
+            return reply
+        }
+        func sendWithRetry(_ report: RazerReport, attempts: Int) throws -> RazerReport { try send(report) }
     }
 
     /// The pair's first argument is the onboard slot, so it follows the one in use.

@@ -1579,7 +1579,7 @@ enum RazerDevices {
     }
     /// The rate a profile saved at `hz` asks of this mouse: no more than its top rate, and on
     /// the Basilisk V4 HyperSpeed dongle the nearest of its own three (the lower one on a tie),
-    /// as that command turns a rate it lacks into 1000 Hz. A cable profile at 250 Hz gets 125.
+    /// as no one has set another there yet. A cable profile at 250 Hz gets 125.
     static func profilePollingRate(_ hz: Int, pid: Int?) -> Int {
         let capped = min(hz, pid.map(maxPollingRate(pid:)) ?? 1000)
         guard pollingCommand(pid: pid) == .basiliskV4HyperSpeed else { return capped }

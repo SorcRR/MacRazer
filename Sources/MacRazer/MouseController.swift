@@ -1413,7 +1413,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                let active = self.profiles.first(where: { $0.id == id }) {
                 let dpiDrifted = d.map { $0 != active.dpi } ?? false
                 let pollDrifted = active.appliesPollRate
-                    && (p.map { $0 != RazerDevices.profilePollingRate(active.pollRate, pid: self.deviceID) } ?? false)
+                    && (p.map { $0 != active.pollRate
+                        && $0 != RazerDevices.profilePollingRate(active.pollRate, pid: self.deviceID) } ?? false)
                 let brightnessDrifted = self.deviceHasLighting && (levels.isEmpty ? b.map { $0 != active.brightness } ?? false
                                          : levels.contains { $0.value != active.level(of: $0.key) })
                 if dpiDrifted || pollDrifted || brightnessDrifted {

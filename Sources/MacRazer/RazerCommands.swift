@@ -496,7 +496,9 @@ enum RazerCommands {
     // with "not supported" (0x05). It takes 00:0E to set and 00:8E to read, args [0x01, code],
     // with the classic codes: 0x01 = 1000, 0x02 = 500, 0x08 = 125 Hz. From
     // openrazer/openrazer#2959 (USB captures of Synapse 4, replayed on the mouse). 1000 Hz is
-    // the bundled receiver's top rate.
+    // the bundled receiver's top rate. 0x04 = 250 Hz isn't in those captures, but the byte is
+    // 1000 over the rate, as in the classic command, and the cable can leave the mouse there.
+    // So it is read, and written to put the rate back, but not one of the rates offered.
 
     static let pollingRatesV4HyperSpeed = [125, 500, 1000]
 
@@ -512,6 +514,7 @@ enum RazerCommands {
         r.arguments[0] = 0x01
         switch hz {
         case 500: r.arguments[1] = 0x02
+        case 250: r.arguments[1] = 0x04
         case 125: r.arguments[1] = 0x08
         default: r.arguments[1] = 0x01
         }
@@ -522,6 +525,7 @@ enum RazerCommands {
         switch resp.arguments[1] {
         case 0x01: return 1000
         case 0x02: return 500
+        case 0x04: return 250
         case 0x08: return 125
         default: return 0
         }
