@@ -38,6 +38,12 @@ expect rough edges until 1.0.
   changes it there.
 - **Orochi V2 over Bluetooth, on its newer id.** Some Orochi V2s show up over Bluetooth
   under a different id. MacRazer now knows that one too, and shows its battery.
+- **DeathAdder V2 X HyperSpeed DPI over Bluetooth.** DPI passed two device tests over
+  Bluetooth, so MacRazer now changes it there.
+- **DeathAdder Chroma.** DPI and polling rate passed a device test. Its lights don't take
+  MacRazer's commands yet, so lighting stays hidden.
+- **Basilisk Mobile over Bluetooth.** Battery passed a Bluetooth test. Changing DPI and
+  lighting there waits for a test that tries them.
 
 ### Changed
 - **The update's progress bar no longer jumps.** On a fast connection the download used to go
