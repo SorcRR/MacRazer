@@ -61,6 +61,10 @@ expect rough edges until 1.0.
   whole, the lighting test's command log is cut first. The effect reads now stay, including
   the ones taken while the mouse should be red, so a report where the red didn't show still
   says what the mouse held.
+- **Your colour comes back after sleep over Bluetooth.** Some mice, like the Basilisk V3 X
+  HyperSpeed, forget their colour when they sleep and wake up in Razer's colour cycle, while
+  MacRazer still showed the colour you picked. MacRazer now sends your colour again when the
+  mouse reconnects over Bluetooth.
 
 ## [0.14.0] — 2026-12-18
 
