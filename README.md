@@ -176,6 +176,7 @@ says so.
 | Razer Naga Hex V2 | DPI, polling; lighting not working yet | foivos92 |
 | Razer Naga 2014 | DPI, polling; lighting not working yet | anonymous report |
 | Razer DeathAdder 2000 | DPI, polling; lighting not working yet | anonymous reports |
+| Razer DeathAdder Chroma | DPI, polling; lighting not working yet | anonymous report |
 | Razer Diamondback Chroma | DPI, polling; lighting not working yet | anonymous report |
 | Razer Abyssus Essential | DPI, polling; lighting not confirmed yet | anonymous report |
 | Razer Mamba Tournament Edition | DPI, polling; lighting not working yet | anonymous report |
@@ -193,6 +194,7 @@ says so.
 | Razer Basilisk V4 HyperSpeed (Bluetooth) | Battery, DPI; lighting not tried yet | anonymous reports |
 | Razer Basilisk V3 Pro (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous report |
 | Razer Basilisk V4 Pro (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous reports |
+| Razer Basilisk Mobile (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous report |
 | Razer Basilisk X HyperSpeed (Bluetooth) | Battery; DPI not tried yet (it has no lighting) | anonymous report |
 | Razer Cobra Pro (Bluetooth) | Battery; DPI not tried yet, lighting colour reaches only the logo so far | Eduard |
 | Razer Naga Pro (Bluetooth) | Battery, DPI; lighting not confirmed yet | Eduard |
@@ -200,7 +202,7 @@ says so.
 | Razer Naga V2 HyperSpeed (Bluetooth) | Battery; DPI not tried yet (it has no lighting) | anonymous report |
 | Razer Orochi V2 (Bluetooth) | Battery, DPI (it has no lighting) | anonymous reports |
 | Razer Pro Click V2 Vertical Edition (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous report |
-| Razer DeathAdder V2 X HyperSpeed (Bluetooth) | Battery; DPI not tried yet (it has no lighting) | anonymous report |
+| Razer DeathAdder V2 X HyperSpeed (Bluetooth) | Battery, DPI (it has no lighting) | anonymous reports |
 | Razer Pro Click V2 Vertical Edition (wired + wireless) | Battery, DPI, DPI stages, polling, a static color, effects (it has no brightness) | [@k6n7frbrtc-hub](https://github.com/k6n7frbrtc-hub), tekumara and anonymous reports |
 | Razer DeathAdder Essential (2018) | DPI, polling, brightness (its one light is green only) | anonymous report |
 | Razer DeathAdder Essential (White Edition) | DPI, polling, brightness (its one light is white only) | anonymous report |

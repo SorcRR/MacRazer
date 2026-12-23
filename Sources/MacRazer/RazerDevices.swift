@@ -412,10 +412,17 @@ enum RazerDevices {
         .init(pid: 0x00C9, name: "Razer Pro Click V2 Vertical Edition (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // DeathAdder V2 X HyperSpeed over Bluetooth (in-app report on 0.13.0, 2026-12-17, no
         // credit given). It advertises as "DA V2 X" and has Razer's Bluetooth service. Battery
-        // passed (67%). DPI was skipped, so it stays unverified and the app doesn't write it.
-        // Every lighting read is refused, as over its dongle: no lights. It runs on an AA cell.
-        // 14000 as on its dongle.
-        .init(pid: 0x009D, name: "Razer DeathAdder V2 X HyperSpeed (Bluetooth)", unverified: [.dpi], hasBattery: true, hasLighting: false, maxDPI: 14000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // passed (67%), and DPI was skipped. Every lighting read is refused, as over its dongle:
+        // no lights. It runs on an AA cell. 14000 as on its dongle.
+        // Two later reports (0.14.0, 2026-12-20 and 2026-12-22) passed DPI: another stage was
+        // selected, read back and put back, with the trailing bytes zero.
+        .init(pid: 0x009D, name: "Razer DeathAdder V2 X HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 14000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // Basilisk Mobile over Bluetooth (in-app report on 0.14.0, 2026-12-22, no credit given).
+        // It advertises as "BSK MOBILE" and has Razer's Bluetooth service. Battery passed (9%,
+        // the same as the Bluetooth battery service). DPI and lighting were skipped, so both stay
+        // unverified: the app only shows its stages (five, 400 to 6400), and lighting stays
+        // hidden. 18000 and the effects as on its dongle (0x00D4).
+        .init(pid: 0x00D5, name: "Razer Basilisk Mobile (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, effects: [.staticColor, .off]),
         // Plain Cobra per razermouse_driver.c: 0xFF for standard/misc (serial :1509,
         // polling :2011/:2193, DPI :2600/:2781) but 0x1f for every extended-matrix
         // command (brightness :4202/:4312, spectrum :4622, static :5085, none :5301).
@@ -458,7 +465,7 @@ enum RazerDevices {
         // the charging read, so it charges, by its USB-C cable (0x00D3, below). The firmware
         // echoed a 45000 DPI write, so the echo can't bound it: 18000 is its Focus X 18K
         // sensor's ceiling, as OpenRazer has it. OpenRazer gives it static and off only, no
-        // other effects. It also connects over Bluetooth, which has no row yet.
+        // other effects. It also connects over Bluetooth (0x00D5, above).
         .init(pid: 0x00D4, name: "Razer Basilisk Mobile (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, effects: [.staticColor, .off]),
         // Its cable, from OpenRazer's ids alone (0x00D3): nothing tried on it yet, so the device
         // test asks for every step.
@@ -579,6 +586,13 @@ enum RazerDevices {
         // hidden and unverified, as on the Naga Hex V2.
         // 2000 is OpenRazer's DPI_MAX; it took 45000 without clamping.
         .init(pid: 0x004F, name: "Razer DeathAdder 2000", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 2000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
+        // DeathAdder Chroma (in-app report on 0.14.0, firmware v1.4, 2026-12-21, no credit
+        // given). DPI and polling passed with 0x1f. Battery reads all zeros: it's wired and has
+        // none. Every brightness write reads back 0, so neither the dim nor the red showed: its
+        // lights need commands nothing here builds, and lighting stays hidden and unverified, as
+        // on the DeathAdder 2000. It has no stage table, so the popover shows no stages. 10000
+        // is the vendor spec.
+        .init(pid: 0x0043, name: "Razer DeathAdder Chroma", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 10000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Diamondback Chroma (in-app report on 0.13.0, firmware v1.0, 2026-12-16, no credit
         // given). It calls itself "Razer Diamondback"; the full name is OpenRazer's. DPI and
         // polling passed with 0x1f, and every id answers. Battery reads all zeros: it's wired and
