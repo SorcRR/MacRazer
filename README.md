@@ -201,6 +201,7 @@ says so.
 | Razer Naga V3 Pro (Bluetooth) | Battery, DPI; lighting colour reaches only the logo so far | Kartas and anonymous reports |
 | Razer Naga V2 HyperSpeed (Bluetooth) | Battery; DPI not tried yet (it has no lighting) | anonymous report |
 | Razer Orochi V2 (Bluetooth) | Battery, DPI (it has no lighting) | anonymous reports |
+| Razer Pro Click (Bluetooth) | Battery; DPI not tried yet (it has no lighting) | anonymous report |
 | Razer Pro Click V2 Vertical Edition (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous report |
 | Razer DeathAdder V2 X HyperSpeed (Bluetooth) | Battery, DPI (it has no lighting) | anonymous reports |
 | Razer Pro Click V2 Vertical Edition (wired + wireless) | Battery, DPI, DPI stages, polling, a static color, effects (it has no brightness) | [@k6n7frbrtc-hub](https://github.com/k6n7frbrtc-hub), tekumara and anonymous reports |
