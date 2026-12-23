@@ -5,8 +5,9 @@ import Foundation
 
 /// The effect and colour MacRazer last set on a mouse, saved per mouse (`deviceKey`). The
 /// protocol can set an effect but not read one back, so without this every launch showed
-/// Static in green, whatever the mouse was running. Only shown, never sent: the mouse keeps
-/// what it was given, so there's nothing to write at launch.
+/// Static in green, whatever the mouse was running. On a cable or a dongle it is only
+/// shown: the mouse keeps what it was given. Over Bluetooth a mouse can forget its colour as it
+/// sleeps, so there the static colour is sent again (`BluetoothLightingResend`).
 struct MouseLightingStore {
     static let prefix = "mouseLighting-"
 

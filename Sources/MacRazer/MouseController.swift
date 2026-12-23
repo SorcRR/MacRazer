@@ -315,10 +315,17 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     func openForTesting(_ dev: any RazerTransport, key: String? = nil) {
         io.sync { device = dev }
         guard let key else { return }
+        io.sync { historyKey = key }
         deviceID = dev.productID
         deviceKey = key
         deviceHasLighting = RazerDevices.hasLighting(pid: dev.productID)
     }
+    /// As after the mouse came back over Bluetooth and answered a read.
+    func bluetoothReturnedForTesting() {
+        io.sync { lightingResend.mayBeLost(); syncLightingResend(.mouseAnswered) }
+    }
+    /// The second send falling due.
+    func lightingSettledForTesting() { io.sync { syncLightingResend(.settled) } }
     /// Waits for everything queued on `io` so far.
     func drainForTesting() { io.sync {} }
     func runUserCommandForTesting(_ body: @escaping @Sendable () -> Void) { userCommand(body) }
@@ -420,6 +427,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 self.dpiDriverModeConnectionLost()
             }
             self.bluetoothOpenFailedAt = nil
+            // Here and not in each attempt: a retry mustn't send the colour all over again.
+            if self.device?.isBluetooth == true { self.lightingResend.mayBeLost() }
             self.performWakeRecoveryAttempt(generation: generation, retryIndex: 0)
         }
     }
@@ -646,10 +655,13 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             if dark { self.lightsMaybeOffLock.withLock { self.lightsMaybeOff = true } }
             // Nothing to send: no bracket either, or the input that woke the display would be
             // taken for an echo of it.
-            guard let dev = self.device, self.displaySleepLights.isDue(keys: self.displaySleepKeys(dev)) else { return }
+            guard let dev = self.device, self.displaySleepLights.isDue(keys: self.displaySleepKeys(dev))
+                    || (!dark && self.lightingResend.isDue) else { return }
             let readEnded = self.noteDeviceRead()
             defer { readEnded() }
             self.syncDisplaySleepLights()
+            // A mouse that came back while the display slept still waits for its colour.
+            self.syncLightingResend(.mouseAnswered)
         }
         // Coming back is worth interrupting a background read for. Going dark isn't.
         if dark { io.async(execute: body) } else { userCommand(body) }
@@ -668,6 +680,34 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         case .failed:
             FileHandle.standardError.write(Data(
                 "[MacRazer] lights \(wasDark ? "off" : "on") with the display: the mouse didn't answer\n".utf8))
+        }
+    }
+
+    // MARK: - Colour back after a Bluetooth reconnect
+
+    /// `io` only.
+    private var lightingResend = BluetoothLightingResend()
+    /// `io` only. Counts first sends, so a second one left over from an earlier wake is dropped.
+    private var lightingResendGeneration = 0
+
+    /// `io` only. Sends the saved colour again if this Bluetooth connection still owes it.
+    // idle: at most one one-shot per reconnect or wake, for the second send, then nothing.
+    private func syncLightingResend(_ occasion: BluetoothLightingResend.Occasion) {
+        guard !deviceTestActiveForIO, let dev = device else { return }
+        let saved = historyKey.flatMap(lightingStore.load(forDevice:))
+        switch lightingResend.sync(dev, saved: saved, occasion: occasion, heldDark: displaySleepLights.wantsDark) {
+        case .nothing, .sentAgain: break
+        case .sent:
+            lightingResendGeneration &+= 1
+            let generation = lightingResendGeneration
+            io.asyncAfter(deadline: .now() + BluetoothLightingResend.settleDelay) { [weak self] in
+                guard let self, self.lightingResendGeneration == generation else { return }
+                let readEnded = self.noteDeviceRead()
+                defer { readEnded() }
+                self.syncLightingResend(.settled)
+            }
+        case .failed:
+            FileHandle.standardError.write(Data("[MacRazer] colour after a reconnect: the mouse didn't take it\n".utf8))
         }
     }
 
@@ -1099,6 +1139,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             case .reading, .aliveNoBattery:
                 syncDpiDriverMode(.mouseAnswered)
                 syncDisplaySleepLights()
+                syncLightingResend(.mouseAnswered)
             case .offline: dpiDriverModeConnectionLost()
             case .notReady, .pendingOffline: break
             }
@@ -2692,6 +2733,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                                                              effects: RazerDevices.effects(pid: device.productID),
                                                              leds: RazerDevices.effectLeds(pid: device.productID))
                 try Self.writeLighting(reports, to: device)
+                self.lightingResend.lightingSet()
                 return landed
             }()
             self.publish {
@@ -2841,6 +2883,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                                                           effects: RazerDevices.effects(pid: dev.productID),
                                                           leds: RazerDevices.effectLeds(pid: dev.productID))
             let lightOK = !hasLighting || (try? Self.writeLighting(lighting, to: dev)) != nil
+            if hasLighting, lightOK { self.lightingResend.lightingSet() }
             let allOK = stagesOK && dpiOK && pollOK && brightOK && lightOK
             let anyOK = dpiOK || pollLanded || (hasLighting && (brightOK || lightOK))
                 || (sendsStages && stagesOK)
@@ -3301,6 +3344,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         if let d = device { return d }
         let d = try openTransport()
         device = d
+        if d.isBluetooth { lightingResend.mayBeLost() } else { lightingResend.lightingSet() }
         return try identify(d)
     }
 
@@ -3593,7 +3637,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// published: the effect check reads what it offers.
     private func publishKey(_ key: String) {
         update(\.deviceKey, key)
-        // What this mouse was last set to, if anything: shown, not sent (see
+        // What this mouse was last set to, if anything: only shown here (see
         // `MouseLightingStore`). With nothing saved it keeps what was showing.
         if let saved = lightingStore.load(forDevice: key) {
             update(\.lightingColor, saved.color)
