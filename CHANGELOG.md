@@ -47,6 +47,10 @@ expect rough edges until 1.0.
   wrap less. Done and Leave a Tip are bigger, and Leave a Tip is now burgundy.
 
 ### Fixed
+- **Basilisk V4 HyperSpeed on its dongle: the polling rate changes.** The dongle ignores the
+  command the cable takes and needs its own, which k4ton found and tested on their mouse.
+  The picker offers 125, 500 and 1000 Hz, and applying a profile no longer fails because of
+  the rate. Thanks to k4ton. The device test still checks it, so more owners can confirm it.
 - **Long device reports keep the lighting effect reads.** When a report is too big to send
   whole, the lighting test's command log is cut first. The effect reads now stay, including
   the ones taken while the mouse should be red, so a report where the red didn't show still

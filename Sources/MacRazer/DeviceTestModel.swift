@@ -1336,10 +1336,12 @@ final class DeviceTestModel: ObservableObject {
     var testsFasterPolling: Bool { testedPID.map(RazerDevices.testsPollingRate2(pid:)) ?? false }
 
     func runPolling() async {
-        let rate2 = testedPID.map(RazerDevices.usesPollingRate2(pid:)) ?? false
+        let command = RazerDevices.pollingCommand(pid: testedPID)
+        let slotted = testedPID.map(RazerDevices.pollingInActiveSlot.contains) ?? false
         let faster = testsFasterPolling
         await run(\.polling) {
-            faster ? DeviceTestSteps.pollingWithFasterCheck($0) : DeviceTestSteps.polling($0, usesPollingRate2: rate2)
+            faster ? DeviceTestSteps.pollingWithFasterCheck($0)
+                : DeviceTestSteps.polling(slotted ? ActiveSlotChannel.wrapping($0) : $0, command: command)
         }
     }
 

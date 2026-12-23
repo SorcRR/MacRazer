@@ -222,7 +222,7 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.needsReport(pid: 0x0090), "its Bluetooth lighting waits")
         XCTAssertTrue(RazerDevices.needsReport(pid: 0x00C3), "verified, but its cable has no row yet")
         XCTAssertTrue(RazerDevices.needsReport(pid: 0x0034), "partly verified")
-        XCTAssertTrue(RazerDevices.needsReport(pid: 0x00EA), "polling left, which the test now checks with polling_rate2")
+        XCTAssertTrue(RazerDevices.needsReport(pid: 0x00EA), "polling left, which the test checks with its own command")
         XCTAssertTrue(RazerDevices.needsReport(pid: 0x9999), "unknown")
         XCTAssertEqual(RazerDevices.support(pid: 0x0090), .full)
         XCTAssertEqual(RazerDevices.support(pid: 0x00D3), .unknown, "on record, nothing shown working")
@@ -650,12 +650,21 @@ final class RazerDevicesTests: XCTestCase {
                        "the cable is sent to the Bluetooth test, whose checks can confirm both")
     }
 
-    /// Five reports of the Basilisk V4 HyperSpeed's dongle refusing polling_rate2. Its cable
-    /// takes it.
-    func testBasiliskV4HyperSpeedDongleHasNoPollingPicker() {
-        XCTAssertTrue(RazerDevices.ignoresPollingWrites(pid: 0x00EA))
+    /// The Basilisk V4 HyperSpeed's dongle refuses polling_rate2 but takes its own command
+    /// (k4ton, #55), so its picker shows again. Its cable takes polling_rate2.
+    func testAProfileRateFitsTheBasiliskV4HyperSpeedDongle() {
+        XCTAssertEqual(RazerDevices.profilePollingRate(250, pid: 0x00EA), 125, "a cable profile's 250 Hz")
+        XCTAssertEqual(RazerDevices.profilePollingRate(500, pid: 0x00EA), 500)
+        XCTAssertEqual(RazerDevices.profilePollingRate(8000, pid: 0x00EA), 1000)
+        XCTAssertEqual(RazerDevices.profilePollingRate(250, pid: 0x00EB), 250, "the cable takes 250")
+        XCTAssertEqual(RazerDevices.profilePollingRate(250, pid: 0x00DB), 250, "a classic mouse may read 250")
+        XCTAssertEqual(RazerDevices.profilePollingRate(8000, pid: 0x00DB), 1000)
+    }
+
+    func testBasiliskV4HyperSpeedDongleHasAPollingPicker() {
+        XCTAssertFalse(RazerDevices.ignoresPollingWrites(pid: 0x00EA))
         XCTAssertFalse(RazerDevices.ignoresPollingWrites(pid: 0x00EB))
-        XCTAssertEqual(RazerDevices.known.filter(\.ignoresPollingWrites).map(\.pid), [0x00EA])
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00EA), [.polling], "one mouse so far")
     }
 
     /// The Viper V3 HyperSpeed has no lighting and a 26K sensor. Its firmware echoes DPI writes
@@ -744,9 +753,17 @@ final class RazerDevicesTests: XCTestCase {
     /// The models that answer the classic polling command with "not supported" take
     /// polling_rate2.
     func testPollingRate2Models() {
-        for pid in [0x00A4, 0x00F1, 0x00EA, 0x00EB, 0x00E3, 0x00E2, 0x00E5, 0x00E6, 0x0091, 0x00B2] {
+        for pid in [0x00A4, 0x00F1, 0x00EB, 0x00E3, 0x00E2, 0x00E5, 0x00E6, 0x0091, 0x00B2] {
             XCTAssertTrue(RazerDevices.usesPollingRate2(pid: pid), String(pid, radix: 16))
+            XCTAssertEqual(RazerDevices.pollingCommand(pid: pid), .rate2, String(pid, radix: 16))
         }
+        // The Basilisk V4 HyperSpeed's dongle refuses polling_rate2 too, and takes its own
+        // command. Its cable stays on polling_rate2, which two reports passed.
+        XCTAssertFalse(RazerDevices.usesPollingRate2(pid: 0x00EA))
+        XCTAssertEqual(RazerDevices.pollingCommand(pid: 0x00EA), .basiliskV4HyperSpeed)
+        XCTAssertEqual(RazerDevices.pollingCommand(pid: 0x00DB), .classic)
+        XCTAssertEqual(RazerDevices.pollingCommand(pid: 0x9999), .classic)
+        XCTAssertEqual(RazerDevices.pollingCommand(pid: nil), .classic)
         XCTAssertFalse(RazerDevices.usesPollingRate2(pid: 0x00DB))
         XCTAssertFalse(RazerDevices.usesPollingRate2(pid: 0x9999), "unknown models still try it")
     }
@@ -756,7 +773,8 @@ final class RazerDevicesTests: XCTestCase {
     func testPollingRates() {
         XCTAssertEqual(RazerDevices.pollingRates(pid: 0x00DB), [125, 500, 1000], "Cobra HyperSpeed")
         XCTAssertEqual(RazerDevices.pollingRates(pid: nil), [125, 500, 1000])
-        XCTAssertEqual(RazerDevices.pollingRates(pid: 0x00EA), [125, 250, 500, 1000], "Basilisk V4 HyperSpeed")
+        XCTAssertEqual(RazerDevices.pollingRates(pid: 0x00EA), [125, 500, 1000], "Basilisk V4 HyperSpeed")
+        XCTAssertEqual(RazerDevices.pollingRates(pid: 0x00EB), [125, 250, 500, 1000], "Basilisk V4 HyperSpeed (Wired)")
         for pid in [0x00E2, 0x00E3, 0x00E5, 0x00E6, 0x0091, 0x00B2] {
             XCTAssertEqual(RazerDevices.pollingRates(pid: pid), [125, 250, 500, 1000, 2000, 4000, 8000], String(pid, radix: 16))
         }
@@ -771,7 +789,7 @@ final class RazerDevicesTests: XCTestCase {
     func testPollingPickerChips() {
         XCTAssertEqual(PopoverView.pollRates(pid: 0x00DB, showsQuarter: false), [125, 500, 1000])
         XCTAssertEqual(PopoverView.pollRates(pid: 0x00DB, showsQuarter: true), [125, 250, 500, 1000])
-        XCTAssertEqual(PopoverView.pollRates(pid: 0x00EA, showsQuarter: true), [125, 250, 500, 1000], "no second 250")
+        XCTAssertEqual(PopoverView.pollRates(pid: 0x00EB, showsQuarter: true), [125, 250, 500, 1000], "no second 250")
         XCTAssertEqual(PopoverView.pollRates(pid: 0x00E5, showsQuarter: false).map(PopoverView.pollChipTitle),
                        ["125", "250", "500", "1000", "2K", "4K", "8K"])
     }
