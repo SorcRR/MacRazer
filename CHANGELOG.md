@@ -7,6 +7,58 @@ expect rough edges until 1.0.
 ## [Unreleased]
 
 ### Added
+- **Naga V2 HyperSpeed side buttons, experimental.** Configure Buttons now lists its twelve side
+  buttons as Side 1 to Side 12, on the dongle and over Bluetooth. Give each one a shortcut, a
+  mouse button, a media key or Launchpad. A button left on None types its number as before.
+  MacRazer tells the side buttons from your keyboard by listening to the mouse itself, so it
+  needs Input Monitoring. Your keyboard's keys always go through. The mappings come back on
+  their own after sleep, a screen lock or a reconnect.
+- **One mouse, one set of settings on every connection.** A mouse can show up as a new mouse
+  on its dongle, its cable or Bluetooth, and its settings then seem to be gone. When that
+  happens, MacRazer now asks once: "Is this the same mouse?" Say yes and every connection
+  uses the same mappings, profiles, DPI and battery history. If both sides already had
+  settings, you pick which set to keep, and the other is kept for later. The window doesn't
+  take focus, and it waits while the screen is locked or a device test runs.
+- **Settings › Mice.** Lists the mice MacRazer has seen, their connections and when each was
+  last seen. Unlink a mouse, forget a "different mouse" answer, or link two by hand. This
+  list stays on this Mac and is never sent.
+- **The device test checks side buttons that type keys.** On a Naga, or any mouse whose side
+  buttons type keys, the side keypad step now asks you to press each side button once. MacRazer
+  listens to the mouse and times each press against what macOS sees, to find out whether it can
+  tell the side buttons from your keyboard. It works over Bluetooth too, and it only reads. It
+  notes only the keys your mouse sends. The keypad memory check is still there on
+  the cable and the dongle, behind its own button.
+- **Battery on keyboard cards.** The DeathStalker V2 Pro TKL's card shows its charge, and a
+  bolt while it charges. If the keyboard is asleep or off, the last known charge is dimmed.
+- **DeathAdder V4 Pro: the device test tries polling above 1000 Hz.** MacRazer offers up to
+  1000 Hz on this mouse for now. The test tries 8000 Hz with a newer command and puts your
+  rate back, to find out whether MacRazer can offer more.
+- **Naga V2 Pro on its dongle.** Battery, DPI, polling rate and lighting passed a device test.
+- **Orochi V2 DPI over Bluetooth.** DPI passed two device tests over Bluetooth, so MacRazer now
+  changes it there.
+- **Orochi V2 over Bluetooth, on its newer id.** Some Orochi V2s show up over Bluetooth
+  under a different id. MacRazer now knows that one too, and shows its battery.
+
+### Changed
+- **The update's progress bar no longer jumps.** On a fast connection the download used to go
+  from 0 to 100% in a blink. Now the bar takes at least 2.5 seconds to fill, and you see it
+  full before the install starts. A slow download still follows the real progress.
+- **A roomier window after an update.** The "Updated to" window is wider, so the release notes
+  wrap less. Done and Leave a Tip are bigger, and Leave a Tip is now burgundy.
+
+### Fixed
+- **Basilisk V4 HyperSpeed on its dongle: the polling rate changes.** The dongle ignores the
+  command the cable takes and needs its own, which k4ton found and tested on their mouse.
+  The picker offers 125, 500 and 1000 Hz, and applying a profile no longer fails because of
+  the rate. Thanks to k4ton. The device test still checks it, so more owners can confirm it.
+- **Long device reports keep the lighting effect reads.** When a report is too big to send
+  whole, the lighting test's command log is cut first. The effect reads now stay, including
+  the ones taken while the mouse should be red, so a report where the red didn't show still
+  says what the mouse held.
+
+## [0.14.0] — 2026-12-18
+
+### Added
 - **A side keypad check in the device test, for Nagas.** It finds out how MacRazer could
   remap the number keys on a Naga's side. First it tries to take the keypad for itself,
   which changes nothing on the mouse. Then it sets side button 1 to a spare key (F16 to F19)
@@ -82,10 +134,10 @@ expect rough edges until 1.0.
   because of a light the mouse doesn't have. It now runs.
 - **Bluetooth test reports include all of the mouse's DPI stages.** They were cut off after the
   first, which hid why the DPI check was skipped on some mice.
-- **Basilisk V4 HyperSpeed on its dongle: the polling rate changes.** The dongle ignores the
-  command the cable takes and needs its own, which k4ton found and tested on their mouse.
-  The picker offers 125, 500 and 1000 Hz, and applying a profile no longer fails because of
-  the rate. Thanks to k4ton. The device test still checks it, so more owners can confirm it.
+- **Basilisk V4 HyperSpeed on its dongle: no more polling rate picker.** The dongle refuses to
+  change the rate, so the picker did nothing. Applying a profile there also no longer fails
+  because of it. The cable still has the picker. A profile saved on the dongle no longer stores
+  a polling rate, so using it on the cable leaves the rate alone.
 - **Reports no longer say they weren't sent when they were.** Passing a report on can take the
   server close to ten seconds, and MacRazer stopped waiting after ten. It now waits up to 30.
   This covers device, issue and crash reports, and holiday feedback.

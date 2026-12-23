@@ -16,7 +16,8 @@ struct PermissionsView: View {
             header
             permissionRow(
                 title: "Input Monitoring",
-                why: "Lets MacRazer talk to your mouse. Battery, DPI, polling rate and lighting all need it.",
+                why: "Lets MacRazer talk to your mouse. Battery, DPI, polling rate and lighting all need it. "
+                    + "Mapped Naga side buttons need it on every connection, Bluetooth too.",
                 granted: model.inputMonitoring,
                 required: true,
                 grant: { model.grantInputMonitoring() },

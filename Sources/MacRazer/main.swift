@@ -367,7 +367,8 @@ case "render-ui":
     launchAtLogin.loadPreviewState()
     // Accessories under "Other Razer devices": `keyboard` (Cynosa Chroma), `pad` (Firefly V2),
     // `three` (both plus a verified Ornata V3), `untested` (the Ornata V3 X alone, open),
-    // `dock` (the untested Thunderbolt 4 Dock). Then `follow` (the keyboard follows the mouse), `wave`,
+    // `dock` (the untested Thunderbolt 4 Dock), `wireless` (the DeathStalker V2 Pro TKL, with a
+    // battery: `charging`, `low` or `asleep` for its other looks). Then `follow` (the keyboard follows the mouse), `wave`,
     // `synapse` (Synapse running; `macrazer` gives the pad back to MacRazer).
     var accessoryPIDs: [Int] = []
     if args.contains("keyboard") || args.contains("three") { accessoryPIDs.append(0x022A) }
@@ -375,11 +376,15 @@ case "render-ui":
     if args.contains("three") { accessoryPIDs.append(0x02A1) }
     if args.contains("untested") { accessoryPIDs.append(0x0294) }
     if args.contains("dock") { accessoryPIDs.append(0x0F21) }
+    if args.contains("wireless") { accessoryPIDs.append(args.contains("charging") ? 0x0298 : 0x0296) }
     if !accessoryPIDs.isEmpty {
         Accessories.shared.loadPreviewState(pids: accessoryPIDs,
                                             followsMouse: args.contains("follow") ? [0x022A] : [],
                                             synapse: args.contains("synapse"), wave: args.contains("wave"),
-                                            useMacRazer: args.contains("macrazer") ? [0x0C04] : [])
+                                            useMacRazer: args.contains("macrazer") ? [0x0C04] : [],
+                                            battery: AccessoryBattery(percent: args.contains("low") ? 12 : 72,
+                                                                      charging: args.contains("charging"),
+                                                                      isCurrent: !args.contains("asleep")))
     }
     // The notes page is its own render: it is a scroll view, so it needs the hosted path,
     // and it is sized to the height the main page renders at — the whole point of checking
@@ -474,10 +479,15 @@ case "render-settings":
     // `update` shows the Updates section in its available state, which is the only way to see
     // the Install Now button without waiting for a real release.
     if args.contains("update") { su.loadPreviewState() }
-    // A page name (`privacy`, `appearance`, `updates`) opens that page instead of General.
+    // A page name (`mice`, `privacy`, `appearance`, `updates`) opens that page instead of General.
     let settingsPane = SettingsPane.allCases.first { args.contains($0.rawValue) } ?? .general
+    // The Mice page lists made-up mice from the scratch suite (`MouseLinkData.preview`).
+    let renderLinks = MouseLinkStore(defaults: renderDefaults)
+    renderLinks.update { $0 = .preview() }
     // Hosted rather than `ImageRenderer`: each page is a scroll view.
     writeHostedPNG(SettingsView(controller: sc, launchAtLogin: sl, updateChecker: su, onDone: {},
+                                mouseLinkStore: renderLinks,
+                                mouseLinkHasSettings: { _ in true },
                                 scrolling: renderScrolling,
                                 usageStats: .preview(consent: args.contains("notsharing") ? .declined : .granted),
                                 pane: settingsPane),
@@ -530,6 +540,24 @@ case "render-support-prompt":
                                      onRunTest: {}, onNotNow: {}, onDontAsk: {}),
                    look: renderLook(args), to: outputPath(args.dropFirst(), default: "support-prompt-preview.png"))
 
+case "render-mouse-link":
+    // "Is this the same mouse?" for a Naga V2 HyperSpeed on Bluetooth with settings on its
+    // dongle. `many` offers two mice to pick from, and `keep` shows the second step, which
+    // asks which settings to keep when both sides have some.
+    _ = NSApplication.shared
+    let day: TimeInterval = 86_400
+    let dongle = MouseLinkData.SeenConnection(connection: .dongle, productID: 0x00B4, lastSeen: Date() - day)
+    var candidates = [MouseLinkResolver.Candidate(key: "preview-a", connections: [dongle])]
+    if args.contains("many") {
+        candidates.append(.init(key: "preview-b", connections: [
+            .init(connection: .dongle, productID: 0x00B4, lastSeen: Date() - 12 * day)]))
+    }
+    let question = MouseLinkQuestion(key: "preview", model: "Razer Naga V2 HyperSpeed", connection: .bluetooth,
+                                     candidates: candidates, hasOwnSettings: true)
+    writeHostedPNG(MouseLinkPromptView(question: question, choosingFor: args.contains("keep") ? "preview-a" : nil,
+                                       onAnswer: { _ in }, onNotNow: {}),
+                   look: renderLook(args), to: outputPath(args.dropFirst(), default: "mouse-link-preview.png"))
+
 case "render-about":
     _ = NSApplication.shared
     let aboutPath = outputPath(args.dropFirst(), default: "about-preview.png")
@@ -580,13 +608,13 @@ case "render-wrapup":
 case "render-device-test":
     // One screen of the device test, for checking layout and wording without a mouse:
     // `render-device-test <stage> [unknown|partly|unlit|wiredonly|dock] [several] [ran] [sent|failed] [path.png]`, stage one of
-    // intro, permission, identify, battery, dpi, polling, lighting, buttons, review.
+    // intro, permission, identify, battery, dpi, polling, lighting, buttons, dpibutton, sidekeypad, sidekeys, review.
     _ = NSApplication.shared
     let path = outputPath(args.dropFirst(), default: "device-test-preview.png")
     let stages: [String: DeviceTestModel.Stage] = [
         "intro": .intro, "permission": .permission, "identify": .identify, "battery": .battery,
         "dpi": .dpi, "polling": .polling, "lighting": .lighting, "buttons": .buttons, "review": .review,
-        "dpibutton": .dpiButton, "sidekeypad": .sideKeypad,
+        "dpibutton": .dpiButton, "sidekeypad": .sideKeypad, "sidekeys": .sideKeypad,
     ]
     let stage = args.dropFirst().compactMap { stages[$0] }.first ?? .intro
     let controller = MouseController()
@@ -597,7 +625,8 @@ case "render-device-test":
     // `unknown` and `partly` pick the intro: a model off the registry, and the Basilisk V4 Pro,
     // whose polling rate is still unverified. `unlit` and `wiredonly` show the steps for what a
     // mouse doesn't have: the Viper V3 HyperSpeed's lights and the Naga Trinity's battery.
-    let pid = stage == .sideKeypad ? 0x008F : args.contains("dock") ? 0x00A4 : args.contains("unknown") ? 0x9999 : args.contains("partly") ? 0x00E3
+    let sideKeysScreen = args.contains("sidekeys")
+    let pid = sideKeysScreen ? 0x00B5 : stage == .sideKeypad ? 0x008F : args.contains("dock") ? 0x00A4 : args.contains("unknown") ? 0x9999 : args.contains("partly") ? 0x00E3
         : args.contains("unlit") ? 0x00B8 : args.contains("wiredonly") ? 0x0067 : 0x00DB
     model.loadPreview(stage, pid: pid, ranSteps: args.contains("ran"))
     // `several` shows the intro's hint with two devices plugged in: a Mouse Dock and its dongle.
@@ -620,7 +649,13 @@ case "render-device-test":
     }
     // `sidekeypad` is the Naga Pro's keypad screen before it starts; `listening` during the
     // write part, `done` after it.
-    if stage == .sideKeypad {
+    // `sidekeys` is the side buttons part on a Naga V2 HyperSpeed over Bluetooth: before it
+    // starts, `listening` with five keys heard, or `done` with all twelve timed.
+    if sideKeysScreen {
+        model.loadPreviewBluetooth()
+        model.loadPreviewSideKeys(args.contains("done") ? DeviceTestModel.previewSideKeys : nil,
+                                  heard: args.contains("listening") ? Array(SideKeys.numberRow.prefix(5).map(\.usage)) : nil)
+    } else if stage == .sideKeypad {
         let entry = DeviceReport.SideKeypadEntry(id: 0x40, original: Array(DeviceTestSteps.typesOne.map(Int.init)), standIn: 0x6B,
                                                  written: true, readBack: true, restored: true)
         model.loadPreviewSideKeypad(args.contains("done") ? .init(seize: ["e00002c1", "e00002c1"], slot: 1, entries: [entry],
@@ -682,6 +717,8 @@ case "render-remap":
     let r = renderRemapper()
     if args.contains("naga") {
         r.loadPreviewNagaTrinity(gesture: args.contains("gesture"))
+    } else if args.contains("naga-v2") {
+        r.loadPreviewNagaV2HyperSpeed(inputMonitoring: !args.contains("no-input-monitoring"))
     } else {
         r.loadPreviewState(gesture: args.contains("gesture"))
     }
@@ -690,6 +727,8 @@ case "render-remap":
     // `gesture`: the window with the gesture editor open on a gesture button.
     // `tip`: the window with the one tip note, after the first mapping that works.
     // `naga`: the window for a Naga Trinity, with the note on its number key side plates.
+    // `naga-v2`: the window for a Naga V2 HyperSpeed, with its side buttons section; add
+    // `no-input-monitoring` for the line that asks for it.
     if args.contains("tip") {
         writeHostedPNG(RemapView(remapper: r, previewTipNote: true), look: renderLook(args), to: path)
     } else if args.contains("gesture") {
@@ -1119,8 +1158,10 @@ case "devicetest":
         dpi: step(slotted: true) { DeviceTestSteps.dpi($0, maxProbe: false, singleAxis: RazerDevices.singleAxisDPI(pid: dev.productID),
                                                           oneByte: RazerDevices.usesOneByteDPI(pid: dev.productID)) },
         polling: step {
-            DeviceTestSteps.polling(RazerDevices.pollingInActiveSlot.contains(dev.productID) ? ActiveSlotChannel.wrapping($0) : $0,
-                                    command: RazerDevices.pollingCommand(pid: dev.productID))
+            RazerDevices.testsPollingRate2(pid: dev.productID)
+                ? DeviceTestSteps.pollingWithFasterCheck($0)
+                : DeviceTestSteps.polling(RazerDevices.pollingInActiveSlot.contains(dev.productID) ? ActiveSlotChannel.wrapping($0) : $0,
+                                          command: RazerDevices.pollingCommand(pid: dev.productID))
         },
         lighting: step(slotted: true) {
             DeviceTestSteps.lighting($0, sweep: lightSweep, restoreEffect: nil,

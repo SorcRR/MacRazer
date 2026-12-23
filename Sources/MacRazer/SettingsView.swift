@@ -6,13 +6,14 @@ import MacRazerHoliday
 
 /// One page of the Settings window, picked in its sidebar.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, privacy, appearance, updates
+    case general, mice, privacy, appearance, updates
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: return "General"
+        case .mice: return "Mice"
         case .privacy: return "Privacy"
         case .appearance: return "Appearance"
         case .updates: return "Updates"
@@ -22,6 +23,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: return "slider.horizontal.3"
+        case .mice: return "computermouse.fill"
         case .privacy: return "hand.raised.fill"
         case .appearance: return "circle.lefthalf.filled"
         case .updates: return "arrow.down"
@@ -31,6 +33,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .general: return Color(nsColor: .systemGray)
+        case .mice: return Color(nsColor: .systemOrange)
         case .privacy: return Color(nsColor: .systemBlue)
         case .appearance: return Color(nsColor: .systemPurple)
         case .updates: return Color(nsColor: .systemGreen)
@@ -58,6 +61,12 @@ struct SettingsView: View {
     /// is *already* known — the one moment the user is watching for the setting to do
     /// something, and the moment none of the other triggers fire.
     var onAutoInstallChanged: (() -> Void)?
+    /// Where the Mice page reads and writes links (`MouseLinkStore`). A scratch suite in renders.
+    var mouseLinkStore = MouseLinkStore()
+    /// Called after the Mice page links, unlinks or forgets an answer, with the keys it touched.
+    var onMouseLinksChanged: ((_ keys: [String]) -> Void)?
+    /// Whether a key has settings, for the Mice page. Nil reads the real ones.
+    var mouseLinkHasSettings: ((String) -> Bool)?
     /// The crash window's "Don't Ask Again" writes the same key, so this is how to undo it.
     @AppStorage(CrashLogScanner.offerKey) private var offerCrashReports = true
     @ObservedObject var appearance: AppearanceSettings = .shared
@@ -231,9 +240,11 @@ struct SettingsView: View {
     /// not cover "Quit and reopen", the one instruction left to give.
     @ViewBuilder private var footerStatus: some View {
         switch updateChecker.phase {
-        case .downloading(let f):
-            Text("Downloading \(updateChecker.latestVersion ?? "update")… \(Int(f * 100))%")
-                .foregroundStyle(.secondary)
+        case .downloading(let real):
+            PacedDownloadFraction(real: real, startedAt: updateChecker.downloadStartedAt) { f in
+                Text("Downloading \(updateChecker.latestVersion ?? "update")… \(Int(f * 100))%")
+                    .foregroundStyle(.secondary)
+            }
         case .installing: Text("Installing…").foregroundStyle(.secondary)
         case .restarting: Text("Restarting…").foregroundStyle(.secondary)
         case .needsRestart: Text("Quit and reopen to use it.").foregroundStyle(.secondary)
@@ -256,8 +267,10 @@ struct SettingsView: View {
 
     @ViewBuilder private var footerAction: some View {
         switch updateChecker.phase {
-        case .downloading(let f):
-            ProgressView(value: f).progressViewStyle(.linear).tint(.razerGreen)
+        case .downloading(let real):
+            PacedDownloadFraction(real: real, startedAt: updateChecker.downloadStartedAt) { f in
+                ProgressView(value: f).progressViewStyle(.linear).tint(.razerGreen)
+            }
         case .installing, .restarting:
             ProgressView().progressViewStyle(.linear).tint(.razerGreen)
         case .needsRestart:
@@ -314,6 +327,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     switch shownPane {
                     case .general: generalPage
+                    case .mice: micePage
                     case .privacy: privacyPage
                     case .appearance: appearancePage
                     case .updates: updatesPage
@@ -358,6 +372,15 @@ struct SettingsView: View {
             }
             supportPromptRow
         }
+    }
+
+    private var micePage: some View {
+        MouseLinksPage(store: mouseLinkStore, connected: controller.linkSighting,
+                       onChanged: { keys in
+                           controller.mouseLinksChanged()
+                           onMouseLinksChanged?(keys)
+                       },
+                       hasSettings: mouseLinkHasSettings ?? { MouseLinkStore.hasUserSettings($0) })
     }
 
     @ViewBuilder private var privacyPage: some View {
@@ -671,7 +694,13 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Version \(updateChecker.currentVersion)")
                     .font(.system(size: 13, weight: .medium))
-                sectionNote(checkStatusText)
+                if case .downloading(let real) = updateChecker.phase, !updateChecker.isChecking {
+                    PacedDownloadFraction(real: real, startedAt: updateChecker.downloadStartedAt) { f in
+                        sectionNote("Downloading the update… \(Int(f * 100))%")
+                    }
+                } else {
+                    sectionNote(checkStatusText)
+                }
             }
             Spacer(minLength: 12)
             // An update is available: this page is where the app puts everything about
@@ -693,6 +722,7 @@ struct SettingsView: View {
     private var checkStatusText: String {
         if updateChecker.isChecking { return "Checking…" }
         switch updateChecker.phase {
+        // Drawn paced, by the caller; this is only the fallback.
         case .downloading(let f): return "Downloading the update… \(Int(f * 100))%"
         case .installing: return "Installing the update…"
         case .restarting: return "Restarting into the new version…"

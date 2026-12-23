@@ -198,6 +198,11 @@ struct RazerDeviceInfo {
     /// The polling command, when it is neither the classic one nor polling_rate2
     /// (`pollingCommand(pid:)`). Nil follows `usesPollingRate2`.
     var pollingCommand: PollingCommand? = nil
+    /// True for a mouse on the classic command that also answers the polling_rate2 read. The
+    /// device test then tries a rate above 1000 Hz with it too
+    /// (`DeviceTestSteps.pollingWithFasterCheck`), to find out whether the row can move to
+    /// `usesPollingRate2`. Nothing outside the test sends it.
+    var testsPollingRate2 = false
     /// The highest rate the picker offers. 1000 Hz unless the vendor spec or a report shows
     /// more; only a polling_rate2 mouse can go past it. A top that's too high only costs
     /// failed writes: each change is read back, so a rate the mouse can't take shows as a
@@ -382,7 +387,19 @@ enum RazerDevices {
         // Naga Pro it keeps the USB vendor id 0x1532. Battery passed (100%). Every lighting read
         // is refused (0x05), as over its dongle. DPI was skipped for the same trailing bytes as
         // the V4 Pro's. 18000 as on its dongle.
-        .init(pid: 0x0095, name: "Razer Orochi V2 (Bluetooth)", unverified: [.dpi], hasBattery: true, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // Two later reports passed DPI (0.13.0 on 2026-12-17, and 0.14.0 on 2026-12-19): the
+        // next stage was selected, read back and put back, with the trailing bytes zero. On a
+        // mouse whose reply leaves a trailing byte off, as the first report's did, the stages
+        // still aren't written (`DPIStageTable.missesTrailingByte`).
+        .init(pid: 0x0095, name: "Razer Orochi V2 (Bluetooth)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // Orochi V2 over Bluetooth as 0x00E1, on Razer's Bluetooth vendor id 0x068E (three
+        // in-app reports on 0.14.0, 2026-12-19, no credit given). It's the Bluetooth id next to
+        // its newer dongle, 0x00E0, as 0x0095 is next to 0x0094. It advertises as "Orochi V2"
+        // and has Razer's Bluetooth service. Battery passed (100%). Every lighting read is
+        // refused, as over its dongle: no lights. DPI was skipped: its stages carry trailing
+        // bytes and the reply leaves the last one off, so it stays unverified and the app
+        // doesn't write it. 18000 as on its dongle.
+        .init(pid: 0x00E1, name: "Razer Orochi V2 (Bluetooth)", unverified: [.dpi], hasBattery: true, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
         // Basilisk X HyperSpeed over Bluetooth (in-app report on 0.13.0, 2026-12-13, no credit
         // given). The USB vendor id again. Battery passed (58%), every lighting read is refused
         // (0x05), and DPI was skipped for the same trailing bytes (five stages, 800 to 16000).
@@ -517,6 +534,10 @@ enum RazerDevices {
         // light at 0, so the dim couldn't show, and the side strips stayed off through the red.
         // LOGO and SCROLL went to 255 and took the red, and the owner still didn't see it. The
         // test now turns lights that are off on first and reads each zone's effect after the red.
+        // The first 0.14.0 report (2026-12-18, firmware v1.6, slot 1, no Razer software) began
+        // with every light at 38, so nothing needed turning on. The dim showed and the red
+        // didn't, again. The report was trimmed to fit, and the effect read after the red was
+        // dropped with it. Lighting stays hidden.
         .init(pid: 0x0088, name: "Razer Basilisk Ultimate (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its cable (two in-app reports on 0.9.0, firmware v1.3 and v1.8, no credit given):
         // battery (charging), DPI and stages, and polling passed with 0x1f, and every id
@@ -950,6 +971,13 @@ enum RazerDevices {
         // No lighting: every group answers 0x05. The charging read answers 0x05 too: it runs on
         // an AA cell, so it has no cable mode to ask about. 30000 is the vendor spec.
         .init(pid: 0x00B4, name: "Razer Naga V2 HyperSpeed", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // Naga V2 Pro over its dongle (in-app report on 0.14.0, firmware v1.2, 2026-12-20, no
+        // credit given): battery and charging, DPI and stages (400 to 12500), polling, and
+        // lighting all passed with 0x1f. 0xFF and 0x80 time out. LOGO (0x04) and BACKLIGHT
+        // (0x05) dimmed and came back, and a static red on ZERO_LED showed. Its button table
+        // gives the side plate's keys keyboard keys (1 to 0, - and =). Lights and DPI as on its
+        // cable (0x00A7). 30000 is the vendor spec.
+        .init(pid: 0x00A8, name: "Razer Naga V2 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.backlightLed], connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Naga V2 Pro on the cable (in-app report, no credit given): battery, DPI and stages,
         // polling, static color and brightness all passed with 0x1f, and every id answers.
         // LOGO and BACKLIGHT answer brightness (SCROLL and ZERO return 0x03), so the slider
@@ -1016,8 +1044,12 @@ enum RazerDevices {
         // and stages passed. No battery and no lighting. Like the Basilisk V4 models
         // it refuses the classic polling command (0x05) and answers polling_rate2 (`00 08`,
         // 1000 Hz), which it now gets. 30000 is the vendor spec.
-        // 8000 Hz is the vendor spec. Its read answered 1000 Hz; no report has set more.
+        // 8000 Hz is the vendor spec. The first reads answered 1000 Hz.
         // A third report (0.10.0, 2026-11-22) passed polling_rate2: 1000 Hz to 500 Hz and back.
+        // A fourth (0.13.0, firmware v1.2, 2026-12-18) started at 8000 Hz (`00 01`). It was
+        // sent 500 Hz and read back 4000 Hz (`00 02`). Writing 8000 Hz back read back 8000 Hz.
+        // One report can't tell whether the mouse refused 500 Hz from 8000 or answered too
+        // soon. Polling stays verified on the earlier passes.
         .init(pid: 0x00B2, name: "Razer DeathAdder V3", unverified: [], hasBattery: false, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000, notOnMouse: [.battery, .lighting]),
         // DeathAdder V2 X HyperSpeed over its dongle (in-app report on firmware v1.2, no credit
         // given): battery, DPI and stages, and polling passed. It runs on an AA cell,
@@ -1033,14 +1065,15 @@ enum RazerDevices {
         // answers. No lighting: every group answers 0x05. The polling_rate2 read answered
         // `00 04`, 2000 Hz, while the classic one read 1000 Hz and set 500 Hz and back. OpenRazer
         // drives this mouse with polling_rate2, which reaches 8000 Hz, but no report has
-        // written it, so the row keeps the classic command that passed for now. 45000 is as
-        // high as the app writes; it took a 45000 write.
-        .init(pid: 0x00BE, name: "Razer DeathAdder V4 Pro (Wired)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
+        // written it, so the row keeps the classic command that passed for now, and the device
+        // test tries the newer one on both links (`testsPollingRate2`; an owner asked for 8000
+        // Hz on 2026-12-18). 45000 is as high as the app writes; it took a 45000 write.
+        .init(pid: 0x00BE, name: "Razer DeathAdder V4 Pro (Wired)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, testsPollingRate2: true, notOnMouse: [.lighting]),
         // Its dongle (in-app report on 0.9.0, firmware v1.20, no credit given): battery, DPI
         // and stages, and the classic polling command passed with 0x1f (0x08 answers too; 0x3f,
         // 0xFF and 0x80 don't). The polling_rate2 read answered `00 08`, 1000 Hz. It has no
         // lighting: every LED reads brightness 0 and an empty effect, and nothing lit up.
-        .init(pid: 0x00BF, name: "Razer DeathAdder V4 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
+        .init(pid: 0x00BF, name: "Razer DeathAdder V4 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, testsPollingRate2: true, notOnMouse: [.lighting]),
         // Viper V3 Pro over its dongle (in-app report on firmware v1.12, no credit given):
         // battery, DPI and stages, and polling passed. No lighting. 35000 is the
         // vendor spec. Its cable has no row yet.
@@ -1537,6 +1570,7 @@ enum RazerDevices {
     static func ignoresPollingWrites(pid: Int) -> Bool { info(pid: pid)?.ignoresPollingWrites ?? false }
     static func verifiesBrightnessWrite(pid: Int) -> Bool { info(pid: pid)?.verifiesBrightnessWrite ?? false }
     static func usesPollingRate2(pid: Int) -> Bool { info(pid: pid)?.usesPollingRate2 ?? false }
+    static func testsPollingRate2(pid: Int) -> Bool { info(pid: pid)?.testsPollingRate2 ?? false }
     static func maxPollingRate(pid: Int) -> Int { info(pid: pid)?.maxPollingRate ?? 1000 }
     /// The polling command a mouse takes: the row's own, else polling_rate2 or the classic one.
     static func pollingCommand(pid: Int?) -> PollingCommand {

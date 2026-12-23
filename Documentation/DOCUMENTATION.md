@@ -153,7 +153,8 @@ interface). Razer's control protocol lives in a separate **vendor GATT service**
 (`52401523-F97C-7F90-0E7F-6C6F4E36DB1C`), reverse-engineered by @ungrav in #32 and confirmed
 on the Cobra HyperSpeed (Bluetooth PID `0x00DC`, vendor `0x068E`). The Naga Pro (`0x0092`),
 Orochi V2 (`0x0095`) and Basilisk X HyperSpeed (`0x0082`) keep the USB vendor id `0x1532` on
-Bluetooth, so either counts (`BLEProtocol.razerVendorIds`).
+Bluetooth, so either counts (`BLEProtocol.razerVendorIds`). The Orochi V2's newer Bluetooth
+id, `0x00E1`, uses `0x068E`.
 
 - **Framing.** A request is a header `[id, payloadLength, 0, 0, class, command, arg, arg]`
  written to `…1524`, then the payload in 20-byte writes. The reply arrives as notifications
@@ -499,14 +500,21 @@ buttons are handled onboard and never reach macOS.
  of the tap and is cleared when Accessibility goes. The DPI button's F20 (`bridgeKeyIsDown`,
  `handleDpiBridge`) follows the same rule, its key repeats too: a fresh press starts over, and
  the flag survives a reinstall that still asks for the keys (`tapReplaced`). A tap without
- them never sees the release, so there it is dropped.
+ them never sees the release, so there it is dropped. Side buttons that type keys (§6.3.4)
+ follow the F20 rule: their swallowed presses are forgotten when the tap loses the keys, so
+ if the side buttons stop asking for keys mid-press, the release reaches the app on its own.
+ An up without its down is harmless there. A down without its up never happens.
 - **Tap mask** (`ButtonRemapper.eventMask(keyboard:gestures:privateKeyGesture:)`, the wanted one
  in `wantedEventMask`): always `otherMouseDown/Up`; `otherMouseDragged` only while a mapped
  button is a gesture, since drags come at the mouse's polling rate and a tap that doesn't ask
- for them never sees them; key down/up only for the DPI button's F20 bridge; `mouseMoved` only
+ for them never sees them; key down/up only for the DPI button's F20 bridge and for side
+ buttons that type keys while their listener runs (§6.3.4); `mouseMoved` only
  while the DPI button of a mouse with private keys is a gesture (§6.3.3), never with keys. A change in what is wanted
  reinstalls the tap (`installTapIfNeeded`). If macOS refuses the tap with keys, it falls back
- to the same mask without them (`keyboardEventsMask`), so gestures keep their drags.
+ to the same mask without them (`keyboardEventsMask`), so gestures keep their drags, and the
+ side buttons say they can't work (`keyboardTapRefused`). With keys in the mask, `handle`
+ reads a key event's code and nothing else: F20 goes to the bridge, the connected mouse's side
+ keys to `handleSideKey`, and every other key through at once, unread.
 - Mappings persist to UserDefaults. Needs **Accessibility** permission (banner + Open
  Settings / Re-check in the UI).
 - Available both inline (popover buttons page) and as a standalone window
@@ -1077,6 +1085,62 @@ Cobra's dongle (`0x00DB`) MacRazer only ever reads the device mode and puts norm
  swipe), `BLEProtocolTests` (device mode, `nextStage`, the trace's reads) and
  `GestureDebugTraceTests`. No test touches a real mouse.
 
+### 6.3.4 Side buttons that type keys, `ButtonRemapper.swift` + `SideKey*.swift`
+Experimental, for the Naga V2 HyperSpeed on its dongle (0x00B4) and over Bluetooth (0x00B5), the
+two links of its row in `SideKeys.models` (`RazerDevices.remapsSideKeys`). Its twelve side
+buttons type 1 to 0, minus and equals. The event tap can't tell which device sent a key, so
+MacRazer listens to the mouse's own HID devices too (`SideKeyListener`, without seizing them,
+on its own user interactive queue) and records each side key's edges with their hardware
+timestamps (`SideKeyEdges`). A key down at the tap is the side button's when an unclaimed
+record of the same key lies within 25 ms of the event's own timestamp (`SideKeyMatcher`,
+`EventTimestamp`). Then it is swallowed and the button's action fires once (`apply`, the
+action's saved modifiers only). Anything else goes through untouched. Nothing waits in the tap:
+a press the tap sees before its record types its number, and is counted `late`.
+- Ids: side button n is `100 + n` in the mappings (`SideKeys.id`), saved with the mouse buttons
+ under `buttonMappings-<deviceKey>`. So profiles, the popover's count, the key upgrade
+ (`migratePerDeviceData`) and linked connections (§6.10) carry them as they are. They never
+ join `seenButtons`, the mouse button list, a gesture (`makeGesture`) or the mouse button path
+ of `handle`. A build without this feature shows a saved one as a stray "Button 102" row.
+- The listener runs exactly while the mouse has a row, a side button is mapped to something
+ `apply` carries out, no device test runs and its side buttons part isn't listening (it asks for every button,
+ and over Bluetooth it listens with no test session open, `sideKeysCheckRun`),
+ Accessibility allows a tap, macOS didn't refuse keys, and Input Monitoring reads as granted
+ (`syncSideKeySource`, run from `installTapIfNeeded`). A new link (product and vendor ids)
+ starts it anew. The tap asks for keys only while it runs and remapping isn't paused. While
+ paused (the mouse reads as offline) the listener goes on, so a press of a mapped side button
+ asks for a check (`onPressWhilePaused`), as a mapped mouse button's does, and the mouse coming
+ back online starts a new listener. A start that fails is tried once more two seconds later. A
+ second failure while Input Monitoring reads as granted is `sideKeyInputBlocked`, and the page
+ offers a reopen.
+- Repeats follow their press, and are swallowed only while the mouse still holds the key.
+ Modifiers held on the keyboard play no part in matching and aren't added to the action.
+- Resets: a tap that loses the keys, or that macOS switched off, forgets the swallowed presses
+ (`resetTapState`). After a brief switch off, a side button the mouse still holds keeps its
+ repeats swallowed, and its release goes through, as an app may have seen a key down meanwhile.
+ A start failure belongs to its link: the other link, or another mouse, is tried afresh.
+ A HID device that goes takes its records (`sourceGone`), and the
+ listener's open manager brings the mouse back by itself: a Bluetooth mouse that sleeps and
+ comes back shows up there as its HID devices going and coming. The Mac going to sleep or the
+ session switching away stops the listener and takes the keys out of the tap, and nothing
+ starts one again until it comes back (`sideKeysSuspended`). Waking, unlocking the screen, the session coming
+ back and the mouse coming back online each drop every record and start a new listener once
+ (`restartSideKeys`), try a blocked one afresh, and put back a tap macOS switched off.
+ Notifications only, no timer and no poll.
+- Buttons page: a "Side buttons" section with an Experimental tag, Side 1 to 12, every action
+ but Gesture, and a line when Input Monitoring is missing, not yet applied, or keys were
+ refused. On the dongle it adds that a keyboard paired to the same receiver may have its
+ number keys taken for side buttons. Other Nagas keep the note.
+- Known limits: software that reads the keyboard below the session tap still sees the numbers.
+ Side buttons set to other keys in the mouse aren't seen. A custom key mapping on these keys
+ (`hidutil`) changes their codes. During Secure Input the tap gets no keys, so the numbers are
+ typed and nothing fires.
+- Trace (`GestureDebugLog`, `SIDEKEY` lines): listener started, stopped and why, restarted
+ after a wake or unlock, devices added and removed (link and product id), each matched press
+ (side number, stamp difference, how long after the press the tap ran, which device), copies
+ dropped, late records, and a candidate that passed with no record (only that it happened and
+ whether the mouse held a side key then, never which key). `TAP` lines say when the tap was
+ re-enabled and which mask it got.
+
 ### 6.4 Device test, `DeviceTest*.swift` + the Worker
 The right-click menu's **Help Support This Mouse…** (or **Test This Mouse…** on a verified
 model) runs a guided test and builds a report a maintainer can turn into a registry entry.
@@ -1103,6 +1167,33 @@ model) runs a guided test and builds a report a maintainer can turn into a regis
  over Razer's service (`bluetoothReads`). The report has `connection: bluetooth` and a
  `bluetooth` section. Identify is not on the mouse when there is no Razer service, and fails
  when the probe never saw any services (Bluetooth off or not allowed).
+- Side buttons that type keys (DeviceTestSideKeys.swift, schema 10, the report's `sideKeys`).
+ The first part of the side keypad step, on every link, for a mouse with a side keypad and for
+ any mouse whose button step heard a keyboard key from the mouse itself. It reads only. The
+ person presses each side button once, then Done (or 60 seconds pass). Meanwhile
+ `SideKeyListener` hears the mouse's own HID devices, without seizing them, and a listen-only
+ tap at the head of the session times the same keys as macOS delivers them. The tap may look
+ only at the key codes of `SideKeys.models`, and, for a mouse not in that table, at keys the
+ mouse itself sent during the check.
+ It drops every other key on its key code before reading anything else, and a listed key that
+ didn't come from the mouse is only counted. For a mouse outside the table, a key not listed yet
+ has its code, direction and time held in memory, in case the mouse sends it within 100 ms.
+ It's dropped at the next key or edge after that, or when the check ends. Its keyboard type and app are never read. The step's note tells that
+ person a keyboard sharing the receiver can look like the mouse. A keyboard
+ paired to the same dongle can send its keys under the mouse's product id, so a mouse in the
+ table names only its row's keys and counts the rest, and another mouse's keys are listed by
+ usage, never in the order typed. A link in a row that no report has confirmed yet
+ (`SideKeyModel.unverified`, today the Naga V2 HyperSpeed's dongle) is checked like a mouse
+ outside the table, so its reports can confirm the row. Keys listed by usage stay in the emailed
+ report, but the public copy for a GitHub issue keeps only their counts and timing. `SideKeyTiming` plays both back through
+ `SideKeyMatcher`, so "matched" is what remapping would do. The report holds, per key the mouse
+ sent: copies from a second HID device, how many the tap saw and matched, how often the tap came
+ first, and the spread of stamp and arrival differences. Also the mouse's keyboard channels, the
+ timebase and how event stamps read, Secure Input, other inputs the mouse sent, and apps that
+ posted the keys. The keypad memory part (seize, then a stand-in key in the mouse) stays behind
+ its own button, USB only. `SideKeys.models` is the one table of mice whose side buttons are
+ read as side buttons: a model joins with one row, after a report shows every key heard and
+ matched with a small spread.
 - The intro follows the registry row for the connected link (`DeviceTestModel.Support`). Fully
  supported: no test needed, with Test anyway for after a firmware update. Partly supported:
  what works, what still needs testing, and **Test what's missing**, which runs Identify and
@@ -1235,6 +1326,7 @@ come from GitHub Releases.
  off, §6.9), Ask me to help test my mouse (§6.5), and Turn off mouse lights with the display
  (`lightsOffWithDisplay`, **off by default**, hidden for a connected mouse with no brightness
  to set).
+ - **Mice**: the mice MacRazer has seen and how they're linked (§6.10).
  - **Privacy** (only in a build with the Worker): usage stats and deleting what's stored (§6.6).
  - **Appearance**: Theme, Glass effect and Two-column popover (§6.2).
  - **Updates**: Install updates automatically, the version, and Check Now.
@@ -1270,11 +1362,53 @@ hides the setting.
 
 ---
 
+
+### 6.10 Same mouse on another connection, `MouseLinks.swift` + `MouseLinkPrompt.swift` + `MouseLinksPage.swift`
+A mouse's settings live under its device key: its serial number, else its product id
+(`DeviceIdentity`). The product id differs per connection, so a mouse whose serial doesn't
+read on one connection gets another key there, and its settings look gone. The Cobra
+HyperSpeed reports the same serial over Bluetooth as on its dongle, so it keeps one key.
+Two units of one model are a real case, so MacRazer asks rather than guesses.
+
+- **The store.** `MouseLinkStore`, JSON in UserDefaults (`mouseLinks`): each key seen, with
+ its model, connection types, product ids and last seen dates. The links the user made, each
+ with a primary key. The saved "different mouse" answers. It holds serial numbers, so it
+ stays on this Mac: it is never in a device report, usage stats, a crash or issue report or a
+ log (`MouseLinkPrivacyTests`). Only a key that is the mouse's own is recorded as seen: a
+ serial read now or remembered for this link, or the product id when the mouse has no serial
+ (or kept not answering for it). Not a key carried over while a read failed. A Mouse Dock Pro
+ is left out: it answers under its own id for whichever mouse sits on it.
+- **Resolution.** `MouseController.identify` maps the key `DeviceIdentity` chose (`rawKey`)
+ to the linked mouse's primary (`MouseLinkData.resolve`). That is `deviceKey` and
+ `historyKey`, so mappings, profiles, DPI, lighting, battery and charge history and the last
+ battery snapshot all follow at once. Nothing is copied: the other keys' data stays where it
+ was and is theirs again after an unlink. A link or unlink re-resolves the open mouse without
+ a reopen (`mouseLinksChanged`). A saved "different mouse" answer, or a link on the product id
+ key, stops the session key from another link being carried over. A key upgrade from product
+ id to serial moves the key's links and answers with its data (`MouseLinkData.rekey`), when
+ the product id key was the mouse's own or the serial is one its link knew. A linked product id
+ key whose serial reads as an unknown one, settled or not, may be another unit: it leaves the link, its settings
+ stay under it, and the question comes again (`MouseLinkData.keyUpgrade`).
+- **When it asks.** `MouseLinkResolver.decide`: the key isn't linked, wasn't asked about this
+ launch, and another mouse of the same model was seen only on other connections, has settings
+ the user changed (`MouseLinkStore.hasUserSettings`), and has no saved answer with this key.
+ Two candidates give a choice by connection and last seen date.
+- **The window.** `MouseLinkPrompter` shows it when the mouse connects, with
+ `orderFrontRegardless`, so it doesn't take focus. It waits while the screen is locked or
+ asleep, another user has the session, a device test runs, or another MacRazer window, the
+ popover or the menu is open. The unlock, wake and window-closed notifications, and the popover
+ and menu closing, look again. No timer. "Same mouse" links the
+ keys, and asks which settings to keep when both sides have some. "Different mouse" is saved.
+ Closing the window asks again at the next launch.
+- **Settings › Mice.** One row per mouse with its connection chips and last seen dates,
+ "Linked by you" or "Matched by serial number", Unlink, Link (same model, no connection in
+ common), and Forget answer. Read from the store when shown and after each change.
+
 ## 7. Permissions & code signing
 
 | Permission | Why | How |
 |---|---|---|
-| **Input Monitoring** | Razer mice enumerate as keyboard/mouse HID; macOS gates opening them. Also how the DPI button is seen: its F20 through the tap (Basilisk V3 X) and its private keys in driver mode (Cobra, `DpiPrivateKeyWatcher`, §6.3.3). Granted while the app runs, it took effect only once the app was reopened (macOS 26.3), which the Buttons page asks for and offers. | Requested at launch via `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)`; in-app banner + settings link. Also asked once a run, the first time it is what the DPI button is missing (`ButtonRemapper.askForInputMonitoring`), so macOS lists the app with a switch. |
+| **Input Monitoring** | Razer mice enumerate as keyboard/mouse HID; macOS gates opening them. Also how the DPI button is seen: its F20 through the tap (Basilisk V3 X) and its private keys in driver mode (Cobra, `DpiPrivateKeyWatcher`, §6.3.3). And how side buttons that type keys are told from the keyboard (Naga V2 HyperSpeed, `SideKeyListener`, §6.3.4), Bluetooth included: the setup window counts a Bluetooth mouse as needing no Input Monitoring only while none of its side buttons is mapped (`PermissionsModel.requiredGranted`). Granted while the app runs, it took effect only once the app was reopened (macOS 26.3), which the Buttons page asks for and offers. | Requested at launch via `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)`; in-app banner + settings link. Also asked once a run, the first time it is what the DPI button is missing (`ButtonRemapper.askForInputMonitoring`), so macOS lists the app with a switch. |
 | **Accessibility** | The `CGEvent` tap for button remapping, gestures and scroll reversal. A DPI button action on the Cobra needs it together with Input Monitoring. | `AXIsProcessTrustedWithOptions`; Open Settings / Re-check in the relevant controls. |
 
 **Signing matters for permissions.** TCC binds a grant to the app's code identity. The
@@ -1347,6 +1481,8 @@ swift run MacRazer render-remap gesture out.png # the gesture editor
 swift run MacRazer render-about [notes] out.png
 swift run MacRazer render-remap out.png
 swift run MacRazer render-support-prompt [noaccess] out.png # the support prompt window
+swift run MacRazer render-mouse-link [many|keep] out.png   # "Is this the same mouse?"
+swift run MacRazer render-settings mice out.png           # Settings › Mice, with made-up mice
 swift run MacRazer render-settings out.png
 swift run MacRazer render-updated [nonotes] out.png # the window after an update
 swift run MacRazer render-usage-consent out.png
@@ -1387,12 +1523,12 @@ that path draws the content but needs an explicit size, since there is no window
 | `RazerDevices.swift` | PID to {name, supported, hasBattery} registry; `dpiButtonPrivateKeys` marks a mouse whose DPI button reports private keys in driver mode (the Cobra HyperSpeed, over Bluetooth and on its cable). |
 | `DpiPrivateKeys.swift` | The DPI button's private keys (`DpiButtonPrivateKeys`), report 4 (`PrivateKeyReport`), `PrivateKeyTracker`, the mouse's notifications in report 5 (`MouseNotice`, `MouseNoticeReport`), `DpiPrivateKeyWatcher`, and `PrivateKeyInterface`, which HID device carries the keys over Bluetooth or on a cable. |
 | `DpiDriverMode.swift` | `DpiDriverModeState`, `DpiDriverModeNeed` and the pure `DpiDriverModeBook`: when driver mode is wanted, engaged, re-checked (also as the mouse settles and on its notifications), retried and given back; `DeviceModeLink` and `DeviceModeChange`, the read and write one connection needs, Bluetooth or USB. |
-| `GestureDebugLog.swift` | The hidden `gestureDebugLog` trace: holds, pointer deltas, the dock swipe method, F20, HID reports (never typed keys), GATT, read-only probes, device mode and private keys, in `~/Library/Logs/MacRazer/gesture.log`. |
+| `GestureDebugLog.swift` | The hidden `gestureDebugLog` trace: holds, pointer deltas, the dock swipe method, F20, side button matches and the listener's life (never which key was typed), HID reports (never typed keys), GATT, read-only probes, device mode and private keys, in `~/Library/Logs/MacRazer/gesture.log`. |
 | `BatteryHistory.swift` | Sample log + learned discharge rate + time estimate. |
 | `PopoverView.swift` | Main popover UI + page navigation. |
 | `PopoverTheme.swift` | Settings › Appearance: theme, glass, the resolved look, the popover and window backdrops. |
 | `ColorPickerPage.swift` | Inline hue/sat colour wheel page + shared `BackButton`. |
-| `ButtonRemapper.swift` | CGEvent tap, action model (`RemapAction`, `GestureBindings`, `GestureSlot`), presets, `LaunchpadApp`, gesture holds, the DPI button (F20 on the Basilisk V3 X, private keys and driver mode on the Cobra), persistence, Accessibility. |
+| `ButtonRemapper.swift` | CGEvent tap, action model (`RemapAction`, `GestureBindings`, `GestureSlot`), presets, `LaunchpadApp`, gesture holds, the DPI button (F20 on the Basilisk V3 X, private keys and driver mode on the Cobra), side buttons that type keys (§6.3.4), persistence, Accessibility. |
 | `GestureRecognizer.swift` | `GestureDirection` and the pure `GestureRecognizer`: the net movement of one hold to at most one swipe. |
 | `DockSwipe.swift` | The trackpad's dock swipe from a mouse: the event format (`DockSwipe`), `SystemSwipe` and `SystemSwipeSlots`, the pure `DockSwipeTracker`, `DockSwipeOutput` and `DockSwipePoster`, `DockGestures` (the trackpad gesture settings the Dock goes by for Mission Control, App Exposé and the Spaces, and Natural scrolling). Mission Control, App Exposé and Spaces follow the pointer in a gesture: CGEvent fields on macOS 26 and earlier, an attached IOHIDEvent on macOS 27 and later. |
 | `RemapView.swift` | Button-config UI (inline + window), the shared action menu, gesture editor, DPI button section, key recorder. |
@@ -1405,10 +1541,19 @@ that path draws the content but needs an explicit size, since there is no window
 | `DeviceReportOutput.swift` | Copy, GitHub issue, size fitting and text limits for reports. |
 | `DeviceReportSender.swift` | Send: posts a report to the Worker. |
 | `SupportPrompt.swift` | When to ask for a device test, and the per-model records. |
+| `MouseLinks.swift` | Which device keys are one mouse: the store, the resolver, the Settings rows. |
+| `MouseLinkPrompt.swift` | "Is this the same mouse?": when to show it, and its window. |
+| `MouseLinksPage.swift` | Settings › Mice. |
 | `SupportPromptView.swift` | The support prompt window and its controller. |
 | `UsageStats.swift` | Opt-in usage stats: the ID, when to ping, Delete My Data. |
 | `UsageStatsView.swift` | The consent window, the Updated window's card, the shared summary. |
 | `ButtonCapture.swift` | Listens to the Razer device's buttons during the test. |
+| `DeviceTestSideKeys.swift` | The device test's side buttons part: its report, its recorder and its listen-only tap. |
+| `SideKeys.swift` | The table of mice whose side buttons type keys (`SideKeyModel`), side button ids, and keyboard usages to key codes. |
+| `SideKeyMatcher.swift` | Tells a side button's key from the keyboard's by hardware timestamp (`SideKeyMatcher`), and the locked buffer shared by the listener and a tap (`SideKeyEdges`). |
+| `SideKeyListener.swift` | Listens to a mouse's own HID devices for keys with their timestamps, on a queue of its own (`SideKeySource`). |
+| `SideKeyTiming.swift` | Turns the side buttons part's edges and tap events into the report. |
+| `MachTime.swift` | Mach ticks to nanoseconds, and how a key event's timestamp reads (`EventTimestamp`). |
 | `BatteryPollStateMachine.swift` | Poll cadence, offline debounce, reconnect and charging checks. |
 | `HIDInputWatcher.swift` | Polls at once when the mouse sends input after sleeping. |
 | `DischargeCurveModel.swift` | Learned time at each battery percent. |

@@ -62,9 +62,27 @@ enum DeviceIdentity {
     /// failed read on a reconnect is not a new mouse). Then the serial last seen on this link,
     /// ahead of a session key from another link, which may be another mouse. That session key
     /// still beats the PID: it is often the same mouse, moved from its dongle to its cable.
+    ///
+    /// `preferPID` turns the carry-over from another link off: the user said that link's mouse is
+    /// a different one, or linked this link's product id key to a mouse (`MouseLinkData`).
     static func key(probed: String?, sessionKey: String?, sessionIsThisLink: Bool, remembered: String?,
-                    pidKey: String) -> String {
-        probed ?? (sessionIsThisLink ? sessionKey : nil) ?? remembered ?? sessionKey ?? pidKey
+                    pidKey: String, preferPID: Bool = false) -> String {
+        choose(probed: probed, sessionKey: sessionKey, sessionIsThisLink: sessionIsThisLink,
+               remembered: remembered, pidKey: pidKey, preferPID: preferPID).key
+    }
+
+    /// Where `key(...)` found its answer.
+    enum Source: Equatable {
+        case probed, sessionThisLink, remembered, sessionOtherLink, pid
+    }
+
+    static func choose(probed: String?, sessionKey: String?, sessionIsThisLink: Bool, remembered: String?,
+                       pidKey: String, preferPID: Bool = false) -> (key: String, source: Source) {
+        if let probed { return (probed, .probed) }
+        if sessionIsThisLink, let sessionKey { return (sessionKey, .sessionThisLink) }
+        if let remembered { return (remembered, .remembered) }
+        if !preferPID, let sessionKey { return (sessionKey, .sessionOtherLink) }
+        return (pidKey, .pid)
     }
 
     /// What a serial read found.

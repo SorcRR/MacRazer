@@ -60,7 +60,7 @@ Razer mice that use the same HID protocol family, but those are untested, so tre
   product that is never a mouse is not taken for one.
 - **Keyboard and mousepad lighting.** Each Razer keyboard or mousepad next to the mouse gets
   its own card in the popover, with its own colour, effect and brightness. Each can also
-  follow the mouse's lighting. Tested on the Cynosa Chroma, Cynosa Lite, DeathStalker V2 Pro TKL,
+  follow the mouse's lighting. The DeathStalker V2 Pro TKL's card shows its battery too. Tested on the Cynosa Chroma, Cynosa Lite, DeathStalker V2 Pro TKL,
   Joro, Ornata V3 and Ornata V3 X keyboards and the Firefly V2, Firefly V2 Pro, Goliathus
   Chroma and Goliathus Chroma Extended mousepads. The Cynosa Chroma Pro, the Huntsman Mini, the Ornata V3's other versions and the
   Goliathus Chroma 3XL use the same commands but are untested. An untested one's card has a
@@ -146,6 +146,7 @@ says so.
 | Razer DeathAdder Elite | DPI, polling, lighting, brightness | anonymous reports |
 | Razer DeathAdder V3 | DPI, DPI stages, polling (1000 Hz and 500 Hz tested; it has no battery or lighting) | anonymous reports |
 | Razer Naga V2 Pro (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous report |
+| Razer Naga V2 Pro (Wireless) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous report |
 | Razer Pro Click V2 (wired + wireless) | Battery, DPI, DPI stages, polling, a static color; effects offered but untested (it has no brightness) | anonymous reports |
 | Razer Pro Click (wired + wireless) | Battery, DPI, DPI stages, polling (it has no lighting) | anonymous reports |
 | Razer Viper | DPI, DPI stages, polling, lighting, brightness (wired only) | anonymous report |
@@ -197,7 +198,7 @@ says so.
 | Razer Naga Pro (Bluetooth) | Battery, DPI; lighting not confirmed yet | Eduard |
 | Razer Naga V3 Pro (Bluetooth) | Battery, DPI; lighting colour reaches only the logo so far | Kartas and anonymous reports |
 | Razer Naga V2 HyperSpeed (Bluetooth) | Battery; DPI not tried yet (it has no lighting) | anonymous report |
-| Razer Orochi V2 (Bluetooth) | Battery; DPI not tried yet (it has no lighting) | anonymous report |
+| Razer Orochi V2 (Bluetooth) | Battery, DPI (it has no lighting) | anonymous reports |
 | Razer Pro Click V2 Vertical Edition (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous report |
 | Razer DeathAdder V2 X HyperSpeed (Bluetooth) | Battery; DPI not tried yet (it has no lighting) | anonymous report |
 | Razer Pro Click V2 Vertical Edition (wired + wireless) | Battery, DPI, DPI stages, polling, a static color, effects (it has no brightness) | [@k6n7frbrtc-hub](https://github.com/k6n7frbrtc-hub), tekumara and anonymous reports |
@@ -347,6 +348,29 @@ moving and the **Click** action runs.
   over Bluetooth or on its USB cable (see [The DPI button](#the-dpi-button)).
 - Like every remap, it works while MacRazer is running and the mouse is connected, and needs
   Accessibility. MacRazer only watches pointer drags while at least one button is a gesture.
+
+### Naga side buttons
+
+Experimental, for the **Naga V2 HyperSpeed** on its dongle and over Bluetooth. Its twelve side
+buttons type 1 to 0, minus and equals. Configure Buttons lists them as Side 1 to Side 12, and
+each can get any action but Gesture. A button left on None types its number as before.
+
+macOS can't tell which device typed a key, so MacRazer also listens to the mouse itself and
+compares the hardware timestamps of the two. A key that came from the side button within a few
+milliseconds is swallowed and runs the action. Every other key goes through untouched, your
+keyboard's included. It needs Accessibility and Input Monitoring.
+
+- **It can miss now and then.** If macOS hands over the key before MacRazer hears it from the
+  mouse, the number is typed and the action doesn't run. MacRazer never holds keys back to wait.
+- **Keys held on the keyboard aren't added.** Hold Shift and press a side button set to "a", and
+  you get "a". Mouse button mappings work the same way.
+- **Side buttons set to other keys in the mouse** (on Windows, say) aren't seen. The device test
+  shows what each button really sends.
+- Password fields hide keys from every app, so a side button types its number there.
+- Games, virtual machines and remote desktop tools that read the keyboard directly still see the
+  numbers.
+- On the dongle it hasn't been tried yet, and a keyboard paired to the same receiver may have its
+  number keys taken for side buttons.
 
 ### The DPI button
 
@@ -527,9 +551,9 @@ control protocol. The **Cobra HyperSpeed and Basilisk V3 X HyperSpeed also work 
 Bluetooth**: battery, DPI stages, brightness, a static lighting colour and the DPI button
 remap. Polling rate, other
 lighting effects, custom DPI values and profiles still need the dongle or a cable. The
-Basilisk V3 Pro, Basilisk V4 HyperSpeed, Basilisk V4 Pro, Naga Pro and Naga V3 Pro have
-battery and DPI stages over Bluetooth so far. The Basilisk V3 Pro 35K, Basilisk X HyperSpeed,
-Cobra Pro, Naga V2 HyperSpeed and Orochi V2 have only the battery. MacRazer asks for
+Basilisk V3 Pro, Basilisk V4 HyperSpeed, Basilisk V4 Pro, Naga Pro, Naga V3 Pro and Orochi
+V2 have battery and DPI stages over Bluetooth so far. The Basilisk V3 Pro 35K, Basilisk X
+HyperSpeed, Cobra Pro and Naga V2 HyperSpeed have only the battery. MacRazer asks for
 Bluetooth access the first time it finds the mouse there.
 
 Other models are a plain pointer over Bluetooth, so MacRazer can't read or change anything.
@@ -602,8 +626,9 @@ The screenshots in this README and on the website come from preview data, no mou
 - **Input Monitoring** is required to send and receive HID reports to the mouse. The app
   requests it on launch; grant it in System Settings > Privacy & Security > Input Monitoring.
   It is also what lets MacRazer see the DPI button's private keys on the Cobra (see
-  [The DPI button](#the-dpi-button)); granted while MacRazer runs, it takes effect once
-  MacRazer is reopened.
+  [The DPI button](#the-dpi-button)), and how it tells the Naga V2 HyperSpeed's side buttons
+  from your keyboard (see [Naga side buttons](#naga-side-buttons)), over Bluetooth too. Granted
+  while MacRazer runs, it takes effect once MacRazer is reopened.
 - **Accessibility** is required for button remapping and scroll reversal (the event tap). The remap screen
   has a button to open the right settings pane.
 

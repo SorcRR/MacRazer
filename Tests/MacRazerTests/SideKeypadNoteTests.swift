@@ -69,4 +69,39 @@ final class SideKeypadNoteTests: XCTestCase {
         XCTAssertFalse(text.contains("\u{2014}"), "no em dash")
         XCTAssertFalse(text.contains("\u{2013}"), "no en dash")
     }
+
+    /// The Naga V2 HyperSpeed on its dongle and over Bluetooth gets the side buttons section
+    /// instead of the note. Every other Naga keeps the note.
+    func testTheNagaV2HyperSpeedGetsItsSideButtonsInstead() {
+        let r = remapper()
+        for pid in [0x00B4, 0x00B5] {
+            r.setActiveDevice("naga-v2-\(pid)", deviceID: pid)
+            XCTAssertTrue(r.hasSideKeypad, "hasSideKeypad is unchanged")
+            XCTAssertTrue(r.remapsSideKeys)
+            XCTAssertEqual(r.sideButtonIDs.count, 12)
+        }
+        r.setActiveDevice("trinity-serial", deviceID: 0x0067)
+        XCTAssertTrue(r.hasSideKeypad)
+        XCTAssertFalse(r.remapsSideKeys, "other Nagas keep the note")
+        let remapped = RazerDevices.known.map(\.pid).filter(RazerDevices.remapsSideKeys(pid:))
+        XCTAssertEqual(Set(remapped), [0x00B4, 0x00B5])
+    }
+
+    func testTheSideButtonsTextIsPlain() {
+        var texts = [RemapView.sideButtonsHelp(unverifiedLink: false), RemapView.sideButtonsHelp(unverifiedLink: true)]
+        for state: ButtonRemapper.SideKeysState in [.needsInputMonitoring, .needsReopen, .keysRefused] {
+            texts.append(RemapView.sideButtonsStatus(state) ?? "")
+        }
+        XCTAssertTrue(texts[0].contains("A button left on None types its number as before."))
+        XCTAssertTrue(texts[1].contains("dongle"))
+        XCTAssertTrue(texts[2].contains("MacRazer needs Input Monitoring to tell the side buttons from your keyboard."))
+        for text in texts {
+            XCTAssertFalse(text.isEmpty)
+            XCTAssertFalse(text.contains("\u{2014}"), "no em dash")
+            XCTAssertFalse(text.contains(";"), "no semicolon")
+        }
+        for state: ButtonRemapper.SideKeysState in [.unavailable, .paused, .idle, .ready] {
+            XCTAssertNil(RemapView.sideButtonsStatus(state))
+        }
+    }
 }

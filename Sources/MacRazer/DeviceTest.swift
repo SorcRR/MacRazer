@@ -13,8 +13,11 @@ import Foundation
 /// that can take over the mouse's buttons (`software`). Keys the person pressed are only here
 /// when they turned on recording them, and then only as key codes (`ButtonsData.keys`). The
 /// DPI button check keeps the mouse's own raw messages, but of a keyboard report only F13 to F20.
+/// The side buttons check (`sideKeys`) names only keys the mouse itself sent, with their
+/// timing. A press of such a key that didn't come from the mouse, the keyboard's most likely, is
+/// a count and never says which key, and no other key on the keyboard is read at all.
 struct DeviceReport: Codable, Equatable {
-    static let currentSchema = 9
+    static let currentSchema = 10
 
     var schemaVersion = DeviceReport.currentSchema
     var appVersion: String
@@ -40,6 +43,9 @@ struct DeviceReport: Codable, Equatable {
     /// What it would take to remap the side keypad, when the person ran that check
     /// (`DeviceTestSteps.writeSideKeypad`). Schema 9.
     var sideKeypad: SideKeypadData?
+    /// Whether the side buttons, where they type keys, can be told from the keyboard, when the
+    /// person ran that part of the side keypad step (DeviceTestSideKeys.swift). Schema 10.
+    var sideKeys: SideKeysData?
     /// Set for a keyboard or mousepad's lighting test (`AccessoryTestModel`), which runs only
     /// Identify and Lighting. Schema 5. Nil for a mouse.
     var accessory: AccessoryData?
@@ -54,7 +60,8 @@ struct DeviceReport: Codable, Equatable {
     /// For a reply. Only ever sent to the maintainer; never put in a GitHub issue.
     var replyEmail: String?
     /// Steps whose per-command evidence was left out to keep the report under the size the
-    /// Worker accepts (`DeviceReportOutput.fitted`). Their outcomes and data are all still here.
+    /// Worker accepts (`DeviceReportOutput.fitted`). Their outcomes and data are all still here,
+    /// and "lighting" may still hold its effect reads.
     var exchangesDropped: [String]?
 
     struct Device: Codable, Equatable {
@@ -1056,6 +1063,36 @@ enum DeviceTestSteps {
         }
         if record.outcome == .passed, !data.restored { record.outcome = .failed }
         record.data = data
+        return record
+    }
+
+    /// `polling`, then one write above 1000 Hz with polling_rate2, for a mouse on the classic
+    /// command that also answers the newer read (`RazerDeviceInfo.testsPollingRate2`). The
+    /// outcome stays the classic command's, which is the one the app sends. What the newer one
+    /// did is in the step's exchanges, which `DeviceReportOutput.fitted` keeps. The rate is
+    /// read before the classic test, which can't name one above 1000 Hz and so can't put it
+    /// back, and it goes back last. The rate is read again after `settle` seconds: a
+    /// DeathAdder V3 answered another rate right after a write.
+    static func pollingWithFasterCheck(_ channel: DeviceProbeChannel, settle: TimeInterval = 0.5) -> DeviceReport.StepRecord<DeviceReport.PollingData> {
+        let before = (try? DeviceProbe.readPollingRate(channel, usesPollingRate2: true).value) ?? 0
+        var record = polling(channel)
+        // No answer, or a rate that can't be written back: leave the newer command alone.
+        guard before != 0 else { return record }
+        // Refused or unanswered, the old rate still goes back below: a write can land without
+        // an answer, and the classic test may have moved the rate itself.
+        _ = try? DeviceProbe.writePollingRate(channel, hz: before == 8000 ? 4000 : 8000, usesPollingRate2: true)
+        Thread.sleep(forTimeInterval: settle)
+        _ = try? DeviceProbe.readPollingRate(channel, usesPollingRate2: true)
+        var restored = (try? DeviceProbe.writePollingRate(channel, hz: before, usesPollingRate2: true))?.confirmed ?? false
+        if !restored {
+            Thread.sleep(forTimeInterval: settle)
+            restored = (try? DeviceProbe.readPollingRate(channel, usesPollingRate2: true).value) == before
+        }
+        if !restored {
+            record.data?.restored = false
+            if record.outcome == .passed { record.outcome = .failed }
+            record.error = [record.error, "The polling rate wasn't put back to \(before) Hz."].compactMap { $0 }.joined(separator: " ")
+        }
         return record
     }
 

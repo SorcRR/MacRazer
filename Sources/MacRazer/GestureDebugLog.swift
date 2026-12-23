@@ -20,7 +20,7 @@ import Foundation
 /// connection, after the reads the connection starts with, a fixed list of vendor reads
 /// (`BLEProtocol.traceProbeKeys`, lines `BLEREAD <key> -> <status, header, payload>`). The
 /// trace itself only reads: it changes nothing on the mouse. It never records what is typed:
-/// keyboards aren't watched, and the mouse's own keyboard report is logged only when the keys
+/// keyboards' own reports aren't watched, and the mouse's own keyboard report is logged only when the keys
 /// in it are F13 to F20 (`GestureDebugReportFilter`). On a cable or dongle, the keyboard
 /// interface of a mouse with private keys is watched for its reports 4 and 5, matched by
 /// Razer's vendor and the mouse's own product id, and any other report there is held to the
@@ -34,6 +34,17 @@ import Foundation
 /// were MacRazer's own DPI change, and a restore dropped because its connection went), the
 /// private keys as they go down and up (`PRIVKEY` lines, `DpiPrivateKeyWatcher`), and the
 /// stages a short press steps to (`DPI cycle`).
+///
+/// For side buttons that type keys, `SideKeyListener` writes `SIDEKEY` lines when it starts and
+/// stops and when one of the mouse's HID devices comes or goes, with the link and product id.
+/// The remapper (`ButtonRemapper.handleSideKey`) adds why its listener started, stopped or
+/// restarted (a wake, an unlock), and one line per matched side press: the side button's number,
+/// how far apart the two timestamps were, how long after the press the tap ran, and which of the
+/// mouse's devices sent it; copies dropped and records that came after the tap. A key the tap let
+/// through is noted only as having happened, with whether the mouse held a side key then. Since
+/// the tap asks for keys for this, it sees what the keyboard types, but it reads only the key
+/// code, and nothing typed is written here: never which key, never a key that isn't one of the
+/// mouse's own. `TAP` lines say when the tap was turned back on and which mask it got.
 ///
 /// To turn it off:
 ///

@@ -67,6 +67,21 @@ which refuses a draft still carrying the `TODO:` placeholder or with no summary 
 first heading — either one would end up as the release's first paragraph, which is exactly
 what the app shows.
 
+#### What goes in it
+
+The body is for people who use MacRazer, not for contributors. Go through the changelog
+section and keep each entry as its own line only if a user would notice it or care: a new
+mouse, a new feature, a bug fix someone actually ran into, anything they have to do.
+
+Fold the rest into one general line each, at the end of its section:
+
+- small visual and behaviour polish (a smoother progress bar, bigger or recoloured buttons, a
+  wider window) becomes "Small design tweaks"
+- minor fixes nobody reported becomes "Various bug fixes"
+- internal work (refactors, tests, CI, logging) is left out
+
+Credit stays per person even when their change is folded in.
+
 ## The most valuable contribution: device profiles
 Detection and naming already work for **any** Razer mouse, via the USB product string. What
 has to be verified per model is the **control protocol**. Four models have been checked on
