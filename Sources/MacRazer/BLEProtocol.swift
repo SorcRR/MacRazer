@@ -158,6 +158,9 @@ enum BLEProtocol {
         private(set) var header: [UInt8]?
         private(set) var payload: [UInt8] = []
         private(set) var replacedStatuses: [UInt8] = []
+        /// Another program's header came where the end of the payload belongs (`strayHeader`).
+        private(set) var mixedUp = false
+        private var last: [UInt8] = []
 
         init(id: UInt8) { self.id = id }
 
@@ -165,8 +168,8 @@ enum BLEProtocol {
         var declaredLength: Int {
             header.map { Int($0[1]) | Int($0[2]) << 8 | Int($0[3]) << 16 } ?? 0
         }
-        var isComplete: Bool { header != nil && payload.count >= declaredLength }
-        var isSuccess: Bool { isComplete && status == Status.ok.rawValue }
+        var isComplete: Bool { header != nil && (mixedUp || payload.count >= declaredLength) }
+        var isSuccess: Bool { isComplete && !mixedUp && status == Status.ok.rawValue }
 
         /// Whether the frame belongs to this reply. A frame that doesn't (another id before
         /// the header, anything after a successful reply) is the caller's to report.
@@ -179,10 +182,18 @@ enum BLEProtocol {
                 if let status { replacedStatuses.append(status) }
                 header = bytes
                 payload = []
+                mixedUp = false
+                last = bytes
                 return true
             }
             guard !isComplete else { return false }
-            payload += bytes
+            let stray = BLEProtocol.strayHeader(bytes, after: last, remaining: declaredLength - payload.count)
+            last = bytes
+            switch stray {
+            case .no: payload += bytes
+            case .skip: return false
+            case .giveUp: mixedUp = true
+            }
             return true
         }
     }
@@ -455,6 +466,32 @@ enum BLEProtocol {
         return label + key
     }
 
+    /// What to do with a frame that came where payload was expected.
+    enum StrayHeader { case no, skip, giveUp }
+
+    /// Whether a frame that came after our header is another program's reply header, not our
+    /// payload. Every program subscribed to the mouse gets every reply, so with Razer's own app
+    /// running, its replies arrive here too. In a Naga V2 Pro's report (0x00A9, 0.14.0,
+    /// 2026-12-24) headers with no payload and status 01, `19 00 00 00 00 00 00 01`, sat where
+    /// payload belonged. 01 is "busy" over USB, so these are probably requests the mouse turned
+    /// away while it answered ours.
+    ///
+    /// Our own payload can look the same. That mouse sends 20-byte frames and leaves the bytes
+    /// it doesn't use as they were in its last frame: after the header `0c 01 00 00 00 00 00 02`
+    /// a payload of 04 came as `04 01 00 00 00 00 00 02`. So when the payload ends within the
+    /// first eight bytes, the rest are compared with the last frame's, and only a frame that
+    /// differs there is a stray. After one, a payload would carry the stray's bytes and look
+    /// like a second stray, so the reply is given up (`giveUp`) and the request can be sent
+    /// again. With eight bytes or more still to come, the stray is just left out (`skip`).
+    ///
+    /// Only status 01 without a payload is looked for. A header like our own (same length and
+    /// status) can't be told from a payload with leftovers.
+    static func strayHeader(_ frame: [UInt8], after last: [UInt8], remaining: Int) -> StrayHeader {
+        guard frame.count >= 8, frame[1..<7].allSatisfy({ $0 == 0 }), frame[7] == RazerStatus.busy.rawValue else { return .no }
+        if remaining >= 8 { return .skip }
+        return last.count >= 8 && last[remaining..<8] == frame[remaining..<8] ? .no : .giveUp
+    }
+
     /// Collects the notifications that answer one request: a header frame
     /// `[id, length, 0, 0, 0, 0, 0, status]` whose id matches, then continuation frames
     /// until `length` payload bytes have arrived.
@@ -462,16 +499,20 @@ enum BLEProtocol {
     /// Frames before the matching header are ignored. The mouse sends an unsolicited
     /// `01 … 03` frame when notifications are first enabled, and a reply to an earlier
     /// request that timed out can still be in flight; neither carries this request's id.
+    /// After the header, one for another program can still come in between (`strayHeader`).
     struct Assembler {
         let id: UInt8
         private(set) var status: UInt8?
         private var expected = 0
         private(set) var payload = Data()
+        private var mixedUp = false
+        private var last: [UInt8] = []
 
         init(id: UInt8) { self.id = id }
 
-        /// The reply is complete: header seen and every payload byte collected.
-        var isComplete: Bool { status != nil && payload.count >= expected }
+        /// Nothing more is waited for: header seen and every payload byte collected, or the
+        /// payload can't be told from another program's reply, which `result` throws for.
+        var isComplete: Bool { status != nil && (mixedUp || payload.count >= expected) }
 
         /// Returns whether the frame was taken as this reply's header or payload, so the
         /// gesture trace can report the ones that weren't.
@@ -482,16 +523,24 @@ enum BLEProtocol {
                 guard bytes.count >= 8, bytes[0] == id else { return false }
                 status = bytes[7]
                 expected = Int(bytes[1])
+                last = bytes
                 return true
             }
             guard !isComplete else { return false }
-            payload.append(contentsOf: bytes.prefix(expected - payload.count))
+            let stray = BLEProtocol.strayHeader(bytes, after: last, remaining: expected - payload.count)
+            last = bytes
+            switch stray {
+            case .no: payload.append(contentsOf: bytes.prefix(expected - payload.count))
+            case .skip: return false
+            case .giveUp: mixedUp = true
+            }
             return true
         }
 
         /// The finished payload, or the error the status byte stands for.
         func result() throws -> Data {
             guard let status, isComplete else { throw HIDDevice.HIDError.timeout }
+            guard !mixedUp else { throw HIDDevice.HIDError.commandFailed }
             switch Status(rawValue: status) {
             case .ok: return payload
             case .notSupported: throw HIDDevice.HIDError.notSupported

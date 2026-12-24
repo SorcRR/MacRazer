@@ -67,6 +67,10 @@ expect rough edges until 1.0.
   HyperSpeed, forget their colour when they sleep and wake up in Razer's colour cycle, while
   MacRazer still showed the colour you picked. MacRazer now sends your colour again when the
   mouse reconnects over Bluetooth.
+- **Fewer wrong readings over Bluetooth next to Razer's app.** Razer's app and MacRazer both
+  see everything the mouse sends, and MacRazer could take an answer meant for Razer's app as
+  its own. That is likely why a full Naga V2 Pro read 10% in a device test. MacRazer now spots
+  the usual case and asks again.
 
 ## [0.14.0] — 2026-12-18
 

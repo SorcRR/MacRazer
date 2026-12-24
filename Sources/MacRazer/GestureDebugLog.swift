@@ -97,6 +97,7 @@ enum GestureDebugLog {
         var text = timedOut ? "timeout " : ""
         text += String(format: "status=%02x", status)
         if !reply.replacedStatuses.isEmpty { text += " (after \(hex(reply.replacedStatuses)))" }
+        if reply.mixedUp { text += " mixed up with another program's reply" }
         text += " len=\(reply.declaredLength)"
         if reply.payload.count != reply.declaredLength { text += " got=\(reply.payload.count)" }
         text += " hdr=\(hex(header))"
