@@ -44,6 +44,8 @@ expect rough edges until 1.0.
   MacRazer's commands yet, so lighting stays hidden.
 - **Basilisk Mobile over Bluetooth.** Battery passed a Bluetooth test. Changing DPI and
   lighting there waits for a test that tries them.
+- **Pro Click over Bluetooth.** Battery passed a Bluetooth test. Changing DPI there waits for a
+  test that tries it.
 
 ### Changed
 - **The update's progress bar no longer jumps.** On a fast connection the download used to go

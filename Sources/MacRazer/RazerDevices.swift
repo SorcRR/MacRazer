@@ -404,6 +404,13 @@ enum RazerDevices {
         // given). The USB vendor id again. Battery passed (58%), every lighting read is refused
         // (0x05), and DPI was skipped for the same trailing bytes (five stages, 800 to 16000).
         .init(pid: 0x0082, name: "Razer Basilisk X HyperSpeed (Bluetooth)", unverified: [.dpi], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // Pro Click over Bluetooth (in-app report on 0.14.0, 2026-12-23, no credit given). It
+        // advertises as "ProClick", keeps the USB vendor id 0x1532 and has Razer's Bluetooth
+        // service. Battery passed (100%). Every lighting read is refused, as over its dongle and
+        // cable: no lights. DPI was skipped: its stages (five, 800 to 10000) carry trailing bytes
+        // and the reply leaves the last one off, so it stays unverified and the app doesn't write
+        // it. 16000 as on its dongle.
+        .init(pid: 0x0076, name: "Razer Pro Click (Bluetooth)", unverified: [.dpi], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting]),
         // Pro Click V2 Vertical Edition over Bluetooth (in-app report on 0.13.0, 2026-12-17, no
         // credit given). It advertises as "PCV2 Ver" (#35) and has Razer's Bluetooth service.
         // Battery passed (88%), and so did DPI: the next stage was selected, read back and put
