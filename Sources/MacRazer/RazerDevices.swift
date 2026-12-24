@@ -427,6 +427,21 @@ enum RazerDevices {
         // Two later reports (0.14.0, 2026-12-20 and 2026-12-22) passed DPI: another stage was
         // selected, read back and put back, with the trailing bytes zero.
         .init(pid: 0x009D, name: "Razer DeathAdder V2 X HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 14000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // DeathAdder V2 Pro over Bluetooth (in-app report on 0.14.0, 2026-12-24, no credit given).
+        // It advertises as "DA V2 Pro", keeps the USB vendor id 0x1532 and has Razer's Bluetooth
+        // service. Everything passed: battery (36%, the same as the Bluetooth battery service),
+        // DPI (another stage selected, read back and put back) and lighting. Only LOGO answers
+        // brightness, as on its dongle and cable: it dimmed, turned red and came back. 20000 as
+        // on its dongle.
+        .init(pid: 0x008E, name: "Razer DeathAdder V2 Pro (Bluetooth)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Naga V2 Pro over Bluetooth (in-app report on 0.14.0, 2026-12-24, no credit given). It
+        // advertises as "Naga V2 Pro" and has Razer's Bluetooth service. DPI passed: the other
+        // of its two stages was selected, read back and put back. The battery step read 10%
+        // (raw 25) while the Bluetooth battery service said 100%. Razer's own app was running,
+        // and several other reads in the report hold what look like reply headers (ids 26 to
+        // 30), so the 25 is likely one too and battery stays unverified. Lighting was skipped:
+        // the brightness reads made no sense either. 30000 as on its dongle.
+        .init(pid: 0x00A9, name: "Razer Naga V2 Pro (Bluetooth)", unverified: [.battery, .lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Basilisk Mobile over Bluetooth (in-app report on 0.14.0, 2026-12-22, no credit given).
         // It advertises as "BSK MOBILE" and has Razer's Bluetooth service. Battery passed (9%,
         // the same as the Bluetooth battery service). DPI and lighting were skipped, so both stay
@@ -1045,8 +1060,11 @@ enum RazerDevices {
         // charging, so this row follows OpenRazer.
         // Two 0.12.1 reports two minutes apart (firmware v2.51, 2026-12-07, likely one owner, on
         // the cable, slot 1): the first passed lighting, the second saw the dim but not the
-        // red, though every zone acked it. One each way, so lighting stays hidden.
-        .init(pid: 0x00D6, name: "Razer Basilisk V3 Pro 35K Phantom Green Edition (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // red, though every zone acked it. A third (0.14.0, firmware v2.53, 2026-12-24) passed:
+        // LOGO, SCROLL and the underglow dimmed, turned red and came back. Two passes to one,
+        // as on the plain 35K's dongle, so lighting is on. LOGO was at 0 and SCROLL at 255, so
+        // each keeps its own brightness and the slider writes both.
+        .init(pid: 0x00D6, name: "Razer Basilisk V3 Pro 35K Phantom Green Edition (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its dongle (in-app report on 0.12.1, firmware v2.51, 2026-12-07, no credit given):
         // battery, DPI and stages, and polling passed with 0x1f. Neither the dim nor the red
         // showed, but with no row the test dimmed only LOGO and SCROLL and sent the red only to

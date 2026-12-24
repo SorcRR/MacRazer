@@ -51,18 +51,19 @@ final class SupportListDecodeTests: XCTestCase {
 }
 
 final class SupportListOverlayTests: XCTestCase {
-    /// A model whose two rows each still need something a report could confirm, so confirming
-    /// them all ends the ask. Found in the table rather than named, so a report verifying it
-    /// doesn't break the test. A
-    /// Bluetooth row comes first: from there no unlisted cable or dongle is suggested, so
-    /// confirming both rows leaves it nothing to ask.
+    /// The two rows of a model that still need something a report could confirm, any others
+    /// being verified, so confirming both ends the ask. Found in the table rather than named, so
+    /// a report verifying it doesn't break the test. A Bluetooth row comes first: from there no
+    /// unlisted cable or dongle is suggested. Without one, the model needs both of those listed.
     private func modelStillAsking() throws -> [RazerDeviceInfo] {
-        func confirmable(_ row: RazerDeviceInfo) -> Bool { !row.unverified.isEmpty }
-        let models = Dictionary(grouping: RazerDevices.known) { RazerDevices.modelName($0.name) }.values
-        let rows = try XCTUnwrap(models.first { rows in
-            rows.count == 2 && rows.allSatisfy(confirmable) && rows.contains { $0.connection == .wired }
-        }, "no two-link model left with something to confirm on both; pick another case")
-        return rows.sorted { a, _ in a.connection == .bluetooth }
+        let models = Dictionary(grouping: RazerDevices.known) { RazerDevices.model(pid: $0.pid) }.values
+        let asking = models.map { $0.filter { !$0.unverified.isEmpty } }
+        let rows = try XCTUnwrap(asking.first { rows in
+            let links = Set(rows.map(\.connection))
+            return rows.count == 2 && links.count == 2
+                && (links.contains(.bluetooth) || links == [.wired, .wirelessDongle])
+        }, "no model left with something to confirm on two links; pick another case")
+        return rows.sorted { a, b in a.connection == .bluetooth && b.connection != .bluetooth }
     }
 
     /// A row with at least two features to confirm.
@@ -98,8 +99,12 @@ final class SupportListOverlayTests: XCTestCase {
                        [.init(connection: other.connection, missing: other.unverified)])
         XCTAssertTrue(RazerDevices.needsReport(pid: done.pid), "the other link still needs a report")
         XCTAssertFalse(RazerDevices.fullySupported(modelOf: done.pid, on: other.connection))
-        XCTAssertEqual(RazerDevices.rowsAnswered(byReportFrom: other.pid, name: other.name, on: other.connection),
-                       [done.pid])
+        // Every other row of the model is verified, so the report answers them all.
+        let rest = RazerDevices.known.map(\.pid).filter {
+            $0 != other.pid && RazerDevices.model(pid: $0) == RazerDevices.model(pid: done.pid)
+        }
+        XCTAssertTrue(rest.contains(done.pid))
+        XCTAssertEqual(RazerDevices.rowsAnswered(byReportFrom: other.pid, name: other.name, on: other.connection), rest)
     }
 
     func testNarrowingKeepsTheRest() throws {
