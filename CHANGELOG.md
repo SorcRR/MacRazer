@@ -6,6 +6,8 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+## [0.15.0] — 2026-12-24
+
 ### Added
 - **Naga V2 HyperSpeed side buttons, experimental.** Configure Buttons now lists its twelve side
   buttons as Side 1 to Side 12, on the dongle and over Bluetooth. Give each one a shortcut, a
