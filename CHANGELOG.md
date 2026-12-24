@@ -46,6 +46,11 @@ expect rough edges until 1.0.
   lighting there waits for a test that tries them.
 - **Pro Click over Bluetooth.** Battery passed a Bluetooth test. Changing DPI there waits for a
   test that tries it.
+- **DeathAdder V2 Pro over Bluetooth.** Battery, DPI and lighting passed a Bluetooth test.
+- **Naga V2 Pro over Bluetooth.** DPI passed a Bluetooth test. Its battery is shown but not
+  confirmed yet, and lighting waits for a test that tries it.
+- **Basilisk V3 Pro 35K Phantom Green Edition lighting, on its cable.** The colour and the
+  brightness passed a second device test, so the lighting controls are on.
 
 ### Changed
 - **The update's progress bar no longer jumps.** On a fast connection the download used to go

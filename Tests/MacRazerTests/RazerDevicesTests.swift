@@ -516,6 +516,33 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertEqual(RazerDevices.ask(pid: 0x00E9).here, [.lighting])
     }
 
+    /// Its Bluetooth test passed everything there is to test on that link.
+    func testDeathAdderV2ProBluetooth() {
+        XCTAssertEqual(RazerDevices.connection(pid: 0x008E), .bluetooth)
+        XCTAssertEqual(RazerDevices.support(pid: 0x008E), .full)
+        XCTAssertTrue(RazerDevices.hasBattery(pid: 0x008E))
+        XCTAssertTrue(RazerDevices.hasLighting(pid: 0x008E))
+        XCTAssertTrue(RazerDevices.writesDPI(pid: 0x008E))
+        XCTAssertEqual(RazerDevices.confirmedBrightnessLeds(pid: 0x008E), [Razer.logoLed])
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x008E), RazerDevices.maxDPI(pid: 0x007D))
+        XCTAssertEqual(RazerDevices.model(pid: 0x008E), RazerDevices.model(pid: 0x007D), "one mouse")
+        XCTAssertTrue(RazerDevices.isBluetoothModel(vendorID: 0x1532, productID: 0x008E))
+        XCTAssertFalse(RazerDevices.needsReport(pid: 0x008E), "verified on every link")
+    }
+
+    /// Its Bluetooth test passed DPI. The battery it read was wrong and its lights weren't tried.
+    func testNagaV2ProBluetooth() {
+        XCTAssertEqual(RazerDevices.connection(pid: 0x00A9), .bluetooth)
+        XCTAssertEqual(RazerDevices.support(pid: 0x00A9), .partly(works: [.dpi], missing: [.battery, .lighting]))
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00A9))
+        XCTAssertTrue(RazerDevices.writesDPI(pid: 0x00A9))
+        XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00A9), RazerDevices.maxDPI(pid: 0x00A8))
+        XCTAssertEqual(RazerDevices.model(pid: 0x00A9), RazerDevices.model(pid: 0x00A8), "one mouse")
+        XCTAssertTrue(RazerDevices.isBluetoothModel(vendorID: 0x068E, productID: 0x00A9))
+        XCTAssertEqual(RazerDevices.linksToTest(besides: 0x00A8),
+                       [RazerDevices.LinkToTest(connection: .bluetooth, missing: [.battery, .lighting])])
+    }
+
     /// Its Bluetooth test passed battery and DPI. Its one light wasn't tried.
     func testBasiliskV4HyperSpeedBluetooth() {
         XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00EC))
@@ -999,9 +1026,9 @@ final class RazerDevicesTests: XCTestCase {
     /// The Bluetooth Cobra HyperSpeed is the same mouse as the dongle one: same LED for
     /// brightness (verified over BLE: LOGO answers, SCROLL refuses) and same discharge curve.
     func testBluetoothCobraHyperSpeed() {
-        XCTAssertEqual(RazerDevices.bluetoothPIDs, [0x0076, 0x0082, 0x0092, 0x0095, 0x009D, 0x00AC, 0x00B1, 0x00B5, 0x00BA, 0x00C9, 0x00CE, 0x00D5, 0x00DC, 0x00E1, 0x00E4, 0x00E9, 0x00EC])
+        XCTAssertEqual(RazerDevices.bluetoothPIDs, [0x0076, 0x0082, 0x008E, 0x0092, 0x0095, 0x009D, 0x00A9, 0x00AC, 0x00B1, 0x00B5, 0x00BA, 0x00C9, 0x00CE, 0x00D5, 0x00DC, 0x00E1, 0x00E4, 0x00E9, 0x00EC])
         XCTAssertEqual(RazerDevices.bluetoothModelNames, ["Razer Cobra HyperSpeed", "Razer Basilisk V3 X HyperSpeed", "Razer Orochi V2",
-                                                          "Razer DeathAdder V2 X HyperSpeed"],
+                                                          "Razer DeathAdder V2 X HyperSpeed", "Razer DeathAdder V2 Pro"],
                        "user-facing text names the model, not the link")
         XCTAssertEqual(RazerDevices.brightnessLed(pid: 0x00DC), Razer.logoLed)
         XCTAssertEqual(RazerDevices.dischargeCurveModelKey(pid: 0x00DC),
@@ -1123,10 +1150,12 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.hasLighting(pid: 0x005C))
         XCTAssertFalse(RazerDevices.fixedColor(pid: 0x005C), "the red showed")
         XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x005C), [Razer.logoLed, Razer.scrollLed])
-        // Basilisk V3 Pro 35K Phantom Green Edition: OpenRazer's cable id, lighting one pass and one miss.
+        // Basilisk V3 Pro 35K Phantom Green Edition: OpenRazer's cable id, lighting two passes to one miss.
         XCTAssertEqual(RazerDevices.connection(pid: 0x00D6), .wired)
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x00D6), [.lighting])
-        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00D6))
+        XCTAssertEqual(RazerDevices.support(pid: 0x00D6), .full)
+        XCTAssertTrue(RazerDevices.hasLighting(pid: 0x00D6))
+        XCTAssertEqual(RazerDevices.confirmedBrightnessLeds(pid: 0x00D6), RazerDevices.confirmedBrightnessLeds(pid: 0x00CC))
+        XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x00D6), RazerDevices.brightnessLeds(pid: 0x00CC))
     }
 
     /// The reports of 2026-11-23 and 11-24.

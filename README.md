@@ -186,7 +186,8 @@ says so.
 | Razer DeathAdder V2 Mini | DPI, DPI stages, polling, lighting, brightness | anonymous reports |
 | Razer Basilisk V3 Pro 35K (Wireless) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous reports |
 | Razer Basilisk V3 Pro 35K (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous reports |
-| Razer Basilisk V3 Pro 35K Phantom Green Edition (wired + wireless) | Battery, DPI, DPI stages, polling; lighting not confirmed yet | anonymous reports |
+| Razer Basilisk V3 Pro 35K Phantom Green Edition (Wired) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous reports |
+| Razer Basilisk V3 Pro 35K Phantom Green Edition (Wireless) | Battery, DPI, DPI stages, polling; lighting not confirmed yet | anonymous report |
 | Razer Mamba Elite | DPI, DPI stages, polling, lighting, brightness | mikey-vivedia and anonymous reports |
 | Razer Mamba Wireless (wired + wireless) | Battery, DPI, DPI stages, polling, lighting, brightness | anonymous reports |
 | Razer Basilisk Essential | DPI, polling, lighting, brightness; its DPI button keeps its own stages | anonymous reports |
@@ -203,6 +204,8 @@ says so.
 | Razer Orochi V2 (Bluetooth) | Battery, DPI (it has no lighting) | anonymous reports |
 | Razer Pro Click (Bluetooth) | Battery; DPI not tried yet (it has no lighting) | anonymous report |
 | Razer Pro Click V2 Vertical Edition (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous report |
+| Razer DeathAdder V2 Pro (Bluetooth) | Battery, DPI, lighting, brightness | anonymous report |
+| Razer Naga V2 Pro (Bluetooth) | DPI; battery and lighting not confirmed yet | anonymous report |
 | Razer DeathAdder V2 X HyperSpeed (Bluetooth) | Battery, DPI (it has no lighting) | anonymous reports |
 | Razer Pro Click V2 Vertical Edition (wired + wireless) | Battery, DPI, DPI stages, polling, a static color, effects (it has no brightness) | [@k6n7frbrtc-hub](https://github.com/k6n7frbrtc-hub), tekumara and anonymous reports |
 | Razer DeathAdder Essential (2018) | DPI, polling, brightness (its one light is green only) | anonymous report |
@@ -554,9 +557,11 @@ control protocol. The **Cobra HyperSpeed and Basilisk V3 X HyperSpeed also work 
 Bluetooth**: battery, DPI stages, brightness, a static lighting colour and the DPI button
 remap. Polling rate, other
 lighting effects, custom DPI values and profiles still need the dongle or a cable. The
+DeathAdder V2 Pro has battery, DPI stages, brightness and a static colour over Bluetooth. The
 Basilisk V3 Pro, Basilisk V4 HyperSpeed, Basilisk V4 Pro, Naga Pro, Naga V3 Pro and Orochi
 V2 have battery and DPI stages over Bluetooth so far. The Basilisk V3 Pro 35K, Basilisk X
-HyperSpeed, Cobra Pro and Naga V2 HyperSpeed have only the battery. MacRazer asks for
+HyperSpeed, Cobra Pro, Naga V2 HyperSpeed and Pro Click have only the battery. The Naga V2
+Pro has DPI stages, and its battery isn't confirmed yet. MacRazer asks for
 Bluetooth access the first time it finds the mouse there.
 
 Other models are a plain pointer over Bluetooth, so MacRazer can't read or change anything.
