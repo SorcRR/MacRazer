@@ -420,6 +420,7 @@ final class BluetoothDevice: NSObject, RazerTransport, DeviceModeLink, @unchecke
         func payload() throws -> [UInt8] {
             if let error { throw error }
             guard let reply, !timedOut, reply.isComplete else { throw HIDDevice.HIDError.timeout }
+            guard !reply.mixedUp else { throw HIDDevice.HIDError.commandFailed }
             switch BLEProtocol.Status(rawValue: reply.status ?? 0) {
             case .ok: return Array(reply.payload.prefix(reply.declaredLength))
             case .notSupported: throw HIDDevice.HIDError.notSupported

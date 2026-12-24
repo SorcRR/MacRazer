@@ -257,6 +257,67 @@ final class BLEProtocolTests: XCTestCase {
         XCTAssertFalse(a.add(data("05 05 02 03 84 03 84")), "after the reply is complete")
     }
 
+    // MARK: Another program's replies (Naga V2 Pro's report, 2026-12-24)
+
+    /// The report's battery read: 25 was the first byte of a header for another request.
+    func testAStrayHeaderIsNotTheBattery() {
+        for header in ["f0 01 00 00 00 00 00 02", "f0 01 00 00 00 00 00 02 00 02 30 11 30 11 00 00 00 00 00 00"] {
+            XCTAssertThrowsError(try assemble(0xF0, [header, "19 00 00 00 00 00 00 01 00 02 30 11 30 11 00 00 00 00 00 00"])) {
+                guard case HIDDevice.HIDError.commandFailed = $0 else { return XCTFail("retried, not a timeout: \($0)") }
+            }
+        }
+        // A header without padding, and a two-byte payload.
+        XCTAssertThrowsError(try assemble(0xF0, ["f0 01 00 00 00 00 00 02", "19 00 00 00 00 00 00 01"]))
+        XCTAssertThrowsError(try assemble(0xF0, ["f0 02 00 00 00 00 00 02", "19 00 00 00 00 00 00 01"]))
+    }
+
+    /// The payload frame keeps the last frame's bytes past its own, so it looks like a header.
+    func testAPayloadWithLeftoversIsStillThePayload() throws {
+        XCTAssertEqual(try assemble(0x0C, ["0c 01 00 00 00 00 00 02 00 02 30 11 30 11 00 00 00 00 00 00",
+                                           "04 01 00 00 00 00 00 02 00 02 30 11 30 11 00 00 00 00 00 00"]), data("04"))
+        XCTAssertEqual(try assemble(0x30, ["30 02 00 00 00 00 00 02", "2c 01 00 00 00 00 00 02"]), data("2c 01"))
+        XCTAssertEqual(try assemble(0x30, ["30 01 00 00 00 00 00 02", "ff 00 00 00 00 00 00 00"]), data("ff"), "zero padding")
+    }
+
+    /// The report's stage table, with a header in front of it.
+    func testAStrayHeaderIsLeftOutOfALongPayload() throws {
+        let payload = try assemble(0xF5, ["f5 0f 00 00 00 00 00 02 00 02 30 11 30 11 00 00 00 00 00 00",
+                                          "1a 00 00 00 00 00 00 01 00 02 30 11 30 11 00 00 00 00 00 00",
+                                          "02 02 01 3a 20 3a 20 00 00 02 30 11 30 11 00 00 00 00 00 00"])
+        XCTAssertEqual(try BLEProtocol.DPIStageTable(decoding: Array(payload)).values, [8250, 4400])
+    }
+
+    /// The last frame of a long payload is short, and its leftovers are the frame before's.
+    func testAStrayHeaderAtTheEndOfALongPayload() throws {
+        let start = ["30 16 00 00 00 00 00 02", "01 03 01 90 01 90 01 00 00 02 20 03 20 03 00 00 03 40 06 40"]
+        XCTAssertEqual(try assemble(0x30, start + ["06 00 01 90 01 90 01 00 00 02 20 03 20 03 00 00 03 40 06 40"]).count, 22)
+        XCTAssertThrowsError(try assemble(0x30, start + ["1b 00 00 00 00 00 00 01"]))
+    }
+
+    func testTraceAssemblerGivesUpOnAStrayHeader() {
+        var a = BLEProtocol.TraceAssembler(id: 0x30)
+        a.add(data("30 02 00 00 00 00 00 02"))
+        XCTAssertTrue(a.add(data("1c 00 00 00 00 00 00 01")))
+        XCTAssertTrue(a.isComplete)
+        XCTAssertFalse(a.isSuccess)
+        XCTAssertEqual(a.payload, [])
+        XCTAssertThrowsError(try BluetoothDevice.LenientReply(reply: a, timedOut: false, error: nil).payload())
+        // A later answer to the same request still counts.
+        a.add(data("30 02 00 00 00 00 00 02"))
+        a.add(data("03 00"))
+        XCTAssertTrue(a.isSuccess)
+        XCTAssertEqual(a.payload, [0x03, 0x00])
+    }
+
+    func testTheDeviceTestsReplyEndsAtAStrayHeader() {
+        for patient in [false, true] {
+            var reply = ProbeReply(id: 0xF0, patient: patient)
+            XCTAssertEqual(reply.add(data("f0 01 00 00 00 00 00 02")), .more)
+            XCTAssertEqual(reply.add(data("19 00 00 00 00 00 00 01")), patient ? .refused : .done)
+            XCTAssertThrowsError(try reply.result())
+        }
+    }
+
     // MARK: Gesture trace
 
     func testTraceProbesAreTheListedReadsInOrder() {
