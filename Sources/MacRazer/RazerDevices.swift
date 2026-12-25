@@ -306,6 +306,10 @@ enum RazerDevices {
         // build's check didn't try 0x0A, the only brightness this mouse answers.
         // A third (0.13.0, 2026-12-18, no credit given) passed DPI again, 800 to 1600 and back.
         // Lighting was skipped for the same reason.
+        // A 0.15.0 report (2026-12-24, no credit given, Razer software running) dimmed the light on
+        // 0x0A and the owner saw it. The red was skipped, as the mouse ran an effect, so lighting
+        // stays hidden until the colour is seen. DPI was skipped: this time the trailing stage bytes
+        // repeat each stage's DPI (`BLEProtocol.DPIStageTable`).
         .init(pid: 0x00EC, name: "Razer Basilisk V4 HyperSpeed (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Cobra Pro over Bluetooth (Eduard's report on 0.12.1, 2026-12-06). It advertises as
         // "Cobra Pro" and has Razer's Bluetooth service, as the Cobra HyperSpeed does. The
@@ -348,6 +352,10 @@ enum RazerDevices {
         // given) passed DPI: another stage was selected, read back and put back. Kartas saw the
         // red on the logo only, as on the Cobra Pro, so lighting stays hidden. One of the others,
         // on profile slot 4, saw the red but no dim: brightness is written to slot 1.
+        // Three on 0.15.0 (2026-12-24 and 12-25, no credit given) all saw the dim. Two passed DPI, and
+        // the third skipped it over trailing bytes that repeat each stage's DPI. One began on a
+        // static colour and its owner saw the red, but the report doesn't say on which lights, so
+        // lighting stays hidden. The other two ran an effect, so the red was skipped.
         .init(pid: 0x00E9, name: "Razer Naga V3 Pro (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Naga Pro over Bluetooth (in-app report on 0.13.0, 2026-12-12, credit Eduard). It
         // advertises as "Naga Pro" and has Razer's Bluetooth service, but under the USB vendor
@@ -370,6 +378,7 @@ enum RazerDevices {
         // A third (0.13.0, 2026-12-17, no credit given, Razer software running) dimmed LOGO and
         // SCROLL, but the red was skipped again. DPI was skipped this time: the trailing stage
         // bytes read `144, 1`, not zero, a table no write has been seen to pass on.
+        // A fourth (0.15.0, 2026-12-25, no credit given) passed battery (67%) and skipped the rest.
         .init(pid: 0x00E4, name: "Razer Basilisk V4 Pro (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 35000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Basilisk V3 Pro over Bluetooth (in-app report on 0.13.0, 2026-12-16, no credit given).
         // It advertises as "BSK V3 PRO". Battery (100%) and DPI passed: the next stage was
@@ -382,7 +391,12 @@ enum RazerDevices {
         // carry trailing bytes (`BLEProtocol.DPIStageTable`), so it stays unverified and the app
         // doesn't write it. Every lighting read was refused, as over the dongle: no lights. It
         // runs on an AA cell. 30000 as on its dongle.
-        .init(pid: 0x00B5, name: "Razer Naga V2 HyperSpeed (Bluetooth)", unverified: [.dpi], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // Two on 0.15.0 (2026-12-24 and 12-25, no credit given) heard all twelve side buttons and
+        // matched each one. One skipped DPI over trailing bytes that repeat each stage's DPI. The
+        // other passed it, with those bytes zero: another stage was selected, read back and put back.
+        // So DPI is on. A table whose reply leaves a trailing byte off still isn't written
+        // (`DPIStageTable.missesTrailingByte`).
+        .init(pid: 0x00B5, name: "Razer Naga V2 HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
         // Orochi V2 over Bluetooth (in-app report on 0.13.0, 2026-12-12, no credit given). Like the
         // Naga Pro it keeps the USB vendor id 0x1532. Battery passed (100%). Every lighting read
         // is refused (0x05), as over its dongle. DPI was skipped for the same trailing bytes as
@@ -403,7 +417,9 @@ enum RazerDevices {
         // Basilisk X HyperSpeed over Bluetooth (in-app report on 0.13.0, 2026-12-13, no credit
         // given). The USB vendor id again. Battery passed (58%), every lighting read is refused
         // (0x05), and DPI was skipped for the same trailing bytes (five stages, 800 to 16000).
-        .init(pid: 0x0082, name: "Razer Basilisk X HyperSpeed (Bluetooth)", unverified: [.dpi], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // A second report (0.15.0, 2026-12-25, no credit given) passed DPI, with those bytes zero:
+        // another stage was selected, read back and put back. Battery passed again (78%).
+        .init(pid: 0x0082, name: "Razer Basilisk X HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
         // Pro Click over Bluetooth (in-app report on 0.14.0, 2026-12-23, no credit given). It
         // advertises as "ProClick", keeps the USB vendor id 0x1532 and has Razer's Bluetooth
         // service. Battery passed (100%). Every lighting read is refused, as over its dongle and
@@ -567,6 +583,12 @@ enum RazerDevices {
         // with every light at 38, so nothing needed turning on. The dim showed and the red
         // didn't, again. The report was trimmed to fit, and the effect read after the red was
         // dropped with it. Lighting stays hidden.
+        // Four 0.15.0 reports (2026-12-24 and 12-25, slot 1) kept that read. Three failed, two of
+        // them from one mouse: they began on the spectrum effect, one with the lights at 38 and two
+        // with them at 0. The red read back as stored, yet nobody saw it. The fourth (firmware v1.8,
+        // credit Supeeeeeeer) began on a static colour at 255, and its owner saw the dim and the
+        // red. So the dongle may not leave a running effect for a static colour, but that's a guess
+        // from one pass. Lighting stays hidden.
         .init(pid: 0x0088, name: "Razer Basilisk Ultimate (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its cable (two in-app reports on 0.9.0, firmware v1.3 and v1.8, no credit given):
         // battery (charging), DPI and stages, and polling passed with 0x1f, and every id
@@ -833,8 +855,10 @@ enum RazerDevices {
         // k4ton found why (#55, firmware v1.0): this dongle takes its own pair, 00:0E to set and
         // 00:8E to read (`PollingCommand.basiliskV4HyperSpeed`, openrazer/openrazer#2959). On
         // their mouse it read 1000 Hz, set 500 Hz and read 500 back. So the picker is back with
-        // 125, 500 and 1000 Hz. One mouse so far: polling stays unverified, and the test asks.
-        .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [.polling], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, pollingCommand: .basiliskV4HyperSpeed),
+        // 125, 500 and 1000 Hz.
+        // Four 0.15.0 reports from three Macs (2026-12-24, firmware v1.0, slot 1, no credit given)
+        // passed polling with it: 1000 Hz to 500 and back. So polling is verified.
+        .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, pollingCommand: .basiliskV4HyperSpeed),
         // Basilisk V4 Pro over the dongle (in-app report, no credit given): battery, DPI and
         // stages, static color and brightness passed with 0x1f. LOGO and SCROLL answer
         // brightness, ZERO and BACKLIGHT return 0x03. The classic polling command answers
@@ -1150,9 +1174,14 @@ enum RazerDevices {
         // The stage table read fails (0x03), so the popover shows no stages. Lighting failed:
         // every group acks brightness but reads back 0, and neither the dim nor the red showed.
         // Like the Mamba Tournament Edition, OpenRazer drives it with the older standard-matrix
-        // commands, so lighting stays hidden. Its cable mode (0x0044) has no row yet. 16000 is
-        // the vendor spec.
+        // commands, so lighting stays hidden. 16000 is the vendor spec.
         .init(pid: 0x0045, name: "Razer Mamba 2015 (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // The same mouse on its cable (in-app report on 0.15.0, firmware v1.0, 2026-12-25, credit
+        // RobonatZeus; the device calls itself "Razer Mamba", model RC30-013601). As on the dock,
+        // battery (charging), DPI and polling passed with 0x1f, every id answers, and the stage table
+        // read fails (0x03). Lighting failed the same way too: brightness is acked but reads back 0,
+        // and neither the dim nor the red showed. So it stays hidden.
+        .init(pid: 0x0044, name: "Razer Mamba 2015 (Wired)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Mamba Tournament Edition (in-app report on firmware v1.3, no credit given): DPI and
         // polling passed with 0x1f. It's wired only: the battery read answers with zeros. Every
         // LED group answers brightness with 0 and ignores writes, as on the Naga Hex V2:

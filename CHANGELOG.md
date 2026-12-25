@@ -6,6 +6,14 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Added
+- **Mamba 2015 on its cable.** Battery, DPI and polling rate passed a device test. Its lights
+  don't take MacRazer's commands yet, so lighting stays hidden.
+- **Naga V2 HyperSpeed and Basilisk X HyperSpeed DPI over Bluetooth.** DPI passed a Bluetooth
+  test on each, so MacRazer now changes it there.
+- **Basilisk V4 HyperSpeed on its dongle.** The polling rate passed four more device tests, so
+  the mouse is now fully supported there.
+
 ### Changed
 - **Leave a Tip clicks are counted.** The Leave a Tip buttons now open Ko-fi through MacRazer's
   server, which counts which button was clicked and the app version. It's anonymous, like the
