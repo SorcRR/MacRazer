@@ -1076,7 +1076,7 @@ struct DeviceTestView: View {
             case .review where model.sendState == .sent:
                 // The next step the screen asks for comes first.
                 if model.otherLink != nil { RerunButton("Test again", compact: true) { model.testAgain() } }
-                Link(destination: ProjectLinks.tip) {
+                Link(destination: ProjectLinks.tip(from: .deviceTest)) {
                     Label {
                         Text("Leave a tip")
                     } icon: {

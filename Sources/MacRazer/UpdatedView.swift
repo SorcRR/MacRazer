@@ -31,7 +31,7 @@ struct UpdatedView: View {
                 .font(.system(size: 12)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 12) {
-                Link(destination: ProjectLinks.tip) {
+                Link(destination: ProjectLinks.tip(from: .updated)) {
                     Label("Leave a Tip", systemImage: "heart.fill")
                 }
                 .buttonStyle(TipButtonStyle())

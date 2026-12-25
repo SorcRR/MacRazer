@@ -49,6 +49,14 @@ enum ElsewhereLinks {
     static let hiveship = URL(string: "https://hiveship.app/")!
 }
 
+/// The app's Leave a Tip buttons. The Worker knows each by its raw value (`PLACES` in its
+/// tip-clicks.ts) and counts one it doesn't know as "other", so add a new one there too.
+enum TipPlace: String, CaseIterable {
+    case about, holiday, menu, popover, remap, settings, updated
+    case deviceTest = "device-test"
+    case issueReport = "issue-report"
+}
+
 enum ProjectLinks {
     static let repo = URL(string: "https://github.com/SorcRR/MacRazer")!
     /// The homepage, served by Cloudflare from the private Worker repository. GitHub Pages still
@@ -56,6 +64,9 @@ enum ProjectLinks {
     /// older builds' links keep working.
     static let site = URL(string: "https://macrazer.com/")!
     static let tip = URL(string: "https://ko-fi.com/sorcrr")!
+    /// What a Leave a Tip button opens: the Worker, which counts the click and goes on to
+    /// `tip`. In a build without the Worker, `tip` itself.
+    static func tip(from place: TipPlace) -> URL { WorkerEndpoint.tip(from: place, appVersion: AppInfo.version) ?? tip }
     static let developer = URL(string: "https://github.com/SorcRR")!
     /// The homepage's section on usage stats: what's sent, and how to delete it.
     static let privacy = URL(string: "https://macrazer.com/#privacy")!
@@ -164,6 +175,15 @@ enum WorkerEndpoint {
         guard let base else { return nil }
         var components = URLComponents(url: base.appendingPathComponent("v1/download"), resolvingAgainstBaseURL: false)
         components?.setEncodedQuery([URLQueryItem(name: "via", value: "update"), URLQueryItem(name: "tag", value: tag)])
+        return components?.url
+    }
+    /// The link behind a Leave a Tip button. The browser opens it, only on a click; the Worker
+    /// counts the button and the app version, with no ID for the Mac, and redirects to
+    /// `ProjectLinks.tip`.
+    static func tip(from place: TipPlace, appVersion: String?, base: URL? = base) -> URL? {
+        guard let base else { return nil }
+        var components = URLComponents(url: base.appendingPathComponent("v1/tip"), resolvingAgainstBaseURL: false)
+        components?.setEncodedQuery([URLQueryItem(name: "from", value: place.rawValue), URLQueryItem(name: "app", value: appVersion ?? "dev")])
         return components?.url
     }
     /// The Worker's limit on mice per request (`MAX_MICE` in its releases.ts).

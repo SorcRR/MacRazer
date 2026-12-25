@@ -2126,7 +2126,7 @@ struct PopoverView: View {
             Spacer()
             // One quiet icon, never a banner: the popover is where people spend their time,
             // and anything louder here would read as nagging.
-            Link(destination: ProjectLinks.tip) {
+            Link(destination: ProjectLinks.tip(from: .popover)) {
                 Image(systemName: tipHovered ? "heart.fill" : "heart")
                     .font(.system(size: 12.5))
                     .foregroundStyle(tipHovered ? AnyShapeStyle(Color.razerGreenText) : AnyShapeStyle(.secondary))
