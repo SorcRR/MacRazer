@@ -173,8 +173,9 @@ final class SupportListOverlayTests: XCTestCase {
         var posts = 0
         let observer = NotificationCenter.default.addObserver(forName: RazerDevices.supportChanged, object: nil, queue: nil) { _ in posts += 1 }
         defer { NotificationCenter.default.removeObserver(observer) }
-        RazerDevices.applySupportList([0x00EA: []])
-        RazerDevices.applySupportList([0x00EA: []])
+        XCTAssertFalse(RazerDevices.fullySupported(pid: 0x0045), "or the list would change nothing")
+        RazerDevices.applySupportList([0x0045: []])
+        RazerDevices.applySupportList([0x0045: []])
         XCTAssertEqual(posts, 1)
     }
 }

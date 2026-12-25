@@ -92,7 +92,7 @@ final class SupportPromptWordingTests: XCTestCase {
         XCTAssertFalse(card.otherLinksOnly, "the Bluetooth test can confirm them")
         XCTAssertEqual(card.title, "Help finish support for this mouse")
         XCTAssertTrue(card.detail.hasPrefix("DPI, Lighting still need testing"), card.detail)
-        XCTAssertFalse(SupportPromptView.card(pid: 0x00EA).otherLinksOnly, "a USB row still runs its own test")
+        XCTAssertFalse(SupportPromptView.card(pid: 0x0045).otherLinksOnly, "a USB row still runs its own test")
     }
 
     /// Over Bluetooth there's no cable or dongle in to unplug first.
