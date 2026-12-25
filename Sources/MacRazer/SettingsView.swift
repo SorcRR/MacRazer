@@ -195,7 +195,7 @@ struct SettingsView: View {
     }
 
     private var tipButton: some View {
-        Link(destination: ProjectLinks.tip) {
+        Link(destination: ProjectLinks.tip(from: .settings)) {
             HStack(spacing: 7) {
                 Image(systemName: "heart.fill").foregroundStyle(Color(nsColor: .systemPink))
                 Text("Leave a Tip").foregroundStyle(.primary)

@@ -14,6 +14,11 @@ expect rough edges until 1.0.
 - **Basilisk V4 HyperSpeed on its dongle.** The polling rate passed four more device tests, so
   the mouse is now fully supported there.
 
+### Changed
+- **Leave a Tip clicks are counted.** The Leave a Tip buttons now open Ko-fi through MacRazer's
+  server, which counts which button was clicked and the app version. It's anonymous, like the
+  update check, and nothing is sent unless you click.
+
 ## [0.15.0] — 2026-12-24
 
 ### Added

@@ -135,7 +135,7 @@ struct RemapView: View {
                 Text("Your button works. MacRazer is free and built in my spare time, and a tip keeps it going.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Link(destination: ProjectLinks.tip) {
+                Link(destination: ProjectLinks.tip(from: .remap)) {
                     Label("Leave a Tip", systemImage: "heart")
                 }
                 .font(.system(size: 11))

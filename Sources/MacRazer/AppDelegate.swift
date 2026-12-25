@@ -298,7 +298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
                                             send: { try await WorkerSession.shared.data(for: $0) })
         // The season's thank-you and feedback form, in January (`offerHolidayWrapUpIfClear`).
         HolidayWrapUp.shared.configure(base: WorkerEndpoint.base, appVersion: AppInfo.version ?? "",
-                                       contactEmail: ProjectLinks.contactEmail, tip: ProjectLinks.tip,
+                                       contactEmail: ProjectLinks.contactEmail, tip: ProjectLinks.tip(from: .holiday),
                                        send: { try await WorkerSession.shared.data(for: $0) })
         // The "Leave feedback" links in the popover and in Settings.
         HolidayWrapUp.shared.onOpen = { [weak self] in
@@ -1035,7 +1035,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
     @objc private func openPermissions() { present(permissionsWindow) }
     @objc private func openDeviceTest() { present(deviceTestWindow) }
     @objc private func openIssueReport() { present(issueReportWindow) }
-    @objc private func openTip() { NSWorkspace.shared.open(ProjectLinks.tip) }
+    @objc private func openTip() { NSWorkspace.shared.open(ProjectLinks.tip(from: .menu)) }
     @objc private func quit() { NSApplication.shared.terminate(nil) }
 
     // MARK: - Appearance

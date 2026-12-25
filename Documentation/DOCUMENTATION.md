@@ -1294,6 +1294,10 @@ come from GitHub Releases.
  send is silent and retried on the 15-minute tick, at wake and when the network returns. It
  used to ride on the update check, which runs at launch before the mouse is found and then only
  every 3 hours, and missed about half the mice.
+- **Tip clicks.** Every Leave a Tip button opens `ProjectLinks.tip(from:)`: `GET /v1/tip` on the
+ Worker with the button (`TipPlace`) and the app version. It counts the click with a salted daily
+ hash of the IP and redirects to Ko-fi. The browser makes the request, only on a click. A build
+ without the Worker opens Ko-fi directly.
 - **Release notes.** `ReleaseSpan` picks every published release between the running version
  and the new one, so someone skipping versions reads all of them, not only the latest.
  `ReleaseNotes.parse` turns each GitHub body into a summary and sections, and keeps anything it

@@ -173,7 +173,7 @@ struct AboutView: View {
                 Label("Report an Issue", systemImage: "exclamationmark.bubble")
             }
             .buttonStyle(.bordered)
-            Link(destination: ProjectLinks.tip) {
+            Link(destination: ProjectLinks.tip(from: .about)) {
                 Label("Leave a Tip", systemImage: "heart")
             }
             .buttonStyle(.bordered)
