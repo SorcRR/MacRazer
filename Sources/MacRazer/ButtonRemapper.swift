@@ -510,6 +510,8 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     var hasMultiFunctionTrigger: Bool {
         activeKey != "none" && (activeDeviceID.map(RazerDevices.hasMultiFunctionTrigger(pid:)) ?? false)
     }
+    /// That mouse is on Bluetooth, where the note also says what can be set there.
+    var isOnBluetooth: Bool { activeDeviceID.map(RazerDevices.connection(pid:)) == .bluetooth }
     /// The connected mouse has a side keypad that types number keys (`RazerDevices.hasSideKeypad`).
     var hasSideKeypad: Bool {
         activeKey != "none" && (activeDeviceID.map(RazerDevices.hasSideKeypad(pid:)) ?? false)

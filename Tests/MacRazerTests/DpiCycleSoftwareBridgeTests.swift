@@ -100,6 +100,7 @@ final class DpiCycleSoftwareBridgeTests: XCTestCase {
         XCTAssertTrue(remapper.supportsDpiButtonBinding)
         XCTAssertTrue(remapper.supportsDpiPrivateKeys)
         XCTAssertFalse(remapper.hasMultiFunctionTrigger, "the Basilisk's note isn't shown for the Cobra")
+        XCTAssertTrue(remapper.isOnBluetooth)
         remapper.saveDpiSoftwareAction(action)
         XCTAssertEqual(remapper.dpiCycleSoftwareAction, action)
         remapper.confirmDpiBridge(binding: .softwareBridge)
