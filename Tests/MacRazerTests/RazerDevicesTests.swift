@@ -662,18 +662,18 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.hasSideKeypad(pid: 0x0092))
     }
 
-    /// Eduard's read-only Bluetooth test confirmed the battery. DPI and lighting wait for a
-    /// Bluetooth test with its checks. Its dongle has confirmed everything.
+    /// Its Bluetooth tests passed battery and DPI. The colour reached only the logo, so lighting
+    /// waits. Its dongle has confirmed everything.
     func testCobraProBluetooth() {
         XCTAssertEqual(RazerDevices.connection(pid: 0x00B1), .bluetooth)
         XCTAssertTrue(RazerDevices.hasBattery(pid: 0x00B1))
-        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00B1), "hidden until its Bluetooth lighting is checked")
-        XCTAssertEqual(RazerDevices.unverified(pid: 0x00B1), [.dpi, .lighting])
+        XCTAssertFalse(RazerDevices.hasLighting(pid: 0x00B1), "hidden until the colour reaches every light")
+        XCTAssertEqual(RazerDevices.unverified(pid: 0x00B1), [.lighting])
         XCTAssertEqual(RazerDevices.maxDPI(pid: 0x00B1), RazerDevices.maxDPI(pid: 0x00B0))
-        XCTAssertEqual(RazerDevices.support(pid: 0x00B1), .partly(works: [.battery], missing: [.dpi, .lighting]))
-        XCTAssertFalse(RazerDevices.writesDPI(pid: 0x00B1), "nobody has set its DPI over Bluetooth")
-        XCTAssertTrue(RazerDevices.ask(pid: 0x00B1).needsReport, "a Bluetooth test with its checks can confirm both")
-        XCTAssertEqual(RazerDevices.ask(pid: 0x00B1).here, [.dpi, .lighting])
+        XCTAssertEqual(RazerDevices.support(pid: 0x00B1), .partly(works: [.battery, .dpi], missing: [.lighting]))
+        XCTAssertTrue(RazerDevices.writesDPI(pid: 0x00B1))
+        XCTAssertTrue(RazerDevices.ask(pid: 0x00B1).needsReport, "a Bluetooth test can still confirm its lighting")
+        XCTAssertEqual(RazerDevices.ask(pid: 0x00B1).here, [.lighting])
     }
 
     /// Over Bluetooth the battery is confirmed. DPI and lighting wait for a Bluetooth test with
@@ -1084,6 +1084,11 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.supportsDpiButtonBinding(pid: 0x00DC),
                       "the Cobra's DPI button, entry 0x60, seen taking F20 on hardware")
         XCTAssertTrue(RazerDevices.hasMultiFunctionTrigger(pid: 0x00BA))
+        XCTAssertTrue(RazerDevices.hasMultiFunctionTrigger(pid: 0x00B9), "nor does its dongle send the trigger")
+        XCTAssertFalse(RemapView.multiFunctionTriggerExplanation(bluetooth: false).contains("Bluetooth"),
+                       "the dongle's note says nothing of Bluetooth")
+        XCTAssertTrue(RemapView.multiFunctionTriggerExplanation(bluetooth: false).contains("Synapse"),
+                      "it can be remapped once Synapse has set it to a normal button, as the README says")
         XCTAssertFalse(RazerDevices.hasMultiFunctionTrigger(pid: 0x00DC), "the Basilisk's note isn't the Cobra's")
         XCTAssertFalse(RazerDevices.supportsSleepTimeout(pid: 0x00DC))
         XCTAssertFalse(RazerDevices.supportsStageEditing(pid: 0x00DC))

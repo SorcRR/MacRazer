@@ -11,10 +11,15 @@ expect rough edges until 1.0.
   don't take MacRazer's commands yet, so lighting stays hidden.
 - **Naga V2 HyperSpeed and Basilisk X HyperSpeed DPI over Bluetooth.** DPI passed a Bluetooth
   test on each, so MacRazer now changes it there.
+- **Cobra Pro DPI over Bluetooth.** DPI passed a Bluetooth test, so MacRazer now changes it there.
 - **Basilisk V4 HyperSpeed on its dongle.** The polling rate passed four more device tests, so
   the mouse is now fully supported there.
 
 ### Changed
+- **Basilisk V3 X HyperSpeed: the trigger button is explained on the dongle too.** Configure
+  Buttons now says there, as it does over Bluetooth, why the trigger on the side can't be
+  remapped while it's set to Hypershift: the mouse handles it itself, and macOS never sees it.
+  It also says what to change in Razer Synapse on Windows first.
 - **Leave a Tip clicks are counted.** The Leave a Tip buttons now open Ko-fi through MacRazer's
   server, which counts which button was clicked and the app version. It's anonymous, like the
   update check, and nothing is sent unless you click.

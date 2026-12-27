@@ -148,8 +148,9 @@ struct RazerDeviceInfo {
     /// button's entry, so only actions MacRazer carries out are offered beside DPI Cycle. Its
     /// dongle (0x00DB) isn't set: nothing has been tried on it.
     var dpiButtonPrivateKeys: DpiButtonPrivateKeys? = nil
-    /// The Basilisk V3 X's Multi-function (HyperShift) trigger, an onboard modifier its
-    /// Bluetooth firmware doesn't let anything remap. The Buttons page says so.
+    /// The Basilisk V3 X's Multi-function (HyperShift) trigger, an onboard modifier that sends
+    /// macOS nothing while it's set to Hypershift, on its dongle or over Bluetooth. The Buttons
+    /// page says so.
     var hasMultiFunctionTrigger = false
     var supportsSleepTimeout = false
     /// The mouse takes OpenRazer's `device_idle_time` (class 0x07, ids 0x03 / 0x83) over USB:
@@ -310,6 +311,8 @@ enum RazerDevices {
         // 0x0A and the owner saw it. The red was skipped, as the mouse ran an effect, so lighting
         // stays hidden until the colour is seen. DPI was skipped: this time the trailing stage bytes
         // repeat each stage's DPI (`BLEProtocol.DPIStageTable`).
+        // Another (0.15.0, 2026-12-26, no credit given) saw the dim on 0x0A again. The red was
+        // skipped for a running effect, and DPI because the mouse held one stage.
         .init(pid: 0x00EC, name: "Razer Basilisk V4 HyperSpeed (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Cobra Pro over Bluetooth (Eduard's report on 0.12.1, 2026-12-06). It advertises as
         // "Cobra Pro" and has Razer's Bluetooth service, as the Cobra HyperSpeed does. The
@@ -331,7 +334,12 @@ enum RazerDevices {
         // link after Synapse had been on the Mac. The entries read in the Cobra HyperSpeed's
         // layout, so the Buttons page offers the same reset (`SideButtonReset`). The reset's
         // write is untried on this mouse; it's read back after, and only runs when asked.
-        .init(pid: 0x00B1, name: "Razer Cobra Pro (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobraPro, dischargeCurveModelKey: nil, detectsOnboardSideButtonRemaps: true),
+        // A third Bluetooth report (0.15.0, 2026-12-27, no credit given, Razer software running)
+        // held five stages and passed DPI: 800 to 1600, read back and put back, with the trailing
+        // bytes zero. So MacRazer sets its DPI here now. All three lights dimmed, and the red was
+        // skipped as the mouse ran an effect, so lighting still waits. Both side buttons read as
+        // Back and Forward there.
+        .init(pid: 0x00B1, name: "Razer Cobra Pro (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobraPro, dischargeCurveModelKey: nil, detectsOnboardSideButtonRemaps: true),
         // Naga V3 Pro over Bluetooth (in-app report on 0.12.1, 2026-12-10, no credit given). It
         // advertises as "Naga V3 Pro" and has Razer's Bluetooth service. The read-only test
         // passed battery (72%, the same as the Bluetooth battery service), and the DPI stages,
@@ -356,6 +364,10 @@ enum RazerDevices {
         // the third skipped it over trailing bytes that repeat each stage's DPI. One began on a
         // static colour and its owner saw the red, but the report doesn't say on which lights, so
         // lighting stays hidden. The other two ran an effect, so the red was skipped.
+        // Two more on 0.15.0 (2026-12-26 and 12-27, no credit given) passed DPI and saw the dim, and
+        // the red was skipped again. In the later one all twelve side buttons were heard, and each
+        // press matched what macOS saw, with the usages of 1 to 0, - and =. The other heard none in
+        // 7 seconds.
         .init(pid: 0x00E9, name: "Razer Naga V3 Pro (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Naga Pro over Bluetooth (in-app report on 0.13.0, 2026-12-12, credit Eduard). It
         // advertises as "Naga Pro" and has Razer's Bluetooth service, but under the USB vendor
@@ -432,6 +444,8 @@ enum RazerDevices {
         // Battery passed (88%), and so did DPI: the next stage was selected, read back and put
         // back, with the trailing bytes zero. Zones 0x00 and 0x0A answer the effect read, but
         // brightness fails on 0x00 and reads 0 on 0x0A, so nothing was dimmed or turned red.
+        // A second report (0.15.0, 2026-12-27, no credit given) passed battery and DPI again, 3200 to
+        // 6400 and back, and answered the lights the same way.
         // Lighting stays hidden until a Bluetooth test sees the colour. 30000 as on its dongle.
         // #35's Vertical had no Razer service on Bluetooth, only the standard ones. A mouse like
         // that is shown as one to use over its dongle or cable (`BluetoothServiceMemory`).
@@ -499,7 +513,10 @@ enum RazerDevices {
         // rate, lighting effects, and brightness on SCROLL_LED. The 18000 ceiling is the
         // vendor spec — the reporter exercised DPI at 6400, so the top of the range is the
         // one field here not demonstrated on a device.
-        .init(pid: 0x00B9, name: "Razer Basilisk V3 X HyperSpeed", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false),
+        // Its Multi-function trigger sends macOS nothing on the dongle either: a 0.15.0 report
+        // (2026-12-26, no credit given) didn't hear it, and its owner couldn't tell why it can't be
+        // remapped. So the Buttons page says so here too.
+        .init(pid: 0x00B9, name: "Razer Basilisk V3 X HyperSpeed", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.scrollLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasMultiFunctionTrigger: true, hasCableLink: false, canCharge: false),
         // Basilisk Mobile over the dongle (#83, from oss3, firmware v1.0): battery, DPI and its
         // five stages (counted from 1), polling, a static colour (on ZERO_LED, as every effect
         // is sent) and brightness on LOGO_LED all passed with 0x1f (0x3f and 0x08 answer too; 0xFF and 0x80 time out). It answers
@@ -587,8 +604,11 @@ enum RazerDevices {
         // them from one mouse: they began on the spectrum effect, one with the lights at 38 and two
         // with them at 0. The red read back as stored, yet nobody saw it. The fourth (firmware v1.8,
         // credit Supeeeeeeer) began on a static colour at 255, and its owner saw the dim and the
-        // red. So the dongle may not leave a running effect for a static colour, but that's a guess
-        // from one pass. Lighting stays hidden.
+        // red.
+        // Another 0.15.0 report (2026-12-26, firmware v1.7, slot 1, through a Mouse Dock, no Razer
+        // software, credit mevazquez000-elmo) passed too, and it began on the spectrum effect with
+        // every light at 85. So a running effect doesn't explain the missing red on its own. Three
+        // passes against many fails, and nothing tells them apart yet. Lighting stays hidden.
         .init(pid: 0x0088, name: "Razer Basilisk Ultimate (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its cable (two in-app reports on 0.9.0, firmware v1.3 and v1.8, no credit given):
         // battery (charging), DPI and stages, and polling passed with 0x1f, and every id
@@ -624,6 +644,10 @@ enum RazerDevices {
         // Every LED group answers brightness with 0 and ignores writes, as on the Naga Hex V2,
         // so lighting stays hidden. The stage table read returns 0x03, so the popover shows no
         // stages. 8200 is the vendor spec.
+        // A second report (0.15.0, 2026-12-26, same firmware, Razer software running, no credit given)
+        // saw neither the dim nor the red. The effect read answers with zeros on every zone from
+        // 0x00 to 0x11, on all five ids, and a brightness of 255 reads back 0. So it takes these
+        // commands and ignores them, as the Mamba 2015 does.
         .init(pid: 0x0040, name: "Razer Naga 2014", unverified: [.lighting], hasBattery: false, hasLighting: false, maxDPI: 8200, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // DeathAdder 2000 (two in-app reports, 0.12.1 and 0.13.0, firmware v1.2, 2026-12-12, no
         // credit given). It calls itself "Razer DeathAdder"; the full name is OpenRazer's. DPI
