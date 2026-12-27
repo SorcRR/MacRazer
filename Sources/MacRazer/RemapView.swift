@@ -626,7 +626,7 @@ struct RemapView: View {
     nonisolated static func multiFunctionTriggerExplanation(bluetooth: Bool) -> String {
         bluetooth
             ? "The Multi-function/Hypershift trigger remains an onboard modifier. This firmware does not expose it for Bluetooth remapping. DPI Cycle can be configured through the mouse's Bluetooth control channel."
-            : "The Multi-function/Hypershift trigger is handled inside the mouse. Holding it switches the other buttons to a second set, and macOS never sees it pressed, so MacRazer can't remap it."
+            : "While the Multi-function trigger is set to Hypershift, the mouse handles it itself. Holding it switches the other buttons to a second set, and macOS never sees it pressed. To remap it here, first set it to a normal mouse button in Razer Synapse on Windows."
     }
 
     /// A note about what one model's buttons can't do, in the page's info style.

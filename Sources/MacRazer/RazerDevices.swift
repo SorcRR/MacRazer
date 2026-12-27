@@ -149,7 +149,8 @@ struct RazerDeviceInfo {
     /// dongle (0x00DB) isn't set: nothing has been tried on it.
     var dpiButtonPrivateKeys: DpiButtonPrivateKeys? = nil
     /// The Basilisk V3 X's Multi-function (HyperShift) trigger, an onboard modifier that sends
-    /// macOS nothing, on its dongle or over Bluetooth. The Buttons page says so.
+    /// macOS nothing while it's set to Hypershift, on its dongle or over Bluetooth. The Buttons
+    /// page says so.
     var hasMultiFunctionTrigger = false
     var supportsSleepTimeout = false
     /// The mouse takes OpenRazer's `device_idle_time` (class 0x07, ids 0x03 / 0x83) over USB:

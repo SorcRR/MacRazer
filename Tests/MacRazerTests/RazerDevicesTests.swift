@@ -1087,6 +1087,8 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.hasMultiFunctionTrigger(pid: 0x00B9), "nor does its dongle send the trigger")
         XCTAssertFalse(RemapView.multiFunctionTriggerExplanation(bluetooth: false).contains("Bluetooth"),
                        "the dongle's note says nothing of Bluetooth")
+        XCTAssertTrue(RemapView.multiFunctionTriggerExplanation(bluetooth: false).contains("Synapse"),
+                      "it can be remapped once Synapse has set it to a normal button, as the README says")
         XCTAssertFalse(RazerDevices.hasMultiFunctionTrigger(pid: 0x00DC), "the Basilisk's note isn't the Cobra's")
         XCTAssertFalse(RazerDevices.supportsSleepTimeout(pid: 0x00DC))
         XCTAssertFalse(RazerDevices.supportsStageEditing(pid: 0x00DC))
