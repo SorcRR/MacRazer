@@ -155,7 +155,7 @@ says so.
 | Razer DeathAdder V4 Pro (wired + wireless) | Battery, DPI, DPI stages, polling (it has no lighting) | anonymous reports |
 | Razer Viper Mini Signature Edition (Wired) | Battery, DPI, polling (it has no lighting) | anonymous report |
 | Razer Orochi 2013 | DPI, polling | [@raphaelchenouard](https://github.com/raphaelchenouard) and an anonymous report |
-| Razer DeathAdder V3 Pro (Wireless, both dongles, and the first one's cable) | Battery, DPI, DPI stages, polling (it has no lighting) | anonymous reports |
+| Razer DeathAdder V3 Pro (wired + wireless, both generations) | Battery, DPI, DPI stages, polling (it has no lighting) | anonymous reports |
 | Razer Viper V3 Pro SE (Wireless) | Battery, DPI, DPI stages, polling (it has no lighting) | anonymous report |
 | Razer Naga V2 HyperSpeed | Battery, DPI, DPI stages, polling (it has no lighting) | anonymous reports |
 | Razer Basilisk X HyperSpeed | Battery, DPI, DPI stages, polling (it has no lighting) | MagnetTileMan |
@@ -196,7 +196,7 @@ says so.
 | Razer Basilisk V4 HyperSpeed (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous reports |
 | Razer Basilisk V3 Pro (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous report |
 | Razer Basilisk V4 Pro (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous reports |
-| Razer Basilisk Mobile (Bluetooth) | Battery; DPI and lighting not tried yet | anonymous report |
+| Razer Basilisk Mobile (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous reports |
 | Razer Basilisk X HyperSpeed (Bluetooth) | Battery, DPI (it has no lighting) | anonymous reports |
 | Razer Cobra Pro (Bluetooth) | Battery, DPI; lighting colour reaches only the logo so far | Eduard and an anonymous report |
 | Razer Naga Pro (Bluetooth) | Battery, DPI; lighting not confirmed yet | Eduard |
@@ -204,6 +204,7 @@ says so.
 | Razer Naga V2 HyperSpeed (Bluetooth) | Battery, DPI (it has no lighting) | anonymous reports |
 | Razer Orochi V2 (Bluetooth) | Battery, DPI (it has no lighting) | anonymous reports |
 | Razer Pro Click (Bluetooth) | Battery; DPI not tried yet (it has no lighting) | anonymous report |
+| Razer Pro Click V2 (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous report |
 | Razer Pro Click V2 Vertical Edition (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous reports |
 | Razer DeathAdder V2 Pro (Bluetooth) | Battery, DPI, lighting, brightness | anonymous report |
 | Razer Naga V2 Pro (Bluetooth) | DPI; battery and lighting not confirmed yet | anonymous report |
@@ -559,11 +560,11 @@ Bluetooth**: battery, DPI stages, brightness, a static lighting colour and the D
 remap. Polling rate, other
 lighting effects, custom DPI values and profiles still need the dongle or a cable. The
 DeathAdder V2 Pro has battery, DPI stages, brightness and a static colour over Bluetooth. The
-Basilisk V3 Pro, Basilisk V4 HyperSpeed, Basilisk V4 Pro, Basilisk X HyperSpeed, Cobra Pro,
-Naga Pro, Naga V2 HyperSpeed, Naga V3 Pro and Orochi V2 have battery and DPI stages over
-Bluetooth so far. The Basilisk V3 Pro 35K and Pro Click have only the battery. The Naga V2
-Pro has DPI stages, and its battery isn't confirmed yet. MacRazer asks for
-Bluetooth access the first time it finds the mouse there.
+Basilisk Mobile, Basilisk V3 Pro, Basilisk V4 HyperSpeed, Basilisk V4 Pro, Basilisk X
+HyperSpeed, Cobra Pro, Naga Pro, Naga V2 HyperSpeed, Naga V3 Pro, Orochi V2 and Pro Click V2
+have battery and DPI stages over Bluetooth so far. The Basilisk V3 Pro 35K and Pro Click have
+only the battery. The Naga V2 Pro has DPI stages, and its battery isn't confirmed yet. MacRazer
+asks for Bluetooth access the first time it finds the mouse there.
 
 Other models are a plain pointer over Bluetooth, so MacRazer can't read or change anything.
 If your mouse has a mode switch, set it to 2.4 GHz. MacRazer tells you when it sees your

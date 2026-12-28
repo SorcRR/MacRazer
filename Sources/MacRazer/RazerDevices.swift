@@ -317,6 +317,8 @@ enum RazerDevices {
         // repeat each stage's DPI (`BLEProtocol.DPIStageTable`).
         // Another (0.15.0, 2026-12-26, no credit given) saw the dim on 0x0A again. The red was
         // skipped for a running effect, and DPI because the mouse held one stage.
+        // One more (0.15.0, 2026-12-28, no credit given, Razer software running) passed DPI, 800 to
+        // 1800 and back, with the trailing bytes zero, and saw the dim. The red was skipped again.
         .init(pid: 0x00EC, name: "Razer Basilisk V4 HyperSpeed (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Cobra Pro over Bluetooth (Eduard's report on 0.12.1, 2026-12-06). It advertises as
         // "Cobra Pro" and has Razer's Bluetooth service, as the Cobra HyperSpeed does. The
@@ -372,6 +374,9 @@ enum RazerDevices {
         // the red was skipped again. In the later one all twelve side buttons were heard, and each
         // press matched what macOS saw, with the usages of 1 to 0, - and =. The other heard none in
         // 7 seconds.
+        // Another (0.15.0, 2026-12-27, no credit given) heard and matched all twelve again. The dim
+        // showed, the red was skipped for a running effect, and DPI was skipped over trailing bytes
+        // that repeat each stage's DPI.
         .init(pid: 0x00E9, name: "Razer Naga V3 Pro (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Naga Pro over Bluetooth (in-app report on 0.13.0, 2026-12-12, credit Eduard). It
         // advertises as "Naga Pro" and has Razer's Bluetooth service, but under the USB vendor
@@ -478,10 +483,20 @@ enum RazerDevices {
         .init(pid: 0x00A9, name: "Razer Naga V2 Pro (Bluetooth)", unverified: [.battery, .lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Basilisk Mobile over Bluetooth (in-app report on 0.14.0, 2026-12-22, no credit given).
         // It advertises as "BSK MOBILE" and has Razer's Bluetooth service. Battery passed (9%,
-        // the same as the Bluetooth battery service). DPI and lighting were skipped, so both stay
-        // unverified: the app only shows its stages (five, 400 to 6400), and lighting stays
-        // hidden. 18000 and the effects as on its dongle (0x00D4).
-        .init(pid: 0x00D5, name: "Razer Basilisk Mobile (Bluetooth)", unverified: [.dpi, .lighting], hasBattery: true, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, effects: [.staticColor, .off]),
+        // the same as the Bluetooth battery service). DPI and lighting were skipped.
+        // A second report (0.15.0, 2026-12-28, no credit given) passed DPI: another of its five
+        // stages was selected, read back and put back, with the trailing bytes zero. Battery
+        // passed again (100%). Zones 0x00 and 0x04 answer the effect read, but brightness reads 0
+        // on 0x04 and fails on 0x00, so lighting was skipped and stays hidden. 18000 and the
+        // effects as on its dongle (0x00D4).
+        .init(pid: 0x00D5, name: "Razer Basilisk Mobile (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, effects: [.staticColor, .off]),
+        // Pro Click V2 over Bluetooth (in-app report on 0.15.0, 2026-12-28, no credit given). It
+        // advertises as "PCV2" and has Razer's Bluetooth service. Battery passed (73%), and so did
+        // DPI: another of its five stages was selected, read back and put back, with the trailing
+        // bytes zero. Zones 0x00 and 0x0A answer the effect read, but brightness fails on 0x00 and
+        // reads 0 on 0x0A, so nothing was dimmed or turned red, as on the Vertical Edition.
+        // Lighting stays hidden until a Bluetooth test sees the colour. 30000 as on its dongle.
+        .init(pid: 0x00D2, name: "Razer Pro Click V2 (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Plain Cobra per razermouse_driver.c: 0xFF for standard/misc (serial :1509,
         // polling :2011/:2193, DPI :2600/:2781) but 0x1f for every extended-matrix
         // command (brightness :4202/:4312, spectrum :4622, static :5085, none :5301).
@@ -1044,8 +1059,12 @@ enum RazerDevices {
         // 0x03. It holds a single DPI stage, and took a 45000 write without clamping.
         .init(pid: 0x00B6, name: "Razer DeathAdder V3 Pro", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting], model: RazerDevices.deathAdderV3Pro),
         // DeathAdder V3 Pro over its later dongle (in-app report on firmware v2.0, no credit
-        // given): the same results as the first one. Its cable (0x00C2) has no row yet.
+        // given): the same results as the first one.
         .init(pid: 0x00C3, name: "Razer DeathAdder V3 Pro", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting], model: RazerDevices.deathAdderV3ProLater),
+        // Its cable (in-app report on 0.15.0, firmware v2.0, 2026-12-28, no credit given): battery
+        // (charging), DPI and stages (five, 400 to 6400), and polling passed with 0x1f, and every
+        // id answers. No lighting: every group returns 0x03. The polling_rate2 read isn't supported.
+        .init(pid: 0x00C2, name: "Razer DeathAdder V3 Pro", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.lighting], model: RazerDevices.deathAdderV3ProLater),
         // Viper V3 Pro SE over the dongle (in-app report on firmware v1.0, no credit given):
         // battery, DPI and stages, and polling passed with 0x1f. 0xFF and 0x80 time out. No
         // lighting: every group answers 0x05. 35000 is the vendor spec. Its cable has no row.
@@ -1335,11 +1354,6 @@ enum RazerDevices {
     private static func modelName(of row: RazerDeviceInfo) -> String {
         modelNames[row.pid] ?? row.model ?? modelName(row.name)
     }
-    /// The model of a product id with no row yet whose name another generation shares, from
-    /// OpenRazer's ids: the DeathAdder V3 Pro's later cable.
-    private static let unlistedModels: [Int: String] = [
-        0x00C2: deathAdderV3ProLater,
-    ]
     static let deathAdderV3Pro = "Razer DeathAdder V3 Pro"
     static let deathAdderV3ProLater = "Razer DeathAdder V3 Pro (later)"
     static let proClickV2Vertical = "Razer Pro Click V2 Vertical Edition"
@@ -1349,11 +1363,10 @@ enum RazerDevices {
         let model = modelName(name)
         return known.contains { $0.model != nil && modelName($0.name) == model } ? nil : model
     }
-    /// The model `pid` belongs to, whatever its link: the registry's row, or a known product id
-    /// with no row yet (the DeathAdder V3 Pro's cables). Nil for one the registry can't place,
-    /// so two generations that share a name never pass for one mouse.
+    /// The model `pid` belongs to, whatever its link. Nil for one the registry can't place, so
+    /// two generations that share a name never pass for one mouse.
     static func model(pid: Int) -> String? {
-        info(pid: pid).map(modelName(of:)) ?? unlistedModels[pid]
+        info(pid: pid).map(modelName(of:))
     }
 
     /// Whether the registry fully supports the model `pid` is on another link, `connection`:

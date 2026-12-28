@@ -11,7 +11,12 @@ expect rough edges until 1.0.
   don't take MacRazer's commands yet, so lighting stays hidden.
 - **Naga V2 HyperSpeed and Basilisk X HyperSpeed DPI over Bluetooth.** DPI passed a Bluetooth
   test on each, so MacRazer now changes it there.
-- **Cobra Pro DPI over Bluetooth.** DPI passed a Bluetooth test, so MacRazer now changes it there.
+- **Cobra Pro and Basilisk Mobile DPI over Bluetooth.** DPI passed a Bluetooth test on each, so
+  MacRazer now changes it there.
+- **Pro Click V2 over Bluetooth.** Battery and DPI passed a Bluetooth test. Lighting stays hidden
+  there until a test confirms it.
+- **The newer DeathAdder V3 Pro on its cable.** Battery, DPI and polling rate all passed a device
+  test. It has no lights.
 - **Basilisk V4 HyperSpeed on its dongle: lighting and brightness.** The mouse reports its
   brightness in a different place than it's set, which k4ton found and tested on theirs. So
   MacRazer now shows the lighting controls there, and changes go to the onboard profile in
