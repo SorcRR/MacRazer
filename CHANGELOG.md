@@ -27,6 +27,11 @@ expect rough edges until 1.0.
   server, which counts which button was clicked and the app version. It's anonymous, like the
   update check, and nothing is sent unless you click.
 
+### Fixed
+- **Profiles saved before a mouse had lighting controls stay active.** Once MacRazer learned a
+  mouse's lighting, an older profile lost its active mark soon after you applied it, because it
+  never held a brightness. Now its brightness isn't compared.
+
 ## [0.15.0] — 2026-12-24
 
 ### Added
