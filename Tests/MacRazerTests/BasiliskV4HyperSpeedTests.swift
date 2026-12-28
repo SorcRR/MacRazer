@@ -109,6 +109,13 @@ final class BasiliskV4HyperSpeedTests: XCTestCase {
         /// Effect, then the rest of the arguments past the LED: static in Razer green.
         var effect: [UInt8: [UInt8]] = [1: [1, 0, 0, 1, 68, 214, 44], 2: [1, 0, 0, 1, 9, 8, 7]]
         var readLedAnswers = true
+        /// Reads 0 on 0x0A until the first brightness write, or always, whatever the level.
+        var readsZeroUntilWritten = false
+        var alwaysReadsZero = false
+        /// Refuses every brightness write from this one on.
+        var refusesBrightnessWritesFrom = Int.max
+        /// Takes the red and refuses every effect after it.
+        var refusesEffectsAfterTheFirst = false
         private(set) var sent: [RazerReport] = []
         var brightnessWrites: [[UInt8]] {
             sent.filter { $0.commandClass == 0x0F && $0.commandId == 0x04 }.map { Array($0.arguments.prefix(3)) }
@@ -123,12 +130,16 @@ final class BasiliskV4HyperSpeedTests: XCTestCase {
             case (0x05, 0x84): reply.arguments[0] = activeSlot
             case (0x0F, 0x04):
                 guard led == Razer.zeroLed else { throw HIDDevice.HIDError.commandFailed }
+                guard brightnessWrites.count < refusesBrightnessWritesFrom else { throw HIDDevice.HIDError.commandFailed }
+                readsZeroUntilWritten = false
                 brightness[slot] = report.arguments[2]
             case (0x0F, 0x84):
                 guard led == 0x0A, readLedAnswers else { throw HIDDevice.HIDError.commandFailed }
-                reply.arguments[2] = brightness[slot] ?? 0
+                reply.arguments[2] = readsZeroUntilWritten || alwaysReadsZero ? 0 : brightness[slot] ?? 0
             case (0x0F, 0x02):
                 guard led == Razer.zeroLed else { throw HIDDevice.HIDError.commandFailed }
+                let writes = sent.filter { $0.commandClass == 0x0F && $0.commandId == 0x02 }.count
+                guard writes == 1 || !refusesEffectsAfterTheFirst else { throw HIDDevice.HIDError.commandFailed }
                 effect[slot] = Array(report.arguments[2..<9])
             case (0x0F, 0x82):
                 guard led == Razer.zeroLed || led == 0x0A else { throw HIDDevice.HIDError.commandFailed }
@@ -179,6 +190,47 @@ final class BasiliskV4HyperSpeedTests: XCTestCase {
             DeviceTestSteps.answered(dimmed: true, turnedRed: true, &record)
             XCTAssertEqual(record.outcome, .passed)
         }
+    }
+
+    /// k4ton's 2026-11-24 report read 0 on 0x0A from a mouse thought to be lit. The test must
+    /// not turn such a mouse's lights off, nor pass on a level it doesn't know.
+    func testAZeroReadLeavesTheLightsOn() throws {
+        let once = SplitReadMouse(), always = SplitReadMouse(), off = SplitReadMouse()
+        once.readsZeroUntilWritten = true
+        always.alwaysReadsZero = true
+        off.brightness[1] = 0
+        for mouse in [once, always, off] {
+            let effect = mouse.effect
+            var record = runLighting(mouse)
+            XCTAssertEqual(mouse.brightness, [1: 255, 2: 140])
+            XCTAssertEqual(mouse.effect, effect, "its own effect still goes back")
+            let data = try XCTUnwrap(record.data)
+            XCTAssertEqual(data.groups, ["ZERO": 0], "the report keeps what was read")
+            XCTAssertFalse(data.restored)
+            XCTAssertEqual(record.error, DeviceTestSteps.levelUnknownNote)
+            DeviceTestSteps.answered(dimmed: true, turnedRed: true, &record)
+            XCTAssertEqual(record.outcome, .failed)
+        }
+    }
+
+    /// Says the lights were left on only when the mouse took that write.
+    func testAZeroReadWithARefusedRestoreSaysNothingOfTheSort() throws {
+        let mouse = SplitReadMouse()
+        mouse.readsZeroUntilWritten = true
+        mouse.refusesBrightnessWritesFrom = 3 // On, then dark. Nothing after that.
+        let record = runLighting(mouse)
+        XCTAssertEqual(record.data?.restored, false)
+        XCTAssertNil(record.error)
+    }
+
+    func testTheNoteDoesNotHideAStuckColour() {
+        let mouse = SplitReadMouse()
+        mouse.readsZeroUntilWritten = true
+        mouse.refusesEffectsAfterTheFirst = true
+        let record = runLighting(mouse)
+        XCTAssertEqual(mouse.brightness[1], 255)
+        XCTAssertEqual(record.data?.restored, false)
+        XCTAssertNil(record.error)
     }
 
     func testASilentReadLedMeansNoLights() {

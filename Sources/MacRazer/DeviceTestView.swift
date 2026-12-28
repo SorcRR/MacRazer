@@ -755,7 +755,8 @@ struct DeviceTestView: View {
                     reportQuestion(data.dimShown ? "Then did they turn red?" : "Did the lights turn red for a moment?",
                                    $model.turnedRed)
                 }
-                reportNote(data.restored ? "Everything has been put back." : "Something couldn't be put back. Check the lighting in the popover.")
+                reportNote(data.restored ? "Everything has been put back."
+                           : record.error ?? "Something couldn't be put back. Check the lighting in the popover.")
             } else {
                 outcomeRow("Lighting", record.outcome)
             }

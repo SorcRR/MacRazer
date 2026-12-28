@@ -1148,7 +1148,11 @@ enum DeviceTestSteps {
     /// answer: it goes in the report, to tell a red the mouse dropped from one nobody saw.
     /// `splitRead` is a model that reads brightness on another LED than it writes
     /// (`RazerDevices.brightnessSplitRead`). The sweep's reads all fail on it, so its read LED
-    /// is asked here, and the group is written on `led` and read back on `readLed`.
+    /// is asked here, and the group is written on `led` and read back on `readLed`. A 0 there
+    /// isn't taken for the mouse's own level: k4ton's 2026-11-24 report read 0 from a mouse
+    /// thought to be lit (#55), and going back to it would leave the lights off. They stay on
+    /// at full brightness instead, the step says so (`levelUnknownNote`), and it counts as not
+    /// put back, so it can't pass on a level nobody knows.
     static func lighting(_ channel: DeviceProbeChannel, sweep: [DeviceProbe.LEDAnswer]?,
                          splitRead: (led: UInt8, readLed: UInt8)? = nil,
                          restoreEffect: [RazerReport]?,
@@ -1304,6 +1308,7 @@ enum DeviceTestSteps {
         var allBack = restoreBrightness(channel, required)
         _ = restoreBrightness(channel, bestEffort)
 
+        var effectBack = true
         if let restoreEffect {
             for group in shown { _ = try? DeviceProbe.writeBrightness(channel, raw: 255, led: group.led, readLed: group.readLed) }
             let turnedRed = applyLighting(channel, redFor(ownEffect))
@@ -1314,10 +1319,19 @@ enum DeviceTestSteps {
             }
             // On the active slot with no zone's own effect read, nothing was turned red, so
             // there is nothing to put back.
-            let effectBack = (!fallbacks && turnedRed.isEmpty)
+            effectBack = (!fallbacks && turnedRed.isEmpty)
                 || restoreEffects(channel, restoreEffect, own: ownEffect, turnedRed: turnedRed, fallbacks: fallbacks)
             allBack = restoreBrightness(channel, required) && effectBack && allBack
             _ = restoreBrightness(channel, bestEffort)
+        }
+        let unknown = lit.filter(\.levelUnknown)
+        if !unknown.isEmpty {
+            allBack = false
+            let on = unknown.allSatisfy {
+                (try? DeviceProbe.writeBrightness(channel, raw: $0.restoreRaw, led: $0.led, readLed: $0.readLed)) != nil
+            }
+            // Not when the colour is stuck too: the note would hide that.
+            if on, effectBack { record.error = levelUnknownNote }
         }
         data.restored = allBack
 
@@ -1360,12 +1374,20 @@ enum DeviceTestSteps {
         })
     }
 
+    /// Shown to the person and sent in the report. The Worker takes `error` on any step.
+    static let levelUnknownNote = "MacRazer couldn't tell how bright your lights were, so it left them on at full brightness. "
+        + "You can change that with the brightness slider in the popover."
+
     /// A light the lighting step dims and restores: written on `led`, read back on `readLed`.
     private struct LitGroup {
         let name: String
         let led: UInt8
         let readLed: UInt8
+        /// What it read before anything was written.
         let raw: UInt8
+        /// Read 0 on another LED than it's written on, which may not be its level.
+        var levelUnknown: Bool { readLed != led && raw == 0 }
+        var restoreRaw: UInt8 { levelUnknown ? 255 : raw }
 
         init(name: String, led: UInt8, readLed: UInt8? = nil, raw: UInt8) {
             self.name = name
@@ -1378,7 +1400,7 @@ enum DeviceTestSteps {
     private static func restoreBrightness(_ channel: DeviceProbeChannel, _ groups: [LitGroup]) -> Bool {
         var allBack = true
         for group in groups {
-            allBack = ((try? DeviceProbe.writeBrightness(channel, raw: group.raw, led: group.led,
+            allBack = ((try? DeviceProbe.writeBrightness(channel, raw: group.restoreRaw, led: group.led,
                                                          readLed: group.readLed).confirmed) ?? false) && allBack
         }
         return allBack
