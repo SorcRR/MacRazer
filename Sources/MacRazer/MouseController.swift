@@ -1360,7 +1360,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let brightnessLedRead = RazerDevices.brightnessLed(pid: dev.productID)
         let lightSlot = followsLighting ? activeSlot : Razer.varstore
         var bRead = RazerDevices.hasBrightness(pid: dev.productID)
-            ? read(ActiveSlotChannel.pointed(RazerCommands.getBrightness(led: brightnessLedRead), at: lightSlot)) { RazerCommands.brightnessPercent(fromRaw: $0.arguments[2]) }
+            ? read(ActiveSlotChannel.pointed(RazerCommands.getBrightness(led: RazerDevices.brightnessReadLed(pid: dev.productID, for: brightnessLedRead)),
+                                             at: lightSlot)) { RazerCommands.brightnessPercent(fromRaw: $0.arguments[2]) }
             : nil
         // Each light's own level, where they can differ. `brightnessLed` was just read.
         var levelsRead: [UInt8: Int] = [:]
@@ -2560,7 +2561,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             guard let self else { return }
             let pid: Int? = try? {
                 let dev = try self.ensureDevice()
-                let led = RazerDevices.brightnessLed(pid: dev.productID)
+                let led = RazerDevices.brightnessReadLed(pid: dev.productID, for: RazerDevices.brightnessLed(pid: dev.productID))
                 let raw = RazerCommands.brightnessRaw(fromPercent: pct)
                 try Self.writeBrightness(raw, to: dev)
                 if RazerDevices.verifiesBrightnessWrite(pid: dev.productID) {

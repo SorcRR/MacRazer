@@ -525,6 +525,7 @@ enum DeviceTestSteps {
                              preferredMatrix: registry?.matrixTransactionId,
                              oneByteDPI: registry?.usesOneByteDPI ?? false, others: others)
         var record = found.record
+        if let registry { askSplitRead(device, registry: registry, &record) }
         // On a known model, the ids on record must be ones the mouse answers to: that is the
         // regression a confirmation exists to catch, and lighting's id counts only where the
         // model has lighting at all.
@@ -548,6 +549,31 @@ enum DeviceTestSteps {
             }
         }
         return (record, found.sweep)
+    }
+
+    /// A model that writes brightness on one LED and answers its read only on another
+    /// (`RazerDevices.brightnessSplitRead`) refuses every read the sweep makes, so its id looks
+    /// unanswered. Asks the read LED with the model's lighting id, and counts an answer as
+    /// that id answering, under the write LED's name. The sweep itself stays as it was: the
+    /// lighting step asks the read LED again on its own (`lighting(splitRead:)`).
+    private static func askSplitRead(_ device: TransactionChannel, registry: RazerDeviceInfo,
+                                     _ record: inout DeviceReport.StepRecord<DeviceReport.IdentifyData>) {
+        guard registry.hasLighting, registry.hasBrightness, var data = record.data,
+              let split = RazerDevices.brightnessSplitRead(pid: registry.pid),
+              let index = data.lightingAttempts.firstIndex(where: { $0.id == registry.matrixTransactionId }),
+              !data.lightingAttempts[index].answered else { return }
+        let recording = RecordingChannel(base: device)
+        let answer = try? recording.sendWithRetry(RazerCommands.getBrightness(led: split.readLed),
+                                                  attempts: DeviceProbe.attempts,
+                                                  transactionId: registry.matrixTransactionId)
+        record.exchanges += recording.exchanges
+        guard let answer, answer.arguments[1] == split.readLed else { return }
+        data.lightingAttempts[index].answered = true
+        data.lightingAttempts[index].refused = false
+        data.lightingAttempts[index].groups = (data.lightingAttempts[index].groups ?? [])
+            + [DeviceProbe.groupName(led: split.led)]
+        data.lightingId = registry.matrixTransactionId
+        record.data = data
     }
 
     /// `identify` on a keyboard or mousepad. It fails when the id MacRazer stamps on its
@@ -1120,7 +1146,11 @@ enum DeviceTestSteps {
     /// it, or if it also names an effect of its own, which an echo never does.
     /// After the red, each zone that took it is asked what it holds. Nothing here reads the
     /// answer: it goes in the report, to tell a red the mouse dropped from one nobody saw.
+    /// `splitRead` is a model that reads brightness on another LED than it writes
+    /// (`RazerDevices.brightnessSplitRead`). The sweep's reads all fail on it, so its read LED
+    /// is asked here, and the group is written on `led` and read back on `readLed`.
     static func lighting(_ channel: DeviceProbeChannel, sweep: [DeviceProbe.LEDAnswer]?,
+                         splitRead: (led: UInt8, readLed: UInt8)? = nil,
                          restoreEffect: [RazerReport]?,
                          red: [RazerReport] = [RazerCommands.setStatic(rgb: RGB(r: 255, g: 0, b: 0))],
                          zoneGroups: [(name: String, led: UInt8)] = [],
@@ -1131,9 +1161,9 @@ enum DeviceTestSteps {
         -> DeviceReport.StepRecord<DeviceReport.LightingData> {
         var record = DeviceReport.StepRecord<DeviceReport.LightingData>()
         var data = DeviceReport.LightingData()
-        var answering = (sweep ?? []).compactMap { answer -> (String, UInt8, UInt8)? in
+        var answering = (sweep ?? []).compactMap { answer -> LitGroup? in
             guard let reading = try? answer.result.get() else { return nil }
-            return (answer.name, answer.led, reading.value)
+            return LitGroup(name: answer.name, led: answer.led, raw: reading.value)
         }
         data.onboardSlot = (channel as? ActiveSlotChannel).map { Int($0.slot) }
         // A slot other than 1. Slot 1 is where Identify's sweep read and where the app keeps
@@ -1145,9 +1175,9 @@ enum DeviceTestSteps {
         if let slotted {
             let found = answering.count
             answering = answering.compactMap { group in
-                guard let reply = try? channel.sendWithRetry(RazerCommands.getBrightness(led: group.1), attempts: 2),
-                      reply.arguments[1] == group.1 else { return nil }
-                return (group.0, group.1, reply.arguments[2])
+                guard let reply = try? channel.sendWithRetry(RazerCommands.getBrightness(led: group.led), attempts: 2),
+                      reply.arguments[1] == group.led else { return nil }
+                return LitGroup(name: group.name, led: group.led, raw: reply.arguments[2])
             }
             // Lights Identify found (on slot 1) that none answer on the active slot: a failure,
             // not "no lights", and nothing has been written yet.
@@ -1158,26 +1188,36 @@ enum DeviceTestSteps {
                 return record
             }
         }
+        // Read on the slot in use already, so it needs no second read there. Named for the
+        // write LED: the Worker takes only the names it knows (`DeviceProbe.groupName`).
+        if let splitRead, !answering.contains(where: { $0.led == splitRead.led }),
+           let reply = try? channel.sendWithRetry(RazerCommands.getBrightness(led: splitRead.readLed),
+                                                  attempts: DeviceProbe.attempts),
+           reply.arguments[1] == splitRead.readLed {
+            answering.append(LitGroup(name: DeviceProbe.groupName(led: splitRead.led), led: splitRead.led,
+                                      readLed: splitRead.readLed, raw: reply.arguments[2]))
+        }
         // Only past a sweep that found a light: an effects-only mouse keeps the red alone. The
         // answer must name the zone asked, as a ZERO read can answer for another.
-        let swept = Set(answering.map(\.1))
-        let zoneReads = answering.isEmpty ? [] : zoneGroups.filter { !swept.contains($0.led) }.compactMap { group -> (String, UInt8, UInt8)? in
+        let swept = Set(answering.map(\.led))
+        let zoneReads = answering.isEmpty ? [] : zoneGroups.filter { !swept.contains($0.led) }.compactMap { group -> LitGroup? in
             guard let reply = try? channel.send(RazerCommands.getBrightness(led: group.led)),
                   reply.arguments[1] == group.led else { return nil }
-            return (group.name, group.led, reply.arguments[2])
+            return LitGroup(name: group.name, led: group.led, raw: reply.arguments[2])
         }
-        let zones = zoneReads.filter { $0.2 > 0 }
+        let zones = zoneReads.filter { $0.raw > 0 }
         // Everything dimmed. The sweep's groups and the confirmed zones decide `restored`: any
         // other zone that reads back differently is put back as well as it can be, but can't
         // fail a check that passed without it.
         let lit = answering + zones
-        let mustComeBack = answering + zones.filter { confirmedLeds.contains($0.1) }
-        let bestEffort = zones.filter { !confirmedLeds.contains($0.1) }
+        let mustComeBack = answering + zones.filter { confirmedLeds.contains($0.led) }
+        let bestEffort = zones.filter { !confirmedLeds.contains($0.led) }
         // Each zone's own effect, read before anything is written. ZERO answering as another
         // zone counts only when that zone is the one light found, or every light found holds
         // that same effect (the Cobra HyperSpeed's logo and underglow): otherwise it is one
         // zone's effect, and writing it to ZERO would copy it to all of them.
-        let litLeds = lit.map(\.1)
+        // By the LED each answers reads on: that is the one a ZERO read names.
+        let litLeds = lit.map(\.readLed)
         func everyLightHolds(_ effect: RazerReport) -> Bool {
             !litLeds.isEmpty && litLeds.allSatisfy { led in
                 guard let reply = try? channel.send(RazerCommands.getEffect(led: led)), reply.arguments[1] == led,
@@ -1238,9 +1278,9 @@ enum DeviceTestSteps {
         let ownEffect = readOwnEffects()
         // Every light found is off. The zones that read zero too are kept apart from `lit`,
         // which decides whose effect ZERO answers with.
-        let allOff = lit.allSatisfy { $0.2 == 0 }
-        let offZones = allOff ? zoneReads.filter { confirmedLeds.contains($0.1) || ownEffect[$0.1] != nil } : []
-        for (name, _, raw) in lit + offZones { data.groups[name] = raw }
+        let allOff = lit.allSatisfy { $0.raw == 0 }
+        let offZones = allOff ? zoneReads.filter { confirmedLeds.contains($0.led) || ownEffect[$0.led] != nil } : []
+        for group in lit + offZones { data.groups[group.name] = group.raw }
 
         // Nothing from here to the restore can leave early (every call is `try?`), so the
         // restore always runs once anything has been changed.
@@ -1249,15 +1289,15 @@ enum DeviceTestSteps {
         // Any light at 0 counts, as a group can read as lit with no light behind it.
         let shown = lit + offZones
         var raised = false
-        for (_, led, raw) in shown where raw == 0 {
-            raised = (try? DeviceProbe.writeBrightness(channel, raw: 255, led: led)) != nil || raised
+        for group in shown where group.raw == 0 {
+            raised = (try? DeviceProbe.writeBrightness(channel, raw: 255, led: group.led, readLed: group.readLed)) != nil || raised
         }
         if raised { wait(seconds) }
         // An off zone has to read 0 again, whether or not it was seen to come on.
         let required = mustComeBack + offZones
         var dimmedAny = false
-        for (_, led, _) in shown {
-            dimmedAny = (try? DeviceProbe.writeBrightness(channel, raw: 0, led: led)) != nil || dimmedAny
+        for group in shown {
+            dimmedAny = (try? DeviceProbe.writeBrightness(channel, raw: 0, led: group.led, readLed: group.readLed)) != nil || dimmedAny
         }
         data.dimShown = dimmedAny
         if dimmedAny { wait(seconds) }
@@ -1265,7 +1305,7 @@ enum DeviceTestSteps {
         _ = restoreBrightness(channel, bestEffort)
 
         if let restoreEffect {
-            for (_, led, _) in shown { _ = try? DeviceProbe.writeBrightness(channel, raw: 255, led: led) }
+            for group in shown { _ = try? DeviceProbe.writeBrightness(channel, raw: 255, led: group.led, readLed: group.readLed) }
             let turnedRed = applyLighting(channel, redFor(ownEffect))
             data.redShown = !turnedRed.isEmpty
             if data.redShown {
@@ -1320,10 +1360,26 @@ enum DeviceTestSteps {
         })
     }
 
-    private static func restoreBrightness(_ channel: DeviceProbeChannel, _ groups: [(String, UInt8, UInt8)]) -> Bool {
+    /// A light the lighting step dims and restores: written on `led`, read back on `readLed`.
+    private struct LitGroup {
+        let name: String
+        let led: UInt8
+        let readLed: UInt8
+        let raw: UInt8
+
+        init(name: String, led: UInt8, readLed: UInt8? = nil, raw: UInt8) {
+            self.name = name
+            self.led = led
+            self.readLed = readLed ?? led
+            self.raw = raw
+        }
+    }
+
+    private static func restoreBrightness(_ channel: DeviceProbeChannel, _ groups: [LitGroup]) -> Bool {
         var allBack = true
-        for (_, led, raw) in groups {
-            allBack = ((try? DeviceProbe.writeBrightness(channel, raw: raw, led: led).confirmed) ?? false) && allBack
+        for group in groups {
+            allBack = ((try? DeviceProbe.writeBrightness(channel, raw: group.raw, led: group.led,
+                                                         readLed: group.readLed).confirmed) ?? false) && allBack
         }
         return allBack
     }

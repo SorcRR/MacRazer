@@ -102,6 +102,10 @@ struct RazerDeviceInfo {
     /// does not error, the slider just stops working, so a model gaining lighting support
     /// should be swept with `swift run MacRazer brightness` rather than inheriting this.
     var brightnessLed: UInt8 = Razer.logoLed
+    /// The LED a brightness read asks, when it isn't `brightnessLed`. The Basilisk V4 HyperSpeed
+    /// takes brightness writes and effects on ZERO_LED but only answers a read on 0x0A
+    /// (openrazer/openrazer#2959, from USB captures of Synapse 4). Nil reads `brightnessLed`.
+    var brightnessReadLed: UInt8? = nil
     /// Further lit zones that take their own brightness, written after `brightnessLed` so
     /// the slider moves the whole mouse. Reads and the write check use `brightnessLed` alone, except on
     /// models in `separateLights`, where every light is read.
@@ -863,10 +867,9 @@ enum RazerDevices {
         // The mat has no cable mode for the mouse, so no cable link is asked about.
         .init(pid: 0x00CF, name: "Razer HyperFlux V2", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false),
         // Basilisk V4 HyperSpeed over the dongle (in-app report, no credit given): battery and
-        // DPI answered with 0x1f. 0xFF and 0x80 time out. Every LED group refuses brightness,
-        // so no lighting. The classic polling command answers "not supported" (0x05), so it
-        // takes polling_rate2, as the V4 Pro does in #55. Polling stays unverified until a
-        // test passes it, and 1000 Hz is its top rate (HyperSpeed). The 26000 DPI
+        // DPI answered with 0x1f. 0xFF and 0x80 time out. Every LED group the sweep asks refuses
+        // a brightness read. The classic polling command answers "not supported" (0x05), and
+        // 1000 Hz is its top rate (HyperSpeed). The 26000 DPI
         // ceiling is the app's default for unknown models, not a measured value. The name has
         // no "(Wireless)": usage stats count models by it, and 0.6 already sent it this way.
         // A 0.12.1 report (firmware v1.0, 2026-12-06, no credit given) got 0x05 from
@@ -882,7 +885,13 @@ enum RazerDevices {
         // 125, 500 and 1000 Hz.
         // Four 0.15.0 reports from three Macs (2026-12-24, firmware v1.0, slot 1, no credit given)
         // passed polling with it: 1000 Hz to 500 and back. So polling is verified.
-        .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, pollingCommand: .basiliskV4HyperSpeed),
+        // k4ton also found its lighting (#55): brightness and effects go to ZERO_LED, and
+        // brightness reads back only on 0x0A (`brightnessReadLed`), which is why the sweep found
+        // nothing. Their device test on slot 1 (2026-11-24, a build of #55) dimmed the lights
+        // and turned them red, but read 0 on 0x0A before it. On 2026-12-24 60% and 33% each
+        // read back right there, straight after the write. Lighting stays unverified until a
+        // report from this code reads a lit mouse's level before writing anything.
+        .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, brightnessReadLed: Razer.underglowLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, pollingCommand: .basiliskV4HyperSpeed),
         // Basilisk V4 Pro over the dongle (in-app report, no credit given): battery, DPI and
         // stages, static color and brightness passed with 0x1f. LOGO and SCROLL answer
         // brightness, ZERO and BACKLIGHT return 0x03. The classic polling command answers
@@ -1732,6 +1741,18 @@ enum RazerDevices {
         if let first = dockedLightingLeds(pid: pid)?.first { return first }
         return pid.flatMap { info(pid: $0)?.brightnessLed } ?? Razer.logoLed
     }
+    /// The LED that answers for `led`'s brightness: `led` itself, except on a model that reads
+    /// its `brightnessLed` somewhere else (`RazerDeviceInfo.brightnessReadLed`).
+    static func brightnessReadLed(pid: Int?, for led: UInt8) -> UInt8 {
+        guard let info = pid.flatMap({ info(pid: $0) }), led == info.brightnessLed else { return led }
+        return info.brightnessReadLed ?? led
+    }
+    /// The write and read LEDs of a model with a `brightnessReadLed`, for the device test, whose
+    /// sweep reads each LED it would write. Nil for every other.
+    static func brightnessSplitRead(pid: Int?) -> (led: UInt8, readLed: UInt8)? {
+        let led = brightnessLed(pid: pid), readLed = brightnessReadLed(pid: pid, for: led)
+        return led == readLed ? nil : (led, readLed)
+    }
     /// The zones the row confirms for brightness: `brightnessLed`, then `extraBrightnessLeds`.
     /// On a dock, the first answering group alone. The others are best effort
     /// (`brightnessLeds`), since a zone can answer a read and still not be a light.
@@ -1830,8 +1851,9 @@ enum RazerDevices {
     /// Mamba Wireless (cable): the same miss, on slot 2, so its receiver is here too.
     /// Basilisk Ultimate (dongle): the same miss, on slot 3. The app's own traffic still uses
     /// slot 1, except lighting on the models in `lightsInActiveSlot` and DPI on those in
-    /// `dpiInActiveSlot`. Basilisk V3: see `dpiInActiveSlot`.
-    static let testsInActiveSlot: Set<Int> = [0x0067, 0x0072, 0x0073, 0x0088, 0x0099]
+    /// `dpiInActiveSlot`. Basilisk V3: see `dpiInActiveSlot`. Basilisk V4 HyperSpeed dongle:
+    /// see `lightsInActiveSlot`.
+    static let testsInActiveSlot: Set<Int> = [0x0067, 0x0072, 0x0073, 0x0088, 0x0099, 0x00EA]
 
     /// Models whose lighting the app itself reads and writes on the active onboard slot. Naga
     /// Trinity: both reports with slot 2 active saw no change from writes to slot 1. Mamba
@@ -1839,7 +1861,10 @@ enum RazerDevices {
     /// writes to slot 2 passed three times (2026-12-15).
     /// The Basilisk Ultimate (dongle) isn't here either, since its lighting is still hidden.
     /// Basilisk V3: see `dpiInActiveSlot`.
-    static let lightsInActiveSlot: Set<Int> = [0x0067, 0x0072, 0x0073, 0x0099]
+    /// Basilisk V4 HyperSpeed dongle: its settings take the slot as their first argument, as
+    /// on the V4 Pro, and k4ton's lighting ran on the slot in use (#55). So does its polling
+    /// (`pollingInActiveSlot`).
+    static let lightsInActiveSlot: Set<Int> = [0x0067, 0x0072, 0x0073, 0x0099, 0x00EA]
 
     /// Models whose DPI and DPI stages the app itself reads and writes on the active onboard
     /// slot, as `lightsInActiveSlot` does for lighting. Basilisk V3 (Mat, 2026-12-10, firmware
@@ -1852,9 +1877,10 @@ enum RazerDevices {
     /// Models whose polling rate the app and the device test read and write on the active
     /// onboard slot. The Basilisk V4 HyperSpeed dongle: the first argument of its 00:0E / 00:8E
     /// pair is the slot, like the V4 Pro's settings commands (k4ton, #55). A write to slot 1
-    /// with slot 2 in use would be read back from slot 1 and change nothing. Not tried on a
-    /// mouse outside slot 1 yet. The 05/84 slot read is the V4 Pro's, which this dongle
-    /// answered in k4ton's tests; a refused read means slot 1.
+    /// with slot 2 in use would be read back from slot 1 and change nothing. k4ton tried it on
+    /// 0.15.0 (2026-12-24): 1000 Hz set on slot 1 and 500 Hz on slot 2 each stayed with their
+    /// slot, and the device test passed on slot 2. The 05/84 slot read is the V4 Pro's, which
+    /// this dongle answers; a refused read means slot 1.
     static let pollingInActiveSlot: Set<Int> = [0x00EA]
 
     /// Every LED group an effect write goes to. ZERO_LED alone unless `effectZones` lists

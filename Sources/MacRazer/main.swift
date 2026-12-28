@@ -1078,11 +1078,12 @@ case "brightness":
             let confirmed = RazerDevices.confirmedBrightnessLeds(pid: dev.productID)
             var failure: Error?
             for led in leds.isEmpty ? [RazerDevices.brightnessLed(pid: dev.productID)] : leds {
+                let readLed = RazerDevices.brightnessReadLed(pid: dev.productID, for: led)
                 print("SET brightness \(pct)% (raw \(raw)) on led 0x\(String(format: "%02x", led)) …")
                 do {
-                    let check = try DeviceProbe.writeBrightness(dev, raw: raw, led: led)
+                    let check = try DeviceProbe.writeBrightness(dev, raw: raw, led: led, readLed: readLed)
                     print("  set: \(dump(check.setResponse))")
-                    print("  read-back: \(dump(check.readBack.response)) → \(RazerCommands.brightnessPercent(fromRaw: check.readBack.value))%")
+                    print("  read-back (led 0x\(String(format: "%02x", readLed))): \(dump(check.readBack.response)) → \(RazerCommands.brightnessPercent(fromRaw: check.readBack.value))%")
                 } catch {
                     print("  failed — \(error)")
                     if confirmed.contains(led) { failure = failure ?? error }
@@ -1164,7 +1165,8 @@ case "devicetest":
                                           command: RazerDevices.pollingCommand(pid: dev.productID))
         },
         lighting: step(slotted: true) {
-            DeviceTestSteps.lighting($0, sweep: lightSweep, restoreEffect: nil,
+            DeviceTestSteps.lighting($0, sweep: lightSweep, splitRead: RazerDevices.brightnessSplitRead(pid: dev.productID),
+                                     restoreEffect: nil,
                                      zoneGroups: DeviceProbe.zoneGroups(pid: dev.productID),
                                      confirmedLeds: RazerDevices.confirmedBrightnessLeds(pid: dev.productID),
                                      seconds: 2)

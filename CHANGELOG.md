@@ -12,8 +12,11 @@ expect rough edges until 1.0.
 - **Naga V2 HyperSpeed and Basilisk X HyperSpeed DPI over Bluetooth.** DPI passed a Bluetooth
   test on each, so MacRazer now changes it there.
 - **Cobra Pro DPI over Bluetooth.** DPI passed a Bluetooth test, so MacRazer now changes it there.
-- **Basilisk V4 HyperSpeed on its dongle.** The polling rate passed four more device tests, so
-  the mouse is now fully supported there.
+- **Basilisk V4 HyperSpeed on its dongle: lighting and brightness.** The mouse reports its
+  brightness in a different place than it's set, which k4ton found and tested on theirs. So
+  MacRazer now shows the lighting controls there, and changes go to the onboard profile in
+  use. The device test checks it, so more owners can confirm it. Thanks to k4ton. The polling
+  rate passed four more device tests and is now confirmed.
 
 ### Changed
 - **Basilisk V3 X HyperSpeed: the trigger button is explained on the dongle too.** Configure

@@ -81,7 +81,7 @@ final class LightingSlotTests: XCTestCase {
 
     /// A model whose lighting follows the slot must have a test that does too.
     func testTheDeviceTestFollowsTheSameSlot() {
-        XCTAssertEqual(RazerDevices.lightsInActiveSlot, [trinity, 0x0072, 0x0073, 0x0099])
+        XCTAssertEqual(RazerDevices.lightsInActiveSlot, [trinity, 0x0072, 0x0073, 0x0099, 0x00EA])
         XCTAssertTrue(RazerDevices.lightsInActiveSlot.isSubset(of: RazerDevices.testsInActiveSlot))
         XCTAssertTrue(RazerDevices.dpiInActiveSlot.isSubset(of: RazerDevices.testsInActiveSlot))
     }
