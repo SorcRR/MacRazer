@@ -96,6 +96,13 @@ enum DeviceProbe {
         effectZoneGroups(effectLeds: RazerDevices.effectLeds(pid: pid) + RazerDevices.brightnessLeds(pid: pid))
     }
 
+    /// The report's name for an LED: one of `ledGroups` or `effectZoneGroups`, the names the
+    /// Worker takes. Hex for any other, which the Worker would turn down, so every LED a
+    /// model's row names must be one of them (BasiliskV4HyperSpeedTests).
+    static func groupName(led: UInt8) -> String {
+        (ledGroups + effectZoneGroups).first { $0.led == led }?.name ?? String(format: "0x%02X", led)
+    }
+
     /// One HID interface a device exposes, as the device test reports it. No location or
     /// serial: nothing here identifies a particular unit or Mac.
     struct Interface: Codable, Equatable {
@@ -297,10 +304,12 @@ enum DeviceProbe {
     }
 
     /// Writes a raw 0-255 brightness to one group and reads it back. Unlike the sweep, a
-    /// refusal here is a real failure, so it throws.
-    static func writeBrightness(_ channel: DeviceProbeChannel, raw: UInt8, led: UInt8) throws -> WriteCheck<UInt8> {
+    /// refusal here is a real failure, so it throws. `readLed` is where the read-back goes when
+    /// it isn't `led` (`RazerDeviceInfo.brightnessReadLed`).
+    static func writeBrightness(_ channel: DeviceProbeChannel, raw: UInt8, led: UInt8,
+                                readLed: UInt8? = nil) throws -> WriteCheck<UInt8> {
         let set = try channel.sendWithRetry(RazerCommands.setBrightness(raw, led: led), attempts: attempts)
-        let back = try channel.sendWithRetry(RazerCommands.getBrightness(led: led), attempts: attempts)
+        let back = try channel.sendWithRetry(RazerCommands.getBrightness(led: readLed ?? led), attempts: attempts)
         return WriteCheck(requested: raw, setResponse: set,
                           readBack: Reading(value: back.arguments[2], response: back))
     }

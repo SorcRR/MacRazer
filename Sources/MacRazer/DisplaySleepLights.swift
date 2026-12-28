@@ -185,10 +185,12 @@ struct DisplaySleepLights {
         }
     }
 
-    /// The zone's raw brightness, or nil when it refuses or answers for another one.
+    /// The zone's raw brightness, or nil when it refuses or answers for another one. Asked on
+    /// the LED that answers for it (`RazerDevices.brightnessReadLed(pid:for:)`).
     private static func brightness(_ dev: any RazerTransport, led: UInt8, slot: UInt8) throws -> UInt8? {
-        guard let reply = try answer(dev, RazerCommands.getBrightness(led: led), slot: slot),
-              reply.arguments[1] == led else { return nil }
+        let readLed = RazerDevices.brightnessReadLed(pid: dev.productID, for: led)
+        guard let reply = try answer(dev, RazerCommands.getBrightness(led: readLed), slot: slot),
+              reply.arguments[1] == readLed else { return nil }
         return reply.arguments[2]
     }
 

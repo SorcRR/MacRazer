@@ -1372,10 +1372,11 @@ final class DeviceTestModel: ObservableObject {
         let zoneGroups = DeviceProbe.zoneGroups(pid: testedPID)
         let confirmedLeds = RazerDevices.confirmedBrightnessLeds(pid: testedPID)
         let colourOnly = colourOnlyLighting
+        let splitRead = RazerDevices.brightnessSplitRead(pid: testedPID)
         dimmed = nil
         turnedRed = nil
         await run(\.lighting, slotted: true) {
-            DeviceTestSteps.lighting($0, sweep: sweep, restoreEffect: restore, red: red,
+            DeviceTestSteps.lighting($0, sweep: sweep, splitRead: splitRead, restoreEffect: restore, red: red,
                                      zoneGroups: zoneGroups, confirmedLeds: confirmedLeds, colourOnly: colourOnly, seconds: 3)
         }
     }

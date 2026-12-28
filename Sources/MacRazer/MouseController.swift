@@ -1360,7 +1360,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
         let brightnessLedRead = RazerDevices.brightnessLed(pid: dev.productID)
         let lightSlot = followsLighting ? activeSlot : Razer.varstore
         var bRead = RazerDevices.hasBrightness(pid: dev.productID)
-            ? read(ActiveSlotChannel.pointed(RazerCommands.getBrightness(led: brightnessLedRead), at: lightSlot)) { RazerCommands.brightnessPercent(fromRaw: $0.arguments[2]) }
+            ? read(ActiveSlotChannel.pointed(RazerCommands.getBrightness(led: RazerDevices.brightnessReadLed(pid: dev.productID, for: brightnessLedRead)),
+                                             at: lightSlot)) { RazerCommands.brightnessPercent(fromRaw: $0.arguments[2]) }
             : nil
         // Each light's own level, where they can differ. `brightnessLed` was just read.
         var levelsRead: [UInt8: Int] = [:]
@@ -1456,8 +1457,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                 let pollDrifted = active.appliesPollRate
                     && (p.map { $0 != active.pollRate
                         && $0 != RazerDevices.profilePollingRate(active.pollRate, pid: self.deviceID) } ?? false)
-                let brightnessDrifted = self.deviceHasLighting && (levels.isEmpty ? b.map { $0 != active.brightness } ?? false
-                                         : levels.contains { $0.value != active.level(of: $0.key) })
+                let brightnessDrifted = Self.brightnessDrifted(from: active, deviceHasLighting: self.deviceHasLighting,
+                                                               brightness: b, levels: levels)
                 if dpiDrifted || pollDrifted || brightnessDrifted {
                     self.clearActiveProfileIfNeeded()
                 }
@@ -2560,7 +2561,7 @@ final class MouseController: ObservableObject, @unchecked Sendable {
             guard let self else { return }
             let pid: Int? = try? {
                 let dev = try self.ensureDevice()
-                let led = RazerDevices.brightnessLed(pid: dev.productID)
+                let led = RazerDevices.brightnessReadLed(pid: dev.productID, for: RazerDevices.brightnessLed(pid: dev.productID))
                 let raw = RazerCommands.brightnessRaw(fromPercent: pct)
                 try Self.writeBrightness(raw, to: dev)
                 if RazerDevices.verifiesBrightnessWrite(pid: dev.productID) {
@@ -2807,6 +2808,16 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// the app offers only since (the Pro Click V2). Applying it leaves them alone.
     nonisolated static func appliesLighting(_ profile: MouseProfile, deviceHasLighting: Bool) -> Bool {
         deviceHasLighting && !profile.effect.isEmpty
+    }
+
+    /// Whether the brightness just read contradicts `profile`. Never on one that doesn't set
+    /// lighting (`appliesLighting`): it was saved where the mouse had no lighting controls, so
+    /// its brightness was never the mouse's, and applying it again wouldn't bring it level.
+    nonisolated static func brightnessDrifted(from profile: MouseProfile, deviceHasLighting: Bool,
+                                              brightness: Int?, levels: [UInt8: Int]) -> Bool {
+        guard appliesLighting(profile, deviceHasLighting: deviceHasLighting) else { return false }
+        guard levels.isEmpty else { return levels.contains { $0.value != profile.level(of: $0.key) } }
+        return brightness.map { $0 != profile.brightness } ?? false
     }
 
     /// Applies a saved profile's DPI/poll/brightness/lighting and button remaps to the live
