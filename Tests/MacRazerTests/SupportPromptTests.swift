@@ -79,7 +79,7 @@ final class SupportPromptWordingTests: XCTestCase {
         let partly = SupportPromptView.cardText(pid: 0x0034)
         XCTAssertEqual(partly.title, "Help finish support for this mouse")
         XCTAssertTrue(partly.detail.hasPrefix("Lighting still needs testing"), partly.detail)
-        let links = SupportPromptView.cardText(pid: 0x00C3)
+        let links = SupportPromptView.cardText(pid: 0x00C1)
         XCTAssertEqual(links.title, "Test its other connection")
         XCTAssertTrue(links.detail.contains("its cable"), links.detail)
     }
