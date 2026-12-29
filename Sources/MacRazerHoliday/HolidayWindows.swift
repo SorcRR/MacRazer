@@ -107,7 +107,7 @@ public enum HolidayWindowDecor {
             if holiday.isFestive {
                 ZStack {
                     CandyCanes()
-                    SnowLayer(count: 30, animating: visibility.visible && !holiday.stillMode)
+                    SnowLayer(count: 30, animating: visibility.visible && holiday.decorationsMove)
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

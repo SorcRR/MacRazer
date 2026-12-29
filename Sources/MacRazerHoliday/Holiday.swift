@@ -354,6 +354,18 @@ public final class Holiday: ObservableObject {
         if storageSeason != season { storageSeason = season }
     }
 
+    /// The snow, lights, star and fireworks move. Not in still mode, and not on macOS 13: two M1
+    /// Macs there crashed inside Apple's graphics driver while macOS drew MacRazer's window, one
+    /// of them just as the popover opened with these on. That they set it off is a guess, but
+    /// they redraw 20 times a second, more than anything else there. Presents and games stay,
+    /// unlike in still mode.
+    var decorationsMove: Bool { Self.decorationsMove(still: stillMode) }
+
+    nonisolated static func decorationsMove(still: Bool,
+                                            system: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion) -> Bool {
+        !still && system.majorVersion >= 14
+    }
+
     static func systemWantsStillness() -> Bool {
         ProcessInfo.processInfo.isLowPowerModeEnabled || ReduceMotion.isOn
     }

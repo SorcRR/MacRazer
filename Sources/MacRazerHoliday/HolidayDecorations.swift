@@ -198,7 +198,7 @@ struct HolidayPopoverDecorations: ViewModifier {
 
     func body(content: Content) -> some View {
         let festive = holiday.isFestive
-        let moving = holiday.popoverOpen && !holiday.stillMode
+        let moving = holiday.popoverOpen && holiday.decorationsMove
         let star = festive && (holiday.phase?.hasStar ?? false)
         content
             .padding(.horizontal, festive ? holidayBranchWidth : 0)

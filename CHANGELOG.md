@@ -44,6 +44,9 @@ expect rough edges until 1.0.
   Accessibility or Input Monitoring, MacRazer kept trying in the background, and macOS could
   answer each try with its own prompt over your work. MacRazer now stops after a refusal and
   tries again only when you open it, press Re-check or grant the access.
+- **Christmas decorations hold still on macOS 13 Ventura.** Two M1 Macs on Ventura crashed inside
+  Apple's graphics driver while MacRazer's window was being drawn. The falling snow and twinkling
+  lights are the likely trigger, so they no longer move there. The presents and games still work.
 
 ## [0.15.0] — 2026-12-24
 
