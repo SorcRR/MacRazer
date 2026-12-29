@@ -454,7 +454,13 @@ enum RazerDevices {
         // (0x05), and DPI was skipped for the same trailing bytes (five stages, 800 to 16000).
         // A second report (0.15.0, 2026-12-25, no credit given) passed DPI, with those bytes zero:
         // another stage was selected, read back and put back. Battery passed again (78%).
-        .init(pid: 0x0082, name: "Razer Basilisk X HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
+        // A third (0.14.0, 2026-12-29, no credit given) passed battery (22%) and DPI again. Entry
+        // 0x60 of its function table is DPI Cycle, now and from the factory, with flag 0, which is
+        // what the DPI button's write asks for (`BLEProtocol.parseDpiButtonBinding`). In driver mode
+        // the button sent the private key 0x52 for as long as it was held. That mode isn't used
+        // here: the button goes through F20, as on the Basilisk V3 X. MacRazer's own write of the
+        // entry is untested on this mouse.
+        .init(pid: 0x0082, name: "Razer Basilisk X HyperSpeed (Bluetooth)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 16000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, supportsDpiButtonBinding: true, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
         // Pro Click over Bluetooth (in-app report on 0.14.0, 2026-12-23, no credit given). It
         // advertises as "ProClick", keeps the USB vendor id 0x1532 and has Razer's Bluetooth
         // service. Battery passed (100%). Every lighting read is refused, as over its dongle and

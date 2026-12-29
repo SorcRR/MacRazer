@@ -806,7 +806,7 @@ four system presets does not fire once: it drives a swipe that follows the point
 ### 6.3.3 The DPI button and driver mode, `ButtonRemapper.swift` + `DpiDriverMode.swift` + `DpiPrivateKeys.swift` + `BluetoothDevice.swift` + `RazerTransport.swift`
 
 On a mouse with `RazerDevices.supportsDpiButtonBinding` over Bluetooth (the Basilisk V3 X
-HyperSpeed `0x00BA` and the Cobra HyperSpeed `0x00DC`) the DPI button's assignment is entry
+HyperSpeed `0x00BA`, the Basilisk X HyperSpeed `0x0082`, untested, and the Cobra HyperSpeed `0x00DC`) the DPI button's assignment is entry
 `0x60` of the mouse's onboard function table, and the Buttons page has a "DPI Button" section
 (`DpiCycleBindingSection`, the shared `RemapActionMenu` with the mouse's own functions added).
 The Cobra HyperSpeed on its USB cable (`0x00DA`) has the section too, but only driver mode
@@ -820,7 +820,7 @@ Cobra's dongle (`0x00DB`) MacRazer only ever reads the device mode and puts norm
  `BLEProtocol.hidUsage(forMacKeyCode:)` knows, or a mouse button 1 to 5, is written as the
  mouse's own function. Everything else is MacRazer's, saved as `dpiCycleSoftwareAction`
  (`dpiCycleSoftwareAction-<device key>`), in one of two ways:
-  - **F20 bridge** (the Basilisk V3 X, `usesDpiBridge`): Double Click and the media keys, as
+  - **F20 bridge** (the Basilisk V3 X and Basilisk X, `usesDpiBridge`): Double Click and the media keys, as
    before this change, with `.softwareBridge` (F20) written to the entry and `handleDpiBridge`
    firing the action on the key-down. The assignment is nil for anything else there (a key the
    mouse can't type, Launchpad, a gesture), so the menu doesn't offer Gesture… or Launchpad and

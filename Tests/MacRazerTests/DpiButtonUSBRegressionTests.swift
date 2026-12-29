@@ -248,7 +248,9 @@ final class DpiButtonUSBRegressionTests: XCTestCase {
         XCTAssertEqual(RemapView.dpiButtonHelpText(privateKeys: true, onboardEntry: true), before)
         XCTAssertEqual(RemapView.dpiButtonHelpText(privateKeys: false, onboardEntry: true),
                        "Media and Double Click require MacRazer running with Accessibility and Input Monitoring "
-                        + "enabled. They reserve F20 while active; select DPI Cycle (default) to restore the original button.")
+                        + "enabled. They reserve F20 while active; select DPI Cycle (default) to restore the original button. "
+                        + "They work over Bluetooth only: on the dongle the button would just type F20, so restore it "
+                        + "before you switch.")
         XCTAssertNotEqual(RemapView.dpiButtonHelpText(privateKeys: true, onboardEntry: false), before)
     }
 
