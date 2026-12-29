@@ -342,6 +342,17 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     private let schedulesPermissionRechecks: Bool
     /// Reads Input Monitoring now (`IOHIDCheckAccess`), a system call. Tests pass their own.
     private let inputMonitoringCheck: () -> Bool
+    /// Reads Accessibility now (`AXIsProcessTrusted`), which never prompts. Asked before a tap is
+    /// made or put back and before an action is posted: macOS says nothing when it is taken
+    /// away, and can answer either one with its prompt. Tests pass their own.
+    private let accessibilityCheck: () -> Bool
+    /// Times macOS switched the event tap off and it was put back (`tapOutage`). A busy Mac does
+    /// it now and then; far more often than that is a tap macOS won't have. Past this limit or
+    /// `tapRefusals`, the tap stays off until the user looks or grants Accessibility
+    /// (`refreshAccessibility`), and the Buttons page says it is unavailable.
+    private let tapRestarts = AccessRetryLimit(limit: 20, window: 60)
+    /// Times in a row macOS made no tap though Accessibility read as granted.
+    private let tapRefusals = AccessRetryLimit(limit: 5, window: .infinity)
     /// Where the side buttons' key edges come from, with their hardware timestamps
     /// (`SideKeyListener`). Nil: nothing listens, and side keys always pass.
     private let sideKeySource: SideKeySource?
@@ -359,7 +370,8 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// never reaches the session: it passes its own recorder, or has no swipes follow the
     /// pointer. Nor does one that doesn't: `system` is nil under XCTest. `privateKeys` and
     /// `sideKeys`: the mouse's own by default, none for a test that catches the actions.
-    /// `inputMonitoring`: macOS's answer by default. `now`: the clock key event stamps are
+    /// `inputMonitoring` and `accessibility`: macOS's answers by default, though a test that
+    /// catches the actions has Accessibility unless it says otherwise. `now`: the clock key event stamps are
     /// read against.
     init(defaults: UserDefaults = .standard, actionEmitter: ((RemapAction) -> Void)? = nil,
          dockSwipes: DockSwipeOutput? = nil,
@@ -369,7 +381,8 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
          now: @escaping () -> UInt64 = MachTime.nowNanoseconds,
          inputMonitoring: @escaping () -> Bool = {
              IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
-         }) {
+         },
+         accessibility: (() -> Bool)? = nil) {
         self.defaults = defaults
         self.actionEmitter = actionEmitter
         self.dockSwipes = dockSwipes ?? (actionEmitter == nil ? .system(userData: Self.magic) : nil)
@@ -381,6 +394,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         self.sideKeyNow = now
         self.schedulesPermissionRechecks = actionEmitter == nil
         self.inputMonitoringCheck = inputMonitoring
+        self.accessibilityCheck = accessibility ?? (actionEmitter == nil ? { AXIsProcessTrusted() } : { true })
         // Before any table is saved under this version, so it sees only the older ones.
         RemapTip.start(defaults)
         tipNoteDue = RemapTip.state(defaults) == .due
@@ -741,8 +755,11 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// Re-check the Accessibility grant (call when the window appears / returns to front, the
     /// popover opens, and every `permissionRecheckInterval` while `waitsForPermission`). Input
     /// Monitoring is looked at too, for the DPI button's driver mode (`refreshDpiDriverModeWant`).
-    func refreshAccessibility(prompt: Bool) {
+    /// `userLooked`: the user opened something of MacRazer's, so a tap that failed too often is
+    /// tried again (`tapRestarts`, `tapRefusals`). Not for a timer, or the app coming to the front.
+    func refreshAccessibility(prompt: Bool, userLooked: Bool = true) {
         guard !RenderOptions.isActive else { return }
+        if prompt { HIDOpenGate.shared.userLooked() }
         // An explicit Re-check is the user saying they changed a permission: try the
         // keyboard-capable tap again.
         if prompt { keyboardTapRefused = false }
@@ -753,19 +770,35 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         defer { refreshDpiDriverModeWant() }
         // Use the literal key to avoid touching the non-Sendable global CFString symbol.
         let granted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": prompt] as CFDictionary)
-        accessibilityGranted = granted
-        if granted {
-            installTapIfNeeded()
-        } else {
-            removeTap()
-            // No tap is coming back to see these presses' releases.
-            bridgeKeyIsDown = false
-            swallowedPresses = []
-            sideKeyEdges.resetTapState()
-            // Nothing would ask the side keys' listener about a key.
-            syncSideKeySource()
+        if userLooked || (granted && !accessibilityGranted) {
+            tapRestarts.reset()
+            tapRefusals.reset()
         }
+        accessibilityGranted = granted
+        if granted { installTapIfNeeded() } else { accessibilityLost() }
         refreshCompetingTaps()
+    }
+
+    /// Accessibility isn't granted, or was taken away: no tap, and nothing kept for one.
+    private func accessibilityLost() {
+        if accessibilityGranted { accessibilityGranted = false }
+        removeTap()
+        // No tap is coming back to see these presses' releases.
+        bridgeKeyIsDown = false
+        swallowedPresses = []
+        sideKeyEdges.resetTapState()
+        // Nothing would ask the side keys' listener about a key.
+        syncSideKeySource()
+    }
+
+    /// What to do about a tap macOS switched off.
+    enum TapOutage: Equatable { case putBack, accessibilityLost, leaveOff }
+
+    /// Put it back, unless Accessibility is gone (macOS would only switch it off again) or that
+    /// has been tried too often. Counts the try. Internal so tests can ask without a real tap.
+    func tapOutage() -> TapOutage {
+        guard accessibilityCheck() else { return .accessibilityLost }
+        return tapRestarts.allows(at: clock()) ? .putBack : .leaveOff
     }
 
     /// Tears down the event tap and its run-loop source — called when Accessibility is revoked
@@ -940,7 +973,9 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     private func installTapIfNeeded() {
         defer { refreshDpiDriverModeWant() }
         syncSideKeySource()
-        guard accessibilityGranted else { return }
+        guard accessibilityGranted, !tapRestarts.isShut, !tapRefusals.isShut else { return }
+        // Taken away since the last look.
+        guard accessibilityCheck() else { accessibilityLost(); return }
         let mask = wantedEventMask
         guard tap == nil || tapMask != mask else {
             if let tap {
@@ -952,6 +987,8 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         }
         removeTap()
         installTap(mask: mask)
+        // Accessibility reads as granted, but macOS made no tap: counted, not tried forever.
+        if tap == nil { _ = tapRefusals.allows(at: clock()) } else { tapRefusals.reset() }
         if tapMask != mask { GestureDebugLog.log("TAP mask \(String(tapMask, radix: 16)), keys refused") }
         else { GestureDebugLog.log("TAP mask \(String(tapMask, radix: 16))") }
         // The mask it got, which lacks the keys when macOS refused them.
@@ -1164,6 +1201,17 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
             gestureHold = nil
             sideKeyEdges.resetTapState(keepingHeld: true)
             if let tap {
+                let outage = tapOutage()
+                guard outage == .putBack else {
+                    GestureDebugLog.log("TAP stays off: \(outage)")
+                    // After this callback, which is the tap's own.
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        if outage == .accessibilityLost { self.accessibilityLost() } else { self.removeTap() }
+                        self.refreshDpiDriverModeWant()
+                    }
+                    return Unmanaged.passUnretained(event)
+                }
                 CGEvent.tapEnable(tap: tap, enable: true)
                 GestureDebugLog.log("TAP re-enabled, side key state cleared")
             }
@@ -1294,7 +1342,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// at every hold, once for each swipe the slots hold, so a change in System Settings counts
     /// from the next press.
     private func dockSwipeTracker(for bindings: GestureBindings) -> DockSwipeTracker? {
-        guard let dockSwipes, systemSwipesFollowPointer else { return nil }
+        guard let dockSwipes, systemSwipesFollowPointer, accessibilityCheck() else { return nil }
         var slots = SystemSwipeSlots(bindings)
         for swipe in SystemSwipe.allCases where slots.contains(swipe) && !dockSwipes.enabled(swipe) {
             slots = slots.removing(swipe)
@@ -1414,6 +1462,16 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         // DPI Cycle is the DPI button's, in driver mode (`perform`): here it does nothing, as
         // a mouse button's mapping, the DPI button's whole action, or any other gesture's slot.
         guard action != .passthrough, action != .dpiCycle, !action.isGesture else { return }
+        // Launchpad is an app to open; everything else is posted, which needs Accessibility.
+        guard action == .launchpad || accessibilityCheck() else {
+            GestureDebugLog.log("ACTION not posted: Accessibility is gone")
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.accessibilityGranted else { return }
+                self.accessibilityLost()
+                self.refreshDpiDriverModeWant()
+            }
+            return
+        }
         // The first mapping that works. On the main thread, like the tap callback.
         if RemapTip.fired(defaults) { tipNoteDue = true }
         if let actionEmitter { actionEmitter(action); return }
@@ -2258,7 +2316,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         if waits, permissionRecheckTimer == nil {
             // idle: only while the DPI button waits for a permission; invalidated once it doesn't.
             let timer = Timer(timeInterval: Self.permissionRecheckInterval, repeats: true) { [weak self] _ in
-                self?.refreshAccessibility(prompt: false)
+                self?.refreshAccessibility(prompt: false, userLooked: false)
             }
             timer.tolerance = 1
             RunLoop.main.add(timer, forMode: .common)

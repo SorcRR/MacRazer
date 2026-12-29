@@ -70,13 +70,18 @@ final class PermissionsModel: ObservableObject {
 
     /// Re-read both permissions from the system. Call on launch, when the setup window appears,
     /// and whenever the app returns to the foreground (e.g. back from System Settings).
-    func recheck() {
+    ///
+    /// `userAsked`: from a button, so what macOS refused earlier is tried again. Coming to the
+    /// front isn't that: closing a macOS prompt can bring the app forward, and a try there
+    /// could show the next one. A grant is noticed either way.
+    func recheck(userAsked: Bool = false) {
         guard !RenderOptions.isActive else { return }
+        if userAsked { HIDOpenGate.shared.userLooked() }
         inputMonitoring = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
         bluetoothControllable = HIDDevice.bluetoothRazerMouse()?.controllablePID != nil
         sideButtonsMapped = remapper?.sideButtonsMapped ?? false
         // refreshAccessibility also (re)installs the event tap once granted.
-        remapper?.refreshAccessibility(prompt: false)
+        remapper?.refreshAccessibility(prompt: false, userLooked: userAsked)
         accessibility = remapper?.accessibilityGranted ?? accessibility
         // Granted in System Settings but the device still reports a permission error → relaunch.
         if let c = controller, inputMonitoring, !c.connected, let err = c.lastError {

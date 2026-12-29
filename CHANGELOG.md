@@ -40,6 +40,10 @@ expect rough edges until 1.0.
 - **Profiles saved before a mouse had lighting controls stay active.** Once MacRazer learned a
   mouse's lighting, an older profile lost its active mark soon after you applied it, because it
   never held a brightness. Now its brightness isn't compared.
+- **No more repeated tries at access macOS refused.** When macOS took away or refused
+  Accessibility or Input Monitoring, MacRazer kept trying in the background, and macOS could
+  answer each try with its own prompt over your work. MacRazer now stops after a refusal and
+  tries again only when you open it, press Re-check or grant the access.
 
 ## [0.15.0] — 2026-12-24
 

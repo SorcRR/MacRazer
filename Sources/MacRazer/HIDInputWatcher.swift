@@ -78,7 +78,7 @@ final class HIDInputWatcher: @unchecked Sendable {
         for device in devices {
             let size = IOHIDDeviceGetProperty(device, kIOHIDMaxInputReportSizeKey as CFString) as? Int ?? 0
             guard size > 0,
-                  IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess
+                  HIDOpenGate.shared.open(device) == kIOReturnSuccess
             else { continue }
             let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: size)
             IOHIDDeviceRegisterInputReportCallback(device, buffer, size, { context, _, _, _, _, _, _ in

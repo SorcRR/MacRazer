@@ -1416,6 +1416,18 @@ Two units of one model are a real case, so MacRazer asks rather than guesses.
 | **Input Monitoring** | Razer mice enumerate as keyboard/mouse HID; macOS gates opening them. Also how the DPI button is seen: its F20 through the tap (Basilisk V3 X) and its private keys in driver mode (Cobra, `DpiPrivateKeyWatcher`, §6.3.3). And how side buttons that type keys are told from the keyboard (Naga V2 HyperSpeed, `SideKeyListener`, §6.3.4), Bluetooth included: the setup window counts a Bluetooth mouse as needing no Input Monitoring only while none of its side buttons is mapped (`PermissionsModel.requiredGranted`). Granted while the app runs, it took effect only once the app was reopened (macOS 26.3), which the Buttons page asks for and offers. | Requested at launch via `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)`; in-app banner + settings link. Also asked once a run, the first time it is what the DPI button is missing (`ButtonRemapper.askForInputMonitoring`), so macOS lists the app with a switch. |
 | **Accessibility** | The `CGEvent` tap for button remapping, gestures and scroll reversal. A DPI button action on the Cobra needs it together with Input Monitoring. | `AXIsProcessTrustedWithOptions`; Open Settings / Re-check in the relevant controls. |
 
+**A refused access is never retried without an end** (`AccessRetry.swift`). macOS can answer a try
+with a prompt over the user's work, and says nothing when a grant is taken away. So:
+- Opening the mouse: after `kIOReturnNotPermitted` the battery poll and the wake watcher open
+ nothing (`HIDOpenGate`) until Input Monitoring reads as granted or the user looks.
+- Event taps: one macOS switches off is put back only while Accessibility is granted, at most 20
+ times a minute. One it won't make is tried 5 times (scrolling's 3).
+- Actions are posted only while Accessibility is granted (`ButtonRemapper.apply`).
+- The user looking is the popover, the Buttons page, Re-check and the device test's Start. The
+ app coming to the front isn't: closing a macOS prompt can cause that.
+- `AccessCallSitesTests` lists every call that can prompt. A new one fails it until it is added
+ there with what limits it.
+
 **Signing matters for permissions.** TCC binds a grant to the app's code identity. The
 build is **ad-hoc signed by default, so every rebuild changes the identity and breaks the
 grant** (the toggle looks on but doesn't apply). Fixes:

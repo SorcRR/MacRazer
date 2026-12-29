@@ -18,6 +18,9 @@ final class ScrollSettings: ObservableObject, @unchecked Sendable {
     private var tap: (any ScrollTapSession)?
     private var generation = 0
     private var connected = false
+    /// Taps that wouldn't start or run. Past the limit none is tried until the user looks
+    /// (`userLooked`), turns the setting on or grants Accessibility.
+    private let failures = AccessRetryLimit(limit: 3, window: .infinity)
 
     init(defaults: UserDefaults = .standard, sourceIdentificationAvailable: Bool? = nil,
          makeTap: @escaping (@escaping @Sendable (Bool) -> Void) -> any ScrollTapSession = { ScrollEventTap(onStatus: $0) }) {
@@ -30,11 +33,13 @@ final class ScrollSettings: ObservableObject, @unchecked Sendable {
     func setEnabled(_ value: Bool) {
         enabled = value
         defaults.set(value, forKey: Self.preferenceKey)
+        failures.reset()
         updateTap()
     }
 
     func update(connected: Bool, accessibilityGranted: Bool) {
         self.connected = connected
+        if accessibilityGranted, !self.accessibilityGranted { failures.reset() }
         self.accessibilityGranted = accessibilityGranted
         updateTap()
     }
@@ -48,9 +53,13 @@ final class ScrollSettings: ObservableObject, @unchecked Sendable {
 
     func refreshAccessibility(prompt: Bool = false) {
         guard !RenderOptions.isActive else { return }
+        failures.reset()
         accessibilityGranted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": prompt] as CFDictionary)
         updateTap()
     }
+
+    /// The user opened the popover: a tap that failed too often may be tried again.
+    func userLooked() { failures.reset() }
 
     func stop() {
         generation += 1
@@ -61,14 +70,17 @@ final class ScrollSettings: ObservableObject, @unchecked Sendable {
 
     private func updateTap() {
         guard enabled && connected && accessibilityGranted && sourceIdentificationAvailable else { stop(); return }
-        guard tap == nil else { return }
+        guard tap == nil, !failures.isShut else { return }
         generation += 1
         let current = generation
         let session = makeTap { [weak self] available in
             DispatchQueue.main.async {
                 guard let self, self.generation == current else { return }
                 self.eventTapAvailable = available
-                if !available { self.stop() }
+                if !available {
+                    _ = self.failures.allows()
+                    self.stop()
+                }
             }
         }
         tap = session
@@ -93,6 +105,8 @@ final class ScrollEventTap: ScrollTapSession, @unchecked Sendable {
     private var port: CFMachPort?
     private let router = ScrollEventRouter()
     private let onStatus: @Sendable (Bool) -> Void
+    /// Times macOS switched the tap off and it was put back.
+    private let restarts = AccessRetryLimit(limit: 20, window: 60)
 
     init(onStatus: @escaping @Sendable (Bool) -> Void) {
         self.onStatus = onStatus
@@ -139,7 +153,12 @@ final class ScrollEventTap: ScrollTapSession, @unchecked Sendable {
                 guard let context else { return Unmanaged.passUnretained(event) }
                 let owner = Unmanaged<ScrollEventTap>.fromOpaque(context).takeUnretainedValue()
                 if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                    if let port = owner.port { CGEvent.tapEnable(tap: port, enable: true) }
+                    // Without Accessibility macOS only switches it off again, over and over.
+                    if AXIsProcessTrusted(), owner.restarts.allows() {
+                        if let port = owner.port { CGEvent.tapEnable(tap: port, enable: true) }
+                    } else {
+                        owner.onStatus(false)
+                    }
                 } else if type == .scrollWheel {
                     _ = owner.router.reverse(event)
                 }
