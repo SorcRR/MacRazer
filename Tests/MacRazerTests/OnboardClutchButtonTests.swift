@@ -85,6 +85,7 @@ final class OnboardClutchButtonTests: XCTestCase {
         XCTAssertEqual(remapper.dpiCycleLabel(for: .back), "Back")
         let help = RemapView.onboardButtonHelpText(.dpiClutch, privateKeys: false, onboardEntry: true)
         XCTAssertTrue(help.contains("DPI Clutch (default)"))
+        XCTAssertTrue(help.contains("Bluetooth only"), "F20 is saved on the mouse, and answered only here")
         let error = MouseController.dpiButtonErrorText(BLEProtocol.DPIButtonEntryError.unknownFunction, button: .dpiClutch)
         XCTAssertTrue(error.contains("DPI Clutch"))
         XCTAssertFalse(error.contains("DPI Cycle"))

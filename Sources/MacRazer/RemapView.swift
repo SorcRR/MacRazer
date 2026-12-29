@@ -273,8 +273,9 @@ struct RemapView: View {
         guard button == .dpiClutch else { return dpiButtonHelpText(privateKeys: privateKeys, onboardEntry: onboardEntry) }
         return "From the factory this button is a DPI clutch: the mouse drops to a lower DPI while you hold it. "
             + "A mouse button or shortcut you pick here is saved on the mouse. Media and Double Click need MacRazer "
-            + "running with Accessibility and Input Monitoring on, and use F20 while set. "
-            + "Choose DPI Clutch (default) to put the original back."
+            + "running with Accessibility and Input Monitoring on, and use F20 while set. They work over Bluetooth "
+            + "only: on the dongle or cable the button would just type F20. Choose DPI Clutch (default) to put the "
+            + "original back, before you switch."
     }
 
     /// The gesture editor's checkbox for `ButtonRemapper.systemSwipesFollowPointer`. Short
