@@ -1047,6 +1047,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
     /// Full refresh (battery + settings) with the spinner — used by the refresh button.
     /// Re-reads DPI/poll so on-mouse changes (e.g. middle-button DPI cycling) show up.
     func refreshAll() {
+        // The user asked, or it's the one at launch or after a device test, so a mouse macOS refused earlier is tried again.
+        HIDOpenGate.shared.userLooked()
         guard !deviceTestActive else { return }
         publish { self.isRefreshing = true }
         io.async { [weak self] in

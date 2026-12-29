@@ -574,7 +574,8 @@ final class HIDDevice {
         // stderr, not stdout: this fires on every (re)open inside the GUI app too, and the
         // CLI's actual output goes to stdout.
         FileHandle.standardError.write(Data("[MacRazer] \(role): \(describe(chosen))\n".utf8))
-        let openResult = IOHIDDeviceOpen(chosen, IOOptionBits(kIOHIDOptionsTypeNone))
+        // Not asked of macOS again after a refusal, on every poll (`HIDOpenGate`).
+        let openResult = HIDOpenGate.shared.open(chosen)
         guard openResult == kIOReturnSuccess else { throw HIDError.openFailed(openResult) }
         return HIDDevice(device: chosen)
     }

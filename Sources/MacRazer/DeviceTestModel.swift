@@ -432,6 +432,8 @@ final class DeviceTestModel: ObservableObject {
     func start(missingOnly: Bool = false) {
         // A window closed mid-step and reopened: that step is still finishing on the device.
         guard !running else { return }
+        // Start is the user asking, so a mouse macOS refused earlier is tried again.
+        HIDOpenGate.shared.userLooked()
         blocker = nil
         bluetoothRun = false
         bluetoothChecksRan = false

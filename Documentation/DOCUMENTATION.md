@@ -1416,6 +1416,22 @@ Two units of one model are a real case, so MacRazer asks rather than guesses.
 | **Input Monitoring** | Razer mice enumerate as keyboard/mouse HID; macOS gates opening them. Also how the DPI button is seen: its F20 through the tap (Basilisk V3 X) and its private keys in driver mode (Cobra, `DpiPrivateKeyWatcher`, §6.3.3). And how side buttons that type keys are told from the keyboard (Naga V2 HyperSpeed, `SideKeyListener`, §6.3.4), Bluetooth included: the setup window counts a Bluetooth mouse as needing no Input Monitoring only while none of its side buttons is mapped (`PermissionsModel.requiredGranted`). Granted while the app runs, it took effect only once the app was reopened (macOS 26.3), which the Buttons page asks for and offers. | Requested at launch via `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)`; in-app banner + settings link. Also asked once a run, the first time it is what the DPI button is missing (`ButtonRemapper.askForInputMonitoring`), so macOS lists the app with a switch. |
 | **Accessibility** | The `CGEvent` tap for button remapping, gestures and scroll reversal. A DPI button action on the Cobra needs it together with Input Monitoring. | `AXIsProcessTrustedWithOptions`; Open Settings / Re-check in the relevant controls. |
 
+**A refused access is never retried without an end** (`AccessRetry.swift`). macOS can answer a try
+with a prompt over the user's work, and says nothing when a grant is taken away. So:
+- Opening the mouse: after `kIOReturnNotPermitted` the battery poll and the wake watcher open
+ that interface no more (`HIDOpenGate`) until Input Monitoring is newly granted or the user
+ looks. If it already read as granted, it is tried 3 times first.
+- Event taps: one macOS switches off is put back only while Accessibility is granted, at most 20
+ times a minute. One it won't make is tried 5 times (scrolling's 3).
+- Actions are posted only while Accessibility is granted (`ButtonRemapper.apply`).
+- The DPI button's and side buttons' keys, once refused, are tried again only when the user looks.
+- Accessibility coming back is noticed without opening MacRazer: macOS posts a notification when
+ the list in System Settings changes (`AccessibilityChanges`), and the grant is read again.
+- The user looking is the popover, the Buttons page, Refresh Now, Re-check and the device test's Start. The
+ app coming to the front isn't: closing a macOS prompt can cause that.
+- `AccessCallSitesTests` lists every call that can prompt. A new one fails it until it is added
+ there with what limits it.
+
 **Signing matters for permissions.** TCC binds a grant to the app's code identity. The
 build is **ad-hoc signed by default, so every rebuild changes the identity and breaks the
 grant** (the toggle looks on but doesn't apply). Fixes:

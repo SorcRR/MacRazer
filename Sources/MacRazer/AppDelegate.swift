@@ -1072,6 +1072,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         // A permission granted since the last look, which macOS doesn't announce, takes effect
         // now: the event tap, and the DPI button's driver mode. Opening the popover doesn't
         // always make the app active (it may already be), so this doesn't wait for that.
+        // A scroll tap that failed gets another try too, now that the user is looking.
+        scrolling.userLooked()
         remapper.refreshAccessibility(prompt: false)
     }
     func popoverDidClose(_ notification: Notification) {
