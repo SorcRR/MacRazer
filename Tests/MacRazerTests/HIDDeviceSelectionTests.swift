@@ -105,6 +105,20 @@ final class HIDDeviceSelectionTests: XCTestCase {
         }
     }
 
+    /// The DeathStalker V2 Pro on its cable, with the interfaces its 0.15.0 report listed. It
+    /// calls itself "DSV2 Pro" and has a Mouse interface, so 0.15.0 took it for a mouse. It
+    /// isn't one by its id, nor by its name on an id the app doesn't know.
+    func testAKeyboardCalledDSV2ProIsNotTheMouse() {
+        for pid in [0x0292, 0x7FFF] {
+            let keyboard = [(0x01, 0x02, 0), (0x01, 0x06, 0), (0x01, 0x06, 1), (0x0C, 0x01, 90), (0x59, 0x01, 51)].map {
+                HIDInterfaceInfo(pid: pid, locationID: 1, usagePage: $0.0, usage: $0.1,
+                                 maxFeatureReportSize: $0.2, productName: "DSV2 Pro")
+            }
+            XCTAssertNil(HIDDeviceSelection.controlInterfaceIndex(interfaces: keyboard))
+            XCTAssertFalse(HIDDeviceSelection.listsAsMouse(pid: pid, productName: "DSV2 Pro"))
+        }
+    }
+
     /// A Firefly V2 mousepad next to a Basilisk V3, with the interfaces one 0.6.1 report
     /// listed. The pad has a Mouse interface with a 90-byte report, so 0.6.1 opened it when it
     /// was the only Razer device plugged in. Next to a known mouse it already lost; alone it

@@ -155,11 +155,11 @@ final class RazerAccessoriesTests: XCTestCase {
     }
 
     /// OpenRazer's keyboards take effects and brightness on BACKLIGHT_LED. The Joro and
-    /// the DeathStalker V2 Pro TKL are the exceptions, from their reports: their static colour
+    /// the DeathStalker V2 Pros are the exceptions, from their reports: their static colour
     /// was seen landing on ZERO_LED.
     func testKeyboardsLightTheBacklight() {
         for kb in RazerAccessories.known where kb.kind == .keyboard {
-            XCTAssertEqual(kb.effectLed, [0x02CD, 0x0296, 0x0298].contains(kb.pid) ? Razer.zeroLed : Razer.backlightLed, kb.name)
+            XCTAssertEqual(kb.effectLed, [0x02CD, 0x0290, 0x0292, 0x0296, 0x0298].contains(kb.pid) ? Razer.zeroLed : Razer.backlightLed, kb.name)
             XCTAssertEqual(kb.brightnessLed, Razer.backlightLed, kb.name)
             XCTAssertEqual(kb.effects, LightingEffect.allCases, kb.name)
         }
@@ -186,9 +186,24 @@ final class RazerAccessoriesTests: XCTestCase {
         XCTAssertFalse(kb.isTested(.wave), "only static and brightness were tried")
     }
 
+    /// The full-size one: its cable from a report, its dongle from OpenRazer's ids alone.
+    func testDeathStalkerV2Pro() throws {
+        let cable = try XCTUnwrap(RazerAccessories.info(pid: 0x0292))
+        XCTAssertEqual(cable.kind, .keyboard)
+        XCTAssertTrue(cable.verified)
+        XCTAssertEqual(cable.transactionId, 0x1F)
+        XCTAssertTrue(cable.isTested(.staticColor))
+        XCTAssertFalse(cable.isTested(.wave), "only static and brightness were tried")
+        let dongle = try XCTUnwrap(RazerAccessories.info(pid: 0x0290))
+        XCTAssertFalse(dongle.verified)
+        XCTAssertEqual(dongle.transactionId, RazerAccessories.info(pid: 0x0296)?.transactionId, "as the TKL's dongle")
+        XCTAssertEqual(cable.cableOf, dongle.pid)
+        XCTAssertEqual(RazerAccessories.hidingDongles([0x0290, 0x0292, 0x0296]) { $0 }, [0x0292, 0x0296])
+    }
+
     /// Only models whose battery read passed in a report show a charge.
-    func testOnlyTheDeathStalkerHasABattery() {
-        XCTAssertEqual(Set(RazerAccessories.known.filter(\.hasBattery).map(\.pid)), [0x0296, 0x0298])
+    func testOnlyTheDeathStalkersHaveABattery() {
+        XCTAssertEqual(Set(RazerAccessories.known.filter(\.hasBattery).map(\.pid)), [0x0292, 0x0296, 0x0298])
     }
 
     func testBatteryReading() {

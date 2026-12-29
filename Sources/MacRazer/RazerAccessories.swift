@@ -134,6 +134,19 @@ enum RazerAccessories {
         .init(pid: 0x0298, name: "Razer DeathStalker V2 Pro TKL (Wired)", kind: .keyboard, verified: true, transactionId: 0x1F,
               effectLed: Razer.zeroLed, brightnessLed: Razer.backlightLed,
               untestedEffects: [.breathing, .spectrum, .wave, .off], cableOf: 0x0296, hasBattery: true),
+        // The full-size DeathStalker V2 Pro on its cable, from a 0.15.0 report (firmware v1.4,
+        // 2026-12-29, no credit given). It names itself "DSV2 Pro", so the app tested it as a
+        // mouse. Every transaction id answers; the test picked 0x1F. Brightness answered on
+        // BACKLIGHT and ZERO, dimmed and came back, and the owner saw a static red on ZERO_LED.
+        // The battery read 100%, not charging. The other effects haven't been seen yet.
+        .init(pid: 0x0292, name: "Razer DeathStalker V2 Pro (Wired)", kind: .keyboard, verified: true, transactionId: 0x1F,
+              effectLed: Razer.zeroLed, brightnessLed: Razer.backlightLed,
+              untestedEffects: [.breathing, .spectrum, .wave, .off], cableOf: 0x0290, hasBattery: true),
+        // Its dongle, from OpenRazer's ids alone: untested. OpenRazer drives it exactly like the
+        // TKL's dongle, so it gets what that one was seen answering. No battery until a report
+        // shows it.
+        .init(pid: 0x0290, name: "Razer DeathStalker V2 Pro", kind: .keyboard, verified: false, transactionId: 0xFF,
+              effectLed: Razer.zeroLed, brightnessLed: Razer.backlightLed),
 
         // Mousepads (OpenRazer `razeraccessory_driver.c`): effects on ZERO_LED.
         //
