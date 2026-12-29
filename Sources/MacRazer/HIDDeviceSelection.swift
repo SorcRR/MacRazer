@@ -117,6 +117,7 @@ enum HIDDeviceSelection {
     /// Pro, which doubles as its dongle, might show up under the dock's name.
     static let nonMouseProductLines = [
         "keyboard", "keypad", "blackwidow", "huntsman", "ornata", "cynosa", "deathstalker",
+        "dsv2", // the DeathStalker V2 Pro's own name for itself, "DSV2 Pro"
         "anansi", "lycosa", "tartarus", "orbweaver", "nostromo", "pro type", "blade",
         "kraken", "seiren", "firefly", "goliathus", "base station",
     ]

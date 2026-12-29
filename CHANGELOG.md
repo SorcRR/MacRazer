@@ -21,6 +21,9 @@ expect rough edges until 1.0.
   cable they can't be remapped yet, and the page says so.
 - **The newer DeathAdder V3 Pro on its cable.** Battery, DPI and polling rate all passed a device
   test. It has no lights.
+- **DeathStalker V2 Pro keyboard.** It gets a card under Other Razer devices, with colour, effect
+  and brightness, and its battery on the cable. MacRazer used to take it for a mouse. It passed
+  a test on its cable; its dongle is untested.
 - **Basilisk X HyperSpeed's DPI button over Bluetooth, experimental.** Configure Buttons can set it
   to a mouse button, a shortcut, Double Click or a media key, and put DPI Cycle back. Nobody has
   tried it on a real mouse yet.
