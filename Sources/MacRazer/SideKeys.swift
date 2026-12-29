@@ -55,6 +55,9 @@ enum SideKeys {
         SideKeyModel(name: "Razer Naga V2 HyperSpeed",
                      links: [0x00B4: Razer.vendorId, 0x00B5: BLEProtocol.vendorId],
                      keys: numberRow, unverified: [0x00B4]),
+        // The same twelve keys, heard and matched over Bluetooth in four device tests. No report
+        // has shown its dongle (0x00E8) or cable (0x00E7) yet, so those keep the note.
+        SideKeyModel(name: "Razer Naga V3 Pro", links: [0x00E9: BLEProtocol.vendorId], keys: numberRow),
     ]
 
     /// The keys 1 to 9, 0, minus and equals, as side buttons 1 to 12. Note that 5 and 6 are

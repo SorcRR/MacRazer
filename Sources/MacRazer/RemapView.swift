@@ -210,10 +210,13 @@ struct RemapView: View {
 
     /// Why a Naga's side keypad doesn't show up here (`RazerDevices.hasSideKeypad`), on a Naga
     /// MacRazer doesn't read the side buttons of (`RazerDevices.remapsSideKeys`).
-    nonisolated static func sideKeypadExplanation() -> String {
+    /// `worksOverBluetooth`: it does read them on this mouse's Bluetooth link
+    /// (`RazerDevices.remapsSideKeysOverBluetooth`), so the note says so.
+    nonisolated static func sideKeypadExplanation(worksOverBluetooth: Bool = false) -> String {
         "The numbered side buttons type number keys (1, 2, 3 and on), not mouse "
             + "buttons. macOS can't tell those keys from your keyboard's, so MacRazer can't "
-            + "remap them yet."
+            + (worksOverBluetooth ? "remap them on this connection yet. Over Bluetooth it can."
+                                  : "remap them yet.")
     }
 
     /// How the gesture editor says a gesture is made. A mouse button's is held while the mouse
@@ -536,10 +539,12 @@ struct RemapView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var sideKeypadNote: some View { modelNote(Self.sideKeypadExplanation()) }
+    private var sideKeypadNote: some View {
+        modelNote(Self.sideKeypadExplanation(worksOverBluetooth: remapper.sideKeysWorkOverBluetooth))
+    }
 
     /// Side 1 to N of a mouse whose side buttons type keys (`ButtonRemapper.sideKeyModel`), apart
-    /// from the mouse buttons: twelve rows on the Naga V2 HyperSpeed. No Gesture: a held side
+    /// from the mouse buttons: twelve rows on the Nagas in the table. No Gesture: a held side
     /// button is a key, not a mouse button.
     @ViewBuilder private var sideButtonSection: some View {
         if remapper.remapsSideKeys {

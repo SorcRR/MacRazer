@@ -15,6 +15,10 @@ expect rough edges until 1.0.
   MacRazer now changes it there.
 - **Pro Click V2 over Bluetooth.** Battery and DPI passed a Bluetooth test. Lighting stays hidden
   there until a test confirms it.
+- **Pro Click Mini over Bluetooth.** Battery and DPI passed a Bluetooth test. It has no lights.
+- **Naga V3 Pro side buttons over Bluetooth, experimental.** Configure Buttons now lists its twelve
+  side buttons as Side 1 to Side 12 there, as on the Naga V2 HyperSpeed. On the dongle and the
+  cable they can't be remapped yet, and the page says so.
 - **The newer DeathAdder V3 Pro on its cable.** Battery, DPI and polling rate all passed a device
   test. It has no lights.
 - **Basilisk V4 HyperSpeed on its dongle: lighting and brightness.** The mouse reports its

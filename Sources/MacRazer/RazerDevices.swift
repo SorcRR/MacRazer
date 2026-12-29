@@ -377,6 +377,10 @@ enum RazerDevices {
         // Another (0.15.0, 2026-12-27, no credit given) heard and matched all twelve again. The dim
         // showed, the red was skipped for a running effect, and DPI was skipped over trailing bytes
         // that repeat each stage's DPI.
+        // Three more (0.15.0, 2026-12-28, no credit given) saw the dim, with the red skipped for a
+        // running effect. Two heard and matched all twelve side buttons, so they're in the table
+        // (`SideKeys.models`), and skipped DPI over the same trailing bytes. The third held one
+        // stage, and heard no side button in 9 seconds, with another remapping app running.
         .init(pid: 0x00E9, name: "Razer Naga V3 Pro (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Naga Pro over Bluetooth (in-app report on 0.13.0, 2026-12-12, credit Eduard). It
         // advertises as "Naga Pro" and has Razer's Bluetooth service, but under the USB vendor
@@ -490,6 +494,13 @@ enum RazerDevices {
         // on 0x04 and fails on 0x00, so lighting was skipped and stays hidden. 18000 and the
         // effects as on its dongle (0x00D4).
         .init(pid: 0x00D5, name: "Razer Basilisk Mobile (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 18000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, effects: [.staticColor, .off]),
+        // Pro Click Mini over Bluetooth (in-app report on 0.15.0, 2026-12-29, no credit given). It
+        // advertises as "ProClickM", keeps the USB vendor id 0x1532 and has Razer's Bluetooth
+        // service. Battery passed (58%, the same as the Bluetooth battery service), and so did DPI:
+        // another of its five stages was selected, read back and put back, with the trailing bytes
+        // zero. Every lighting read is refused, as over its dongle: no lights. 12000 and the AA
+        // cells as on its dongle.
+        .init(pid: 0x009B, name: "Razer Pro Click Mini (Bluetooth)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 12000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, hasCableLink: false, canCharge: false, notOnMouse: [.lighting]),
         // Pro Click V2 over Bluetooth (in-app report on 0.15.0, 2026-12-28, no credit given). It
         // advertises as "PCV2" and has Razer's Bluetooth service. Battery passed (73%), and so did
         // DPI: another of its five stages was selected, read back and put back, with the trailing
@@ -628,6 +639,9 @@ enum RazerDevices {
         // software, credit mevazquez000-elmo) passed too, and it began on the spectrum effect with
         // every light at 85. So a running effect doesn't explain the missing red on its own. Three
         // passes against many fails, and nothing tells them apart yet. Lighting stays hidden.
+        // One more fail (0.15.0, 2026-12-29, firmware v1.7, slot 1, Razer software running) began on
+        // the wave effect at 255. The dim showed, and the red read back as stored on every zone but
+        // wasn't seen.
         .init(pid: 0x0088, name: "Razer Basilisk Ultimate (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its cable (two in-app reports on 0.9.0, firmware v1.3 and v1.8, no credit given):
         // battery (charging), DPI and stages, and polling passed with 0x1f, and every id
@@ -983,6 +997,7 @@ enum RazerDevices {
         // v1.2 ones may be one owner) against the two v1.4 misses from one owner, which
         // started at 8000 Hz. Polling is verified; a v1.4 mouse at 8000 Hz is the case to
         // watch for in issue reports.
+        // Another pass (0.15.0, 2026-12-28, firmware v1.1): 2000 Hz to 500 and back.
         .init(pid: 0x00E6, name: "Razer Viper V4 Pro (Wireless)", unverified: [], hasBattery: true, hasLighting: false, maxDPI: 45000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, usesPollingRate2: true, maxPollingRate: 8000, notOnMouse: [.lighting]),
         // Basilisk V4 HyperSpeed on the cable (two in-app reports, no credit given): battery and
         // DPI and stages passed with 0x1f, and every id answers. As over the dongle, every LED
@@ -1664,6 +1679,12 @@ enum RazerDevices {
     /// which also adds device-test reads and so stays on the one model they were made for.
     static func hasSideKeypad(pid: Int) -> Bool {
         sideKeysTypeNumbers(pid: pid) || (info(pid: pid)?.name.hasPrefix("Razer Naga") ?? false)
+    }
+    /// Whether MacRazer reads this model's side buttons over Bluetooth: what the note adds on a
+    /// link where it doesn't (`RemapView.sideKeypadExplanation`).
+    static func remapsSideKeysOverBluetooth(modelOf pid: Int) -> Bool {
+        guard let name = model(pid: pid) else { return false }
+        return known.contains { $0.connection == .bluetooth && modelName(of: $0) == name && remapsSideKeys(pid: $0.pid) }
     }
     static func supportsSleepTimeout(pid: Int) -> Bool { info(pid: pid)?.supportsSleepTimeout ?? false }
     static func supportsIdleTime(pid: Int) -> Bool { info(pid: pid)?.supportsIdleTime ?? false }

@@ -204,6 +204,7 @@ says so.
 | Razer Naga V2 HyperSpeed (Bluetooth) | Battery, DPI (it has no lighting) | anonymous reports |
 | Razer Orochi V2 (Bluetooth) | Battery, DPI (it has no lighting) | anonymous reports |
 | Razer Pro Click (Bluetooth) | Battery; DPI not tried yet (it has no lighting) | anonymous report |
+| Razer Pro Click Mini (Bluetooth) | Battery, DPI (it has no lighting) | anonymous report |
 | Razer Pro Click V2 (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous report |
 | Razer Pro Click V2 Vertical Edition (Bluetooth) | Battery, DPI; lighting not confirmed yet | anonymous reports |
 | Razer DeathAdder V2 Pro (Bluetooth) | Battery, DPI, lighting, brightness | anonymous report |
@@ -359,9 +360,10 @@ moving and the **Click** action runs.
 
 ### Naga side buttons
 
-Experimental, for the **Naga V2 HyperSpeed** on its dongle and over Bluetooth. Its twelve side
-buttons type 1 to 0, minus and equals. Configure Buttons lists them as Side 1 to Side 12, and
-each can get any action but Gesture. A button left on None types its number as before.
+Experimental, for the **Naga V2 HyperSpeed** on its dongle and over Bluetooth, and the
+**Naga V3 Pro** over Bluetooth. Their twelve side buttons type 1 to 0, minus and equals.
+Configure Buttons lists them as Side 1 to Side 12, and each can get any action but Gesture. A
+button left on None types its number as before.
 
 macOS can't tell which device typed a key, so MacRazer also listens to the mouse itself and
 compares the hardware timestamps of the two. A key that came from the side button within a few
@@ -377,8 +379,8 @@ keyboard's included. It needs Accessibility and Input Monitoring.
 - Password fields hide keys from every app, so a side button types its number there.
 - Games, virtual machines and remote desktop tools that read the keyboard directly still see the
   numbers.
-- On the dongle it hasn't been tried yet, and a keyboard paired to the same receiver may have its
-  number keys taken for side buttons.
+- On the Naga V2 HyperSpeed's dongle it hasn't been tried yet, and a keyboard paired to the same
+  receiver may have its number keys taken for side buttons.
 
 ### The DPI button
 
@@ -561,9 +563,9 @@ remap. Polling rate, other
 lighting effects, custom DPI values and profiles still need the dongle or a cable. The
 DeathAdder V2 Pro has battery, DPI stages, brightness and a static colour over Bluetooth. The
 Basilisk Mobile, Basilisk V3 Pro, Basilisk V4 HyperSpeed, Basilisk V4 Pro, Basilisk X
-HyperSpeed, Cobra Pro, Naga Pro, Naga V2 HyperSpeed, Naga V3 Pro, Orochi V2 and Pro Click V2
-have battery and DPI stages over Bluetooth so far. The Basilisk V3 Pro 35K and Pro Click have
-only the battery. The Naga V2 Pro has DPI stages, and its battery isn't confirmed yet. MacRazer
+HyperSpeed, Cobra Pro, Naga Pro, Naga V2 HyperSpeed, Naga V3 Pro, Orochi V2, Pro Click Mini
+and Pro Click V2 have battery and DPI stages over Bluetooth so far. The Basilisk V3 Pro 35K and
+Pro Click have only the battery. The Naga V2 Pro has DPI stages, and its battery isn't confirmed yet. MacRazer
 asks for Bluetooth access the first time it finds the mouse there.
 
 Other models are a plain pointer over Bluetooth, so MacRazer can't read or change anything.
@@ -636,8 +638,8 @@ The screenshots in this README and on the website come from preview data, no mou
 - **Input Monitoring** is required to send and receive HID reports to the mouse. The app
   requests it on launch; grant it in System Settings > Privacy & Security > Input Monitoring.
   It is also what lets MacRazer see the DPI button's private keys on the Cobra (see
-  [The DPI button](#the-dpi-button)), and how it tells the Naga V2 HyperSpeed's side buttons
-  from your keyboard (see [Naga side buttons](#naga-side-buttons)), over Bluetooth too. Granted
+  [The DPI button](#the-dpi-button)), and how it tells a Naga's side buttons from
+  your keyboard (see [Naga side buttons](#naga-side-buttons)), over Bluetooth too. Granted
   while MacRazer runs, it takes effect once MacRazer is reopened.
 - **Accessibility** is required for button remapping and scroll reversal (the event tap). The remap screen
   has a button to open the right settings pane.
