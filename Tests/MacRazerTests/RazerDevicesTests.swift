@@ -1024,6 +1024,11 @@ final class RazerDevicesTests: XCTestCase {
         XCTAssertTrue(RazerDevices.fullySupported(pid: 0x0099))
         XCTAssertFalse(RazerDevices.hasBattery(pid: 0x0099))
         XCTAssertEqual(RazerDevices.info(pid: 0x0099)?.extraBrightnessLeds, [Razer.scrollLed])
+        XCTAssertEqual(RazerDevices.effectLeds(pid: 0x0099), RazerDevices.effectLeds(pid: 0x00CB), "as the V3 35K")
+        XCTAssertEqual(RazerDevices.brightnessLeds(pid: 0x0099), [Razer.logoLed, Razer.scrollLed, Razer.underglowLed])
+        XCTAssertEqual(RazerDevices.confirmedBrightnessLeds(pid: 0x0099), [Razer.logoLed, Razer.scrollLed],
+                       "no report has dimmed the underglow yet, so a refusal there can't fail the slider")
+        XCTAssertEqual(DeviceProbe.zoneGroups(pid: 0x0099).map(\.name), ["UNDERGLOW"], "the device test dims it too")
         XCTAssertEqual(RazerDevices.linksToTest(besides: 0x0099), [], "wired only, nothing else to ask for")
     }
 
