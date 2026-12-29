@@ -488,6 +488,8 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     var supportsDpiButtonBinding: Bool {
         activeKey != "none" && (activeDeviceID.map(RazerDevices.supportsDpiButtonBinding(pid:)) ?? false)
     }
+    /// Which button that is: the DPI button, or the big side button (`OnboardButton`).
+    var onboardButton: OnboardButton { activeDeviceID.map(RazerDevices.onboardButton(pid:)) ?? .dpiCycle }
     /// The connected mouse's DPI button keys in driver mode (`RazerDevices.dpiButtonPrivateKeys`).
     /// Such a mouse's actions go through them, never F20: no key events are tapped for it. Over
     /// Bluetooth such a mouse can also be rebound (the Cobra over Bluetooth); on its cable
@@ -1831,7 +1833,7 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         if binding == .softwareBridge {
             return action.map { $0.label + " (MacRazer)" } ?? "MacRazer action (choose…)"
         }
-        return binding.label
+        return onboardButton.label(for: binding)
     }
 
     func saveDpiSoftwareAction(_ action: RemapAction?) {

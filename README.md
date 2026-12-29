@@ -399,6 +399,14 @@ in what else they take and how MacRazer carries it out:
   the mouse's **driver mode**, described next. Its entry keeps DPI Cycle, so with MacRazer
   closed the button cycles DPI as it came.
 
+The **Basilisk V3 Pro** has the same section over Bluetooth for its **big side button** (entry
+`0x0F`), not its DPI button. From the factory it's a DPI clutch: the mouse drops to a lower DPI
+while it's held and sends the Mac nothing. It takes what the Basilisk V3 X's DPI button takes, in
+the same way, and **DPI Clutch (default)** puts back the factory function the mouse itself names.
+Double Click and the media keys work over Bluetooth only: on the dongle or the cable the button
+would just type F20, so put the clutch back before you switch.
+This is experimental: one owner has tried it, and could set the button to other actions.
+
 #### Why the Cobra needs driver mode
 
 The Cobra HyperSpeed's DPI button is a tap/hold button: a short press cycles DPI, and a long

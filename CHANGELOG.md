@@ -26,6 +26,9 @@ expect rough edges until 1.0.
   MacRazer now shows the lighting controls there, and changes go to the onboard profile in
   use. The device test checks it, so more owners can confirm it. Thanks to k4ton. The polling
   rate passed four more device tests and is now confirmed.
+- **Basilisk V3 Pro's big side button over Bluetooth, experimental.** From the factory it's a DPI
+  clutch that the mouse handles itself, so MacRazer never saw it pressed. Configure Buttons can
+  now set it to another action, and put the clutch back.
 
 ### Changed
 - **Basilisk V3 X HyperSpeed: the trigger button is explained on the dongle too.** Configure
