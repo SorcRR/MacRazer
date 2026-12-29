@@ -1862,7 +1862,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                     self.isUpdatingDpiCycleButton = false
                 }
             } catch {
-                let text = Self.dpiButtonErrorText(error)
+                let button = self.device.map { RazerDevices.onboardButton(pid: $0.productID) } ?? .dpiCycle
+                let text = Self.dpiButtonErrorText(error, button: button)
                 let restorable = Self.offersDpiCycleRestore(after: error)
                 self.publish {
                     self.dpiCycleButtonError = text
@@ -1899,7 +1900,8 @@ final class MouseController: ObservableObject, @unchecked Sendable {
                     completion(true)
                 }
             } catch {
-                let text = Self.dpiButtonErrorText(error)
+                let button = self.device.map { RazerDevices.onboardButton(pid: $0.productID) } ?? .dpiCycle
+                let text = Self.dpiButtonErrorText(error, button: button)
                 let restorable = Self.offersDpiCycleRestore(after: error)
                 self.publish {
                     self.dpiCycleButtonError = text
@@ -1923,19 +1925,21 @@ final class MouseController: ObservableObject, @unchecked Sendable {
 
     /// The DPI button section's line for a failed read or write, in plain words. The write
     /// reads first and throws that read's errors unchanged, so those all say nothing changed.
-    static func dpiButtonErrorText(_ error: Error) -> String {
+    static func dpiButtonErrorText(_ error: Error, button: OnboardButton = .dpiCycle) -> String {
         switch error {
         case BLEProtocol.DPIButtonWriteError.notTaken:
             return "The mouse didn't confirm the change. Try again."
         case BLEProtocol.DPIButtonWriteError.notReadBack:
             return "The mouse didn't read the new setting back, so it may not have changed. Try again."
         case BLEProtocol.DPIButtonEntryError.notTheDpiButton:
-            return "MacRazer couldn't confirm this is the mouse's DPI button, so it won't change it."
+            return button == .dpiCycle
+                ? "MacRazer couldn't confirm this is the mouse's DPI button, so it won't change it."
+                : "This button isn't what MacRazer expects on this mouse, so it won't change it."
         case BLEProtocol.DPIButtonEntryError.unrecognized:
             return "MacRazer doesn't recognize what the mouse has saved for this button, so it won't change it."
         case BLEProtocol.DPIButtonEntryError.unknownFunction:
-            return "MacRazer doesn't recognize what the mouse has saved for this button. It can only put DPI "
-                + "Cycle, the button's own function, back over it."
+            return "MacRazer doesn't recognize what the mouse has saved for this button. It can only put "
+                + "\(button.factoryFunction), the button's own function, back over it."
         case BLEProtocol.DPIButtonEntryError.otherProfileInUse(let slot):
             return "The mouse is on its onboard profile \(slot), and MacRazer can only change this button "
                 + "on profile 1, so it won't change it. Switch the mouse to profile 1 and try again."

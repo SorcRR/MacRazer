@@ -124,6 +124,8 @@ struct RazerDeviceInfo {
     /// makes the button type F20 for `ButtonRemapper` to turn into it, or, on a mouse with
     /// `dpiButtonPrivateKeys`, leaves DPI Cycle there and goes through driver mode instead.
     var supportsDpiButtonBinding = false
+    /// Which button that is: another entry of the same table on the Basilisk V3 Pro.
+    var onboardButton: OnboardButton = .dpiCycle
     /// The DPI button reports itself as private keys in driver mode, so MacRazer handles it
     /// there instead of through F20 (`ButtonRemapper`, `MouseController.setDpiDriverModeWanted`).
     ///
@@ -410,7 +412,14 @@ enum RazerDevices {
         // selected, read back and put back. Brightness answered on 0x01, 0x04 and 0x0A, and the
         // owner saw it dim. The red was skipped, as the mouse ran an effect, so lighting stays
         // hidden until the colour is seen on every zone. 30000 as on its dongle.
-        .init(pid: 0x00AC, name: "Razer Basilisk V3 Pro (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
+        // Another (0.15.0, 2026-12-29, no credit given) passed battery (69%) and dimmed. DPI was
+        // skipped: its trailing stage bytes repeat each stage's DPI. The owner's big side button
+        // went unheard. It is entry 0x0F of the function table, from the factory
+        // `06 01 05 01 90 ..`: a DPI clutch, 400 DPI while held, which the mouse does itself.
+        // Three earlier reports name the same factory block. One owner had it on Middle Click and
+        // one had it off, and a side button bound to a shortcut typed it over Bluetooth, so the
+        // entry can be rebound (`OnboardButton.dpiClutch`). MacRazer's own write of it is untested.
+        .init(pid: 0x00AC, name: "Razer Basilisk V3 Pro (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, supportsDpiButtonBinding: true, onboardButton: .dpiClutch),
         // Naga V2 HyperSpeed over Bluetooth (in-app report on 0.13.0, 2026-12-15, no credit
         // given). It advertises as "Naga V2 HS". Battery passed (34%). DPI was skipped: its stages
         // carry trailing bytes (`BLEProtocol.DPIStageTable`), so it stays unverified and the app
@@ -1658,6 +1667,7 @@ enum RazerDevices {
     static func canCharge(pid: Int) -> Bool { info(pid: pid)?.canCharge ?? true }
     static func maxDPI(pid: Int) -> Int { info(pid: pid)?.maxDPI ?? 26000 }
     static func supportsDpiButtonBinding(pid: Int) -> Bool { info(pid: pid)?.supportsDpiButtonBinding ?? false }
+    static func onboardButton(pid: Int) -> OnboardButton { info(pid: pid)?.onboardButton ?? .dpiCycle }
     /// Nil for an unknown mouse: driver mode is written only where it was seen working.
     static func dpiButtonPrivateKeys(pid: Int) -> DpiButtonPrivateKeys? { info(pid: pid)?.dpiButtonPrivateKeys }
     /// Links driver mode is never engaged on, but normal mode is written back to when a read

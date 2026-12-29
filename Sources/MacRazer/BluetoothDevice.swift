@@ -247,22 +247,25 @@ final class BluetoothDevice: NSObject, RazerTransport, DeviceModeLink, @unchecke
     /// framing; ordinary Razer reports continue to use `sendWithRetry` above. Throws
     /// `BLEProtocol.DPIButtonEntryError` for a reply this app doesn't understand.
     func readDpiCycleBinding() throws -> BLEProtocol.DPIButtonBinding {
-        try BLEProtocol.parseDpiButtonBinding(readDpiCycleEntry())
+        try BLEProtocol.parseBinding(of: onboardButton, readDpiCycleEntry())
     }
 
-    /// Entry 0x60 as the mouse sent it, retried like the other reads.
+    /// The button those reads and writes are about: entry 0x60 on most mice.
+    private var onboardButton: OnboardButton { RazerDevices.onboardButton(pid: productID) }
+
+    /// That button's entry as the mouse sent it, retried like the other reads.
     private func readDpiCycleEntry() throws -> Data {
-        let request = BLEProtocol.Request(key: .dpiButtonGet, payload: [], reply: .ack)
-        return try RazerRetry.run(attempts: HIDDevice.defaultAttempts) { try exchange(request) }
+        try readButtonFunctionPayload(onboardButton.entryID)
     }
 
     /// Write the DPI button's assignment (`writeDpiCycleBinding`). A software action is the
     /// reserved F20 keyboard usage, which ButtonRemapper turns into the action while this app
     /// is running.
     func setDpiCycleBinding(_ binding: BLEProtocol.DPIButtonBinding) throws {
-        try Self.writeDpiCycleBinding(binding, activeSlot: { readActiveSlot() }, read: { try readDpiCycleEntry() },
-                                      write: { payload in
-            _ = try exchange(BLEProtocol.Request(key: .dpiButtonSet, payload: payload, reply: .ack))
+        let button = onboardButton
+        try Self.writeDpiCycleBinding(binding, on: button, activeSlot: { readActiveSlot() },
+                                      read: { try readDpiCycleEntry() }, write: { payload in
+            _ = try exchange(BLEProtocol.Request(key: .buttonFunctionSet(button.entryID), payload: payload, reply: .ack))
         })
     }
 
@@ -288,23 +291,29 @@ final class BluetoothDevice: NSObject, RazerTransport, DeviceModeLink, @unchecke
     /// unchanged, so they always mean nothing was written. The write itself is sent once. Then
     /// the entry is read again, and anything but `binding` throws
     /// `DPIButtonWriteError.notReadBack`; no second write follows a mismatch.
-    static func writeDpiCycleBinding(_ binding: BLEProtocol.DPIButtonBinding, activeSlot: () -> UInt8,
+    ///
+    /// On the clutch (`OnboardButton.dpiClutch`) the factory function written back is the one
+    /// the read before the write named.
+    static func writeDpiCycleBinding(_ binding: BLEProtocol.DPIButtonBinding, on button: OnboardButton = .dpiCycle,
+                                     activeSlot: () -> UInt8,
                                      read: () throws -> Data, write: ([UInt8]) throws -> Void) throws {
         let slot = activeSlot()
         guard slot == BLEProtocol.Key.dpiButtonSet.bytes[2] else {
             throw BLEProtocol.DPIButtonEntryError.otherProfileInUse(slot)
         }
+        let before = try read()
         do {
-            _ = try BLEProtocol.parseDpiButtonBinding(read())
+            _ = try BLEProtocol.parseBinding(of: button, before)
         } catch BLEProtocol.DPIButtonEntryError.unknownFunction where binding == .dpiCycle {
             // The factory function back over one this app can't name: allowed, see above.
         }
+        let payload = try BLEProtocol.bindingPayload(binding, on: button, before: before)
         do {
-            try write(Array(BLEProtocol.dpiButtonPayload(for: binding)))
+            try write(payload)
         } catch {
             throw BLEProtocol.DPIButtonWriteError.notTaken
         }
-        guard (try? BLEProtocol.parseDpiButtonBinding(read())) == binding else {
+        guard (try? BLEProtocol.parseBinding(of: button, read())) == binding else {
             throw BLEProtocol.DPIButtonWriteError.notReadBack
         }
     }

@@ -268,6 +268,15 @@ struct RemapView: View {
             + "is chosen. " + gestureEditorExplanation(longPress: true, followsPointer: false)
     }
 
+    /// The same help for the button this mouse has there (`OnboardButton`).
+    nonisolated static func onboardButtonHelpText(_ button: OnboardButton, privateKeys: Bool, onboardEntry: Bool) -> String {
+        guard button == .dpiClutch else { return dpiButtonHelpText(privateKeys: privateKeys, onboardEntry: onboardEntry) }
+        return "From the factory this button is a DPI clutch: the mouse drops to a lower DPI while you hold it. "
+            + "A mouse button or shortcut you pick here is saved on the mouse. Media and Double Click need MacRazer "
+            + "running with Accessibility and Input Monitoring on, and use F20 while set. "
+            + "Choose DPI Clutch (default) to put the original back."
+    }
+
     /// The gesture editor's checkbox for `ButtonRemapper.systemSwipesFollowPointer`. Short
     /// enough for one line at the editor's width beside its box.
     nonisolated static let followPointerToggleTitle = "Mission Control and Spaces follow the pointer"
@@ -298,7 +307,7 @@ struct RemapView: View {
 
     /// Who the recorded shortcut is for: "DPI Button", "Back (4)", "Button 6, Swipe Up".
     private var recordingTarget: String {
-        if recordingDpiCycleShortcut { return ButtonRemapper.label(for: ButtonRemapper.dpiButton) }
+        if recordingDpiCycleShortcut { return remapper.onboardButton.title }
         if let slot = recordingSlot, let button = editingGesture {
             return "\(ButtonRemapper.label(for: button)), \(slot.title)"
         }
@@ -856,11 +865,11 @@ private struct DpiCycleBindingSection: View {
         if let section {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Text(ButtonRemapper.label(for: ButtonRemapper.dpiButton)).font(.system(size: 12, weight: .medium))
+                    Text(remapper.onboardButton.title).font(.system(size: 12, weight: .medium))
                     Spacer(minLength: 6)
                     // None is DPI Cycle (default), which writes the button's factory function back
                     // over Bluetooth, and on a cable gives the button back to the firmware.
-                    RemapActionMenu(label: menuLabel, noneTitle: BLEProtocol.DPIButtonBinding.dpiCycle.label,
+                    RemapActionMenu(label: menuLabel, noneTitle: remapper.onboardButton.label(for: .dpiCycle),
                                     onPick: { remapper.configureDpiButton($0, controller: controller) },
                                     onRecord: onRecordShortcut,
                                     onGesture: remapper.supportsDpiPrivateKeys ? {
@@ -877,8 +886,8 @@ private struct DpiCycleBindingSection: View {
                                     width: 190)
                     .disabled(menuDisabled)
                 }
-                Text(RemapView.dpiButtonHelpText(privateKeys: remapper.supportsDpiPrivateKeys,
-                                                 onboardEntry: section == .onboardEntry))
+                Text(RemapView.onboardButtonHelpText(remapper.onboardButton, privateKeys: remapper.supportsDpiPrivateKeys,
+                                                     onboardEntry: section == .onboardEntry))
                     .font(.system(size: 10)).foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -920,7 +929,7 @@ private struct DpiCycleBindingSection: View {
                             // The menu needs a read it understands; this is the one write that
                             // doesn't (`MouseController.offersDpiCycleRestore`).
                             if controller.dpiCycleButtonRestorable {
-                                Button("Restore DPI Cycle") { remapper.configureDpiButton(.dpiCycle, controller: controller) }
+                                Button("Restore \(remapper.onboardButton.factoryFunction)") { remapper.configureDpiButton(.dpiCycle, controller: controller) }
                                     .font(.system(size: 10))
                                     .disabled(controller.isUpdatingDpiCycleButton)
                             }

@@ -285,6 +285,11 @@ enum BLEProtocol {
             guard case .keyboardShortcut(let usage, let modifiers) = self else { return nil }
             return [0x02, 0x02, modifiers, usage, 0, 0, 0]
         }
+
+        /// The entry's 7-byte block, nil for the factory function, which differs per button.
+        var block: [UInt8]? {
+            keyboardPayload ?? buttonID.map { [0x01, 0x01, $0, 0, 0, 0, 0] }
+        }
     }
 
     /// What a reply's payload means, so `response(to:payload:)` knows how to fold it back.
@@ -322,13 +327,7 @@ enum BLEProtocol {
     }
 
     static func dpiButtonPayload(for binding: DPIButtonBinding) -> Data {
-        if let keyboard = binding.keyboardPayload {
-            return Data([0x01, 0x60, 0x00] + keyboard)
-        }
-        if let buttonID = binding.buttonID {
-            return Data([0x01, 0x60, 0x00, 0x01, 0x01, buttonID, 0, 0, 0, 0])
-        }
-        return Data([0x01, 0x60, 0x00] + dpiCycleBlock)
+        Data([0x01, 0x60, 0x00] + (binding.block ?? dpiCycleBlock))
     }
 
     /// The DPI button's factory function, DPI Cycle. What "DPI Cycle (default)" writes back,
@@ -408,17 +407,20 @@ enum BLEProtocol {
         }
 
         if functionBlock == dpiCycleBlock { return .dpiCycle }
+        guard let binding = namedBinding(functionBlock) else { throw DPIButtonEntryError.unknownFunction }
+        return binding
+    }
+
+    /// The shortcut or mouse button a 7-byte block holds, nil for anything else.
+    static func namedBinding(_ functionBlock: [UInt8]) -> DPIButtonBinding? {
         if functionBlock[0] == 0x02, functionBlock[1] == 0x02,
            functionBlock[4...6].allSatisfy({ $0 == 0 }), functionBlock[3] != 0 {
             return .keyboardShortcut(hidUsage: functionBlock[3], modifiers: functionBlock[2])
         }
         // A mouse button is `01 01 id` and nothing after it, as `dpiButtonPayload` writes it.
         guard functionBlock[0] == 0x01, functionBlock[1] == 0x01,
-              functionBlock[3...6].allSatisfy({ $0 == 0 }),
-              let binding = DPIButtonBinding.allCases.first(where: { $0.buttonID == functionBlock[2] }) else {
-            throw DPIButtonEntryError.unknownFunction
-        }
-        return binding
+              functionBlock[3...6].allSatisfy({ $0 == 0 }) else { return nil }
+        return DPIButtonBinding.allCases.first { $0.buttonID == functionBlock[2] }
     }
 
     /// Translate a macOS virtual key code into the USB HID usage the mouse's function table

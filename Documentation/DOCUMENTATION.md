@@ -955,6 +955,11 @@ Cobra's dongle (`0x00DB`) MacRazer only ever reads the device mode and puts norm
  cycling away from the button. Only a new gesture gets these; one saved with Click on None keeps
  it (`makeDpiGesture` writes nothing for a button that already is a gesture). The slot menus
  offer None and DPI Cycle as separate choices (`gestureSlotLeadingChoices`).
+- **The Basilisk V3 Pro's big side button** (`0x00AC`, `RazerDevices.onboardButton` =
+ `OnboardButton.dpiClutch`) goes through the same path on entry `0x0F`, with the F20 bridge.
+ `DPIButtonBinding.dpiCycle` means the button's factory function there, the DPI clutch. Its block
+ holds the clutch's DPI, so it is taken from the read before the write
+ (`parseDpiClutchEntry`), never built, and a reply without it is refused. Untested on hardware.
 - **Writing the entry** (`BluetoothDevice.writeDpiCycleBinding`, both mice): nothing is read or
  written while the mouse says it's on an onboard profile other than 1
  (`DPIButtonEntryError.otherProfileInUse`), since the write goes to profile 1 and the reads see
@@ -1542,6 +1547,7 @@ that path draws the content but needs an explicit size, since there is no window
 | `RazerReport.swift` | 90-byte `razer_report` struct + CRC. |
 | `RazerCommands.swift` | Command-byte builders (battery/DPI/poll/RGB/brightness, device mode `getDeviceMode`/`setDeviceMode`/`parseDeviceMode`) + Razer constants. |
 | `RazerDevices.swift` | PID to {name, supported, hasBattery} registry; `dpiButtonPrivateKeys` marks a mouse whose DPI button reports private keys in driver mode (the Cobra HyperSpeed, over Bluetooth and on its cable). |
+| `OnboardButton.swift` | Which button the onboard remap is about: the DPI button (entry 0x60) or the Basilisk V3 Pro's DPI clutch (0x0F), with its names and its entry's parsing. |
 | `DpiPrivateKeys.swift` | The DPI button's private keys (`DpiButtonPrivateKeys`), report 4 (`PrivateKeyReport`), `PrivateKeyTracker`, the mouse's notifications in report 5 (`MouseNotice`, `MouseNoticeReport`), `DpiPrivateKeyWatcher`, and `PrivateKeyInterface`, which HID device carries the keys over Bluetooth or on a cable. |
 | `DpiDriverMode.swift` | `DpiDriverModeState`, `DpiDriverModeNeed` and the pure `DpiDriverModeBook`: when driver mode is wanted, engaged, re-checked (also as the mouse settles and on its notifications), retried and given back; `DeviceModeLink` and `DeviceModeChange`, the read and write one connection needs, Bluetooth or USB. |
 | `GestureDebugLog.swift` | The hidden `gestureDebugLog` trace: holds, pointer deltas, the dock swipe method, F20, side button matches and the listener's life (never which key was typed), HID reports (never typed keys), GATT, read-only probes, device mode and private keys, in `~/Library/Logs/MacRazer/gesture.log`. |
