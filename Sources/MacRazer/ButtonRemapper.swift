@@ -763,10 +763,12 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         // An explicit Re-check is the user saying they changed a permission: try the
         // keyboard-capable tap again.
         if prompt { keyboardTapRefused = false }
-        // Whatever brought us here, a run that couldn't watch the DPI button's keys, or the side
-        // keys, may now.
-        retryBlockedPrivateKeys()
-        retryBlockedSideKeys()
+        // A run that couldn't watch the DPI button's keys, or the side keys, may now. Finding out
+        // opens the mouse, which macOS may answer with a prompt, so only for the user.
+        if userLooked {
+            retryBlockedPrivateKeys()
+            retryBlockedSideKeys()
+        }
         defer { refreshDpiDriverModeWant() }
         // Use the literal key to avoid touching the non-Sendable global CFString symbol.
         let granted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": prompt] as CFDictionary)

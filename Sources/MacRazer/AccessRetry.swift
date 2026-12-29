@@ -42,44 +42,69 @@ final class AccessRetryLimit: Sendable {
     func reset() { state.withLock { $0 = State() } }
 }
 
-/// Whether the mouse may be opened. The battery poll opens it again every few seconds while it
-/// can't be read. Once macOS refuses for want of Input Monitoring, no open is tried until Input
-/// Monitoring reads as granted when it didn't at the refusal, or the user looks (`userLooked`).
-/// Meanwhile an open fails at once with the same error, so everything that shows it stays as it
-/// was. Thread safe.
+/// Whether a HID interface may be opened. The battery poll opens the mouse again every few seconds
+/// while it can't be read. Once macOS refuses an interface for want of Input Monitoring, it isn't
+/// opened again until Input Monitoring is newly granted or the user looks (`userLooked`). A
+/// refusal while it reads as granted gets a few more tries first (`triesWhileGranted`), as macOS
+/// may be about to apply the grant. Meanwhile an open fails at once with the same error, so
+/// everything that shows it stays as it was.
+///
+/// Per interface, since macOS doesn't guard them all alike: a refused keyboard interface says
+/// nothing about a dock. Thread safe.
 final class HIDOpenGate: Sendable {
     static let shared = HIDOpenGate(granted: {
         IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
     })
+    static let triesWhileGranted = 3
 
-    /// Nil while opens may be tried, else whether Input Monitoring read as granted at the refusal.
-    private let refusal = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+    /// Refusals in a row, and whether Input Monitoring read as granted at the last one.
+    private struct Refusal {
+        var granted: Bool
+        var count: Int
+    }
+    /// By interface (`key(for:)`), so it holds no more entries than there are kinds of interface.
+    private let refusals = OSAllocatedUnfairLock<[String: Refusal]>(initialState: [:])
     private let granted: @Sendable () -> Bool
 
     init(granted: @escaping @Sendable () -> Bool) { self.granted = granted }
 
     /// Asked before every open. Reads Input Monitoring only after a refusal.
-    var mayOpen: Bool {
-        guard let grantedThen = refusal.withLock({ $0 }) else { return true }
-        guard !grantedThen, granted() else { return false }
-        refusal.withLock { $0 = nil }
-        return true
+    func mayOpen(_ key: String) -> Bool {
+        guard let refusal = refusals.withLock({ $0[key] }) else { return true }
+        if refusal.granted { return refusal.count < Self.triesWhileGranted }
+        return granted()
     }
 
     /// Told how every open went.
-    func opened(_ result: IOReturn) {
-        guard result == kIOReturnNotPermitted else { return }
+    func opened(_ key: String, _ result: IOReturn) {
+        guard result == kIOReturnNotPermitted else {
+            refusals.withLock { $0[key] = nil }
+            return
+        }
         let now = granted()
-        refusal.withLock { $0 = now }
+        refusals.withLock { all in
+            let before = all[key].flatMap { $0.granted == now ? $0.count : nil } ?? 0
+            all[key] = Refusal(granted: now, count: before + 1)
+        }
     }
 
-    func userLooked() { refusal.withLock { $0 = nil } }
+    func userLooked() { refusals.withLock { $0 = [:] } }
 
-    /// `IOHIDDeviceOpen`, shared, unless the gate is shut.
+    /// The same after a replug, which a registry id isn't: a mouse coming and going must not get
+    /// a fresh try each time.
+    private static func key(for device: IOHIDDevice) -> String {
+        [kIOHIDVendorIDKey, kIOHIDProductIDKey, kIOHIDTransportKey, kIOHIDPrimaryUsagePageKey,
+         kIOHIDPrimaryUsageKey, kIOHIDMaxInputReportSizeKey, kIOHIDMaxFeatureReportSizeKey]
+            .map { IOHIDDeviceGetProperty(device, $0 as CFString).map { "\($0)" } ?? "-" }
+            .joined(separator: ":")
+    }
+
+    /// `IOHIDDeviceOpen`, shared, unless the gate is shut for this interface.
     func open(_ device: IOHIDDevice) -> IOReturn {
-        guard mayOpen else { return kIOReturnNotPermitted }
+        let key = Self.key(for: device)
+        guard mayOpen(key) else { return kIOReturnNotPermitted }
         let result = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
-        opened(result)
+        opened(key, result)
         return result
     }
 }

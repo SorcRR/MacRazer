@@ -1419,11 +1419,13 @@ Two units of one model are a real case, so MacRazer asks rather than guesses.
 **A refused access is never retried without an end** (`AccessRetry.swift`). macOS can answer a try
 with a prompt over the user's work, and says nothing when a grant is taken away. So:
 - Opening the mouse: after `kIOReturnNotPermitted` the battery poll and the wake watcher open
- nothing (`HIDOpenGate`) until Input Monitoring reads as granted or the user looks.
+ that interface no more (`HIDOpenGate`) until Input Monitoring is newly granted or the user
+ looks. If it already read as granted, it is tried 3 times first.
 - Event taps: one macOS switches off is put back only while Accessibility is granted, at most 20
  times a minute. One it won't make is tried 5 times (scrolling's 3).
 - Actions are posted only while Accessibility is granted (`ButtonRemapper.apply`).
-- The user looking is the popover, the Buttons page, Re-check and the device test's Start. The
+- The DPI button's and side buttons' keys, once refused, are tried again only when the user looks.
+- The user looking is the popover, the Buttons page, Refresh Now, Re-check and the device test's Start. The
  app coming to the front isn't: closing a macOS prompt can cause that.
 - `AccessCallSitesTests` lists every call that can prompt. A new one fails it until it is added
  there with what limits it.

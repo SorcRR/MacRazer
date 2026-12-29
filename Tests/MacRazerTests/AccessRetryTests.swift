@@ -28,31 +28,63 @@ final class AccessRetryTests: XCTestCase {
     func testARefusedOpenIsNotTriedAgainUntilTheGrant() {
         let access = Flag()
         let gate = HIDOpenGate(granted: { access.reads += 1; return access.on })
-        XCTAssertTrue(gate.mayOpen)
+        XCTAssertTrue(gate.mayOpen("mouse"))
         XCTAssertEqual(access.reads, 0, "a mouse that opens costs no permission read")
-        gate.opened(kIOReturnNotPermitted)
-        for _ in 0..<100 { XCTAssertFalse(gate.mayOpen) }
+        gate.opened("mouse", kIOReturnNotPermitted)
+        for _ in 0..<100 { XCTAssertFalse(gate.mayOpen("mouse")) }
         access.on = true
-        XCTAssertTrue(gate.mayOpen)
+        XCTAssertTrue(gate.mayOpen("mouse"))
     }
 
-    /// Granted, but the running app can't use it yet: only the user looking allows one try.
-    func testARefusalWhileGrantedWaitsForTheUser() {
+    func testOneRefusedInterfaceLeavesTheOthersAlone() {
+        let gate = HIDOpenGate(granted: { false })
+        gate.opened("keyboard", kIOReturnNotPermitted)
+        XCTAssertFalse(gate.mayOpen("keyboard"))
+        XCTAssertTrue(gate.mayOpen("dock"))
+    }
+
+    /// Granted, but macOS still refuses: a few tries, as the grant may be about to apply, then
+    /// only the user looking allows more.
+    func testRefusalsWhileGrantedStopAfterAFewTries() {
         let gate = HIDOpenGate(granted: { true })
-        gate.opened(kIOReturnNotPermitted)
-        XCTAssertFalse(gate.mayOpen)
+        func tries() -> Int {
+            (0..<50).reduce(0) { count, _ in
+                guard gate.mayOpen("mouse") else { return count }
+                gate.opened("mouse", kIOReturnNotPermitted)
+                return count + 1
+            }
+        }
+        XCTAssertEqual(tries(), HIDOpenGate.triesWhileGranted)
+        XCTAssertEqual(tries(), 0)
         gate.userLooked()
-        XCTAssertTrue(gate.mayOpen)
-        gate.opened(kIOReturnNotPermitted)
-        XCTAssertFalse(gate.mayOpen)
+        XCTAssertEqual(tries(), HIDOpenGate.triesWhileGranted)
+    }
+
+    func testAnOpenThatWorksForgetsEarlierRefusals() {
+        let gate = HIDOpenGate(granted: { true })
+        for _ in 0..<20 {
+            gate.opened("mouse", kIOReturnNotPermitted)
+            XCTAssertTrue(gate.mayOpen("mouse"))
+            gate.opened("mouse", kIOReturnSuccess)
+        }
     }
 
     func testOtherFailuresDoNotShutTheGate() {
         let gate = HIDOpenGate(granted: { false })
         for result in [kIOReturnSuccess, kIOReturnExclusiveAccess, kIOReturnNoDevice] {
-            gate.opened(result)
-            XCTAssertTrue(gate.mayOpen)
+            gate.opened("mouse", result)
+            XCTAssertTrue(gate.mayOpen("mouse"))
         }
+    }
+
+    /// Coming to the front, or the permission timer, must not open a mouse whose keys were refused.
+    func testOnlyTheUserLookingTriesRefusedKeysAgain() throws {
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/MacRazer/ButtonRemapper.swift")
+        let code = try String(contentsOf: source, encoding: .utf8)
+        XCTAssertTrue(code.contains("if userLooked {\n            retryBlockedPrivateKeys()\n            retryBlockedSideKeys()"))
+        XCTAssertEqual(code.components(separatedBy: " retryBlockedPrivateKeys()").count, 3, "its declaration and one call")
+        XCTAssertEqual(code.components(separatedBy: " retryBlockedSideKeys()").count, 3, "its declaration and one call")
     }
 
     private func remapper(_ access: Flag, clock: @escaping () -> TimeInterval = { 0 },
