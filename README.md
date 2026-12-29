@@ -405,7 +405,7 @@ while it's held and sends the Mac nothing. It takes what the Basilisk V3 X's DPI
 the same way, and **DPI Clutch (default)** puts back the factory function the mouse itself names.
 Double Click and the media keys work over Bluetooth only: on the dongle or the cable the button
 would just type F20, so put the clutch back before you switch.
-This is experimental: nobody has reported MacRazer writing to this button on a real mouse yet.
+This is experimental: one owner has tried it, and could set the button to other actions.
 
 #### Why the Cobra needs driver mode
 

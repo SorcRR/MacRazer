@@ -418,7 +418,8 @@ enum RazerDevices {
         // `06 01 05 01 90 ..`: a DPI clutch, 400 DPI while held, which the mouse does itself.
         // Three earlier reports name the same factory block. One owner had it on Middle Click and
         // one had it off, and a side button bound to a shortcut typed it over Bluetooth, so the
-        // entry can be rebound (`OnboardButton.dpiClutch`). MacRazer's own write of it is untested.
+        // entry can be rebound (`OnboardButton.dpiClutch`). The same owner
+        // tried a test build and could set the button to other actions (2026-12-29).
         .init(pid: 0x00AC, name: "Razer Basilisk V3 Pro (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 30000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil, supportsDpiButtonBinding: true, onboardButton: .dpiClutch),
         // Naga V2 HyperSpeed over Bluetooth (in-app report on 0.13.0, 2026-12-15, no credit
         // given). It advertises as "Naga V2 HS". Battery passed (34%). DPI was skipped: its stages

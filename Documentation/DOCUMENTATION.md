@@ -959,7 +959,7 @@ Cobra's dongle (`0x00DB`) MacRazer only ever reads the device mode and puts norm
  `OnboardButton.dpiClutch`) goes through the same path on entry `0x0F`, with the F20 bridge.
  `DPIButtonBinding.dpiCycle` means the button's factory function there, the DPI clutch. Its block
  holds the clutch's DPI, so it is taken from the read before the write
- (`parseDpiClutchEntry`), never built, and a reply without it is refused. Untested on hardware.
+ (`parseDpiClutchEntry`), never built, and a reply without it is refused. One owner tried a test build and could rebind it.
 - **Writing the entry** (`BluetoothDevice.writeDpiCycleBinding`, both mice): nothing is read or
  written while the mouse says it's on an onboard profile other than 1
  (`DPIButtonEntryError.otherProfileInUse`), since the write goes to profile 1 and the reads see
