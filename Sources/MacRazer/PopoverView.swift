@@ -2086,13 +2086,12 @@ struct PopoverView: View {
     /// Saved remaps do nothing without Accessibility access and the event tap, so the row
     /// says so instead of counting them.
     private var buttonsNeedAccess: Bool {
-        !remapper.remappingPermissionsGranted && !remapper.mappings.values.filter { $0 != .passthrough }.isEmpty
+        !remapper.remappingPermissionsGranted && remapper.remapCount > 0
     }
 
     private var buttonsSummary: String {
         if buttonsNeedAccess { return "Needs access" }
-        // Resetting a button to "None (default)" stores `.passthrough` rather than removing it.
-        let count = remapper.mappings.values.filter { $0 != .passthrough }.count
+        let count = remapper.remapCount
         return count == 0 ? "" : "\(count) remapped"
     }
 

@@ -46,6 +46,8 @@ final class SideKeysTests: XCTestCase {
             // 07:27, 07:2d and 07:2e. No report from the dongle yet; the side buttons check
             // will show it.
             "Razer Naga V2 HyperSpeed": "device test, Bluetooth, before 0.14.0, 2026-12",
+            // Four Bluetooth tests heard the same twelve keys, and each matched the tap.
+            "Razer Naga V3 Pro": "device test, Bluetooth, 0.15.0, 2026-12-27 and 2026-12-28",
         ]
         XCTAssertEqual(Set(SideKeys.models.map(\.name)), Set(sources.keys))
     }
@@ -58,6 +60,19 @@ final class SideKeysTests: XCTestCase {
         XCTAssertEqual(model.keys.map(\.keyCode), [0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19, 0x1D, 0x1B, 0x18])
         XCTAssertEqual(model.links[0x00B4], 0x1532)
         XCTAssertEqual(model.links[0x00B5], 0x068E)
+    }
+
+    /// The Naga V3 Pro is read over Bluetooth only: no report shows its dongle or cable yet.
+    func testTheNagaV3ProIsReadOverBluetoothOnly() throws {
+        let model = try XCTUnwrap(SideKeys.verifiedModel(productID: 0x00E9))
+        XCTAssertEqual(model.keys, SideKeys.numberRow)
+        XCTAssertEqual(model.links, [0x00E9: 0x068E])
+        for pid in [0x00E7, 0x00E8] {
+            XCTAssertFalse(RazerDevices.remapsSideKeys(pid: pid))
+            XCTAssertTrue(RazerDevices.remapsSideKeysOverBluetooth(modelOf: pid))
+        }
+        XCTAssertFalse(RazerDevices.remapsSideKeysOverBluetooth(modelOf: 0x008F), "a Naga Pro")
+        XCTAssertFalse(RazerDevices.remapsSideKeysOverBluetooth(modelOf: 0x9999))
     }
 
     /// The dongle remaps, but no report has confirmed its keys: the device test checks it as a
@@ -76,7 +91,7 @@ final class SideKeysTests: XCTestCase {
     /// Exactly the products with a row. `hasSideKeypad` stays wider: every Naga keeps its note.
     func testOnlyRowsRemapSideKeys() {
         let rows = Set(SideKeys.models.flatMap(\.links.keys))
-        XCTAssertEqual(rows, [0x00B4, 0x00B5])
+        XCTAssertEqual(rows, [0x00B4, 0x00B5, 0x00E9])
         for info in RazerDevices.known {
             XCTAssertEqual(RazerDevices.remapsSideKeys(pid: info.pid), rows.contains(info.pid), info.name)
         }

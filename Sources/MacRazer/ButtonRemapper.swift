@@ -524,11 +524,21 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     }
     /// The Buttons page shows the side buttons (`RazerDevices.remapsSideKeys`).
     var remapsSideKeys: Bool { sideKeyModel != nil }
+    /// The connected mouse's side buttons are read over Bluetooth, whatever link it is on now.
+    var sideKeysWorkOverBluetooth: Bool {
+        activeKey != "none" && (activeDeviceID.map(RazerDevices.remapsSideKeysOverBluetooth(modelOf:)) ?? false)
+    }
     /// The connected link has no device test report yet (`SideKeyModel.unverified`): the page says
     /// it is untried there.
     var sideKeysOnUnverifiedLink: Bool {
         guard let model = sideKeyModel, let productID = activeDeviceID else { return false }
         return !model.isVerified(productID: productID)
+    }
+    /// How many buttons are remapped on the connected link, for the popover. Resetting a button to
+    /// "None (default)" stores `.passthrough` rather than removing it. Linked connections share
+    /// their mappings, so a side button's is left out on a link MacRazer doesn't read them on.
+    var remapCount: Int {
+        mappings.count { $0.value != .passthrough && (remapsSideKeys || !SideKeys.isSideButton($0.key)) }
     }
     /// The connected mouse's side button ids in a mapping, Side 1 first (`SideKeys.id`).
     var sideButtonIDs: [Int] { sideKeyModel?.keys.map { SideKeys.id(index: $0.index) } ?? [] }

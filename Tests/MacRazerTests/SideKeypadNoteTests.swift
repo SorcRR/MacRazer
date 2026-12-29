@@ -71,7 +71,7 @@ final class SideKeypadNoteTests: XCTestCase {
     }
 
     /// The Naga V2 HyperSpeed on its dongle and over Bluetooth gets the side buttons section
-    /// instead of the note. Every other Naga keeps the note.
+    /// instead of the note. The Naga Trinity keeps the note.
     func testTheNagaV2HyperSpeedGetsItsSideButtonsInstead() {
         let r = remapper()
         for pid in [0x00B4, 0x00B5] {
@@ -84,7 +84,40 @@ final class SideKeypadNoteTests: XCTestCase {
         XCTAssertTrue(r.hasSideKeypad)
         XCTAssertFalse(r.remapsSideKeys, "other Nagas keep the note")
         let remapped = RazerDevices.known.map(\.pid).filter(RazerDevices.remapsSideKeys(pid:))
-        XCTAssertEqual(Set(remapped), [0x00B4, 0x00B5])
+        XCTAssertEqual(Set(remapped), [0x00B4, 0x00B5, 0x00E9])
+    }
+
+    /// The Naga V3 Pro gets the section over Bluetooth. On its dongle and cable it keeps the
+    /// note, which says Bluetooth works.
+    func testTheNagaV3ProNoteNamesBluetooth() {
+        let r = remapper()
+        r.setActiveDevice("v3-pro-bt", deviceID: 0x00E9)
+        XCTAssertTrue(r.remapsSideKeys)
+        XCTAssertFalse(r.sideKeysOnUnverifiedLink)
+        XCTAssertEqual(r.sideButtonIDs.count, 12)
+        for pid in [0x00E7, 0x00E8] {
+            r.setActiveDevice("v3-pro-\(pid)", deviceID: pid)
+            XCTAssertTrue(r.hasSideKeypad)
+            XCTAssertFalse(r.remapsSideKeys)
+            XCTAssertTrue(r.sideKeysWorkOverBluetooth)
+        }
+        r.setActiveDevice("trinity-serial", deviceID: 0x0067)
+        XCTAssertFalse(r.sideKeysWorkOverBluetooth)
+        let text = RemapView.sideKeypadExplanation(worksOverBluetooth: true)
+        XCTAssertTrue(text.hasSuffix("can't remap them on this connection yet. Over Bluetooth it can."), text)
+    }
+
+    /// Linked connections share their mappings, so the popover counts a side button's only on a
+    /// link that reads them.
+    func testTheCountLeavesOutSideButtonsThatCannotWork() {
+        let r = remapper()
+        for (pid, count) in [(0x00E9, 2), (0x00E8, 1)] {
+            r.setActiveDevice("v3-pro-\(pid)", deviceID: pid)
+            r.setAction(.launchpad, for: 4)
+            r.setAction(.passthrough, for: 5)
+            r.setAction(.launchpad, for: SideKeys.id(index: 1))
+            XCTAssertEqual(r.remapCount, count, String(format: "0x%04X", pid))
+        }
     }
 
     func testTheSideButtonsTextIsPlain() {

@@ -1086,10 +1086,10 @@ Cobra's dongle (`0x00DB`) MacRazer only ever reads the device mode and puts norm
  `GestureDebugTraceTests`. No test touches a real mouse.
 
 ### 6.3.4 Side buttons that type keys, `ButtonRemapper.swift` + `SideKey*.swift`
-Experimental, for the Naga V2 HyperSpeed on its dongle (0x00B4) and over Bluetooth (0x00B5), the
-two links of its row in `SideKeys.models` (`RazerDevices.remapsSideKeys`). Its twelve side
-buttons type 1 to 0, minus and equals. The event tap can't tell which device sent a key, so
-MacRazer listens to the mouse's own HID devices too (`SideKeyListener`, without seizing them,
+Experimental, for the Naga V2 HyperSpeed on its dongle (0x00B4) and over Bluetooth (0x00B5), and
+the Naga V3 Pro over Bluetooth (0x00E9): the links in the rows of `SideKeys.models`
+(`RazerDevices.remapsSideKeys`). Their twelve side buttons type 1 to 0, minus and equals. The
+event tap can't tell which device sent a key, so MacRazer listens to the mouse's own HID devices too (`SideKeyListener`, without seizing them,
 on its own user interactive queue) and records each side key's edges with their hardware
 timestamps (`SideKeyEdges`). A key down at the tap is the side button's when an unclaimed
 record of the same key lies within 25 ms of the event's own timestamp (`SideKeyMatcher`,
@@ -1129,7 +1129,8 @@ a press the tap sees before its record types its number, and is counted `late`.
 - Buttons page: a "Side buttons" section with an Experimental tag, Side 1 to 12, every action
  but Gesture, and a line when Input Monitoring is missing, not yet applied, or keys were
  refused. On the dongle it adds that a keyboard paired to the same receiver may have its
- number keys taken for side buttons. Other Nagas keep the note.
+ number keys taken for side buttons. Other Nagas keep the note, and so does the Naga V3 Pro on
+ its dongle and cable, where the note adds that it works over Bluetooth.
 - Known limits: software that reads the keyboard below the session tap still sees the numbers.
  Side buttons set to other keys in the mouse aren't seen. A custom key mapping on these keys
  (`hidutil`) changes their codes. During Secure Input the tap gets no keys, so the numbers are
