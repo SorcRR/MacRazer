@@ -21,6 +21,9 @@ expect rough edges until 1.0.
   cable they can't be remapped yet, and the page says so.
 - **The newer DeathAdder V3 Pro on its cable.** Battery, DPI and polling rate all passed a device
   test. It has no lights.
+- **Basilisk X HyperSpeed's DPI button over Bluetooth, experimental.** Configure Buttons can set it
+  to a mouse button, a shortcut, Double Click or a media key, and put DPI Cycle back. Nobody has
+  tried it on a real mouse yet.
 - **Basilisk V4 HyperSpeed on its dongle: lighting and brightness.** The mouse reports its
   brightness in a different place than it's set, which k4ton found and tested on theirs. So
   MacRazer now shows the lighting controls there, and changes go to the onboard profile in
@@ -28,6 +31,8 @@ expect rough edges until 1.0.
   rate passed four more device tests and is now confirmed.
 
 ### Changed
+- **The DPI button's help says what happens on the dongle.** Double Click and media keys work over
+  Bluetooth only, so on a Basilisk the page now says to restore DPI Cycle before switching.
 - **Basilisk V3 X HyperSpeed: the trigger button is explained on the dongle too.** Configure
   Buttons now says there, as it does over Bluetooth, why the trigger on the side can't be
   remapped while it's set to Hypershift: the mouse handles it itself, and macOS never sees it.

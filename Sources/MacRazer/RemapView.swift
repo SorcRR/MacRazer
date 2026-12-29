@@ -256,7 +256,9 @@ struct RemapView: View {
     nonisolated static func dpiButtonHelpText(privateKeys: Bool, onboardEntry: Bool = true) -> String {
         guard privateKeys else {
             return "Media and Double Click require MacRazer running with Accessibility and Input Monitoring "
-                + "enabled. They reserve F20 while active; select DPI Cycle (default) to restore the original button."
+                + "enabled. They reserve F20 while active; select DPI Cycle (default) to restore the original button. "
+                + "They work over Bluetooth only: on the dongle the button would just type F20, so restore it "
+                + "before you switch."
         }
         let needs = onboardEntry
             ? "Media, Double Click, Launchpad, Gesture and keys the mouse can't type itself need MacRazer "

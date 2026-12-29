@@ -48,8 +48,8 @@ Razer mice that use the same HID protocol family, but those are untested, so tre
   (see [Gesture mode](#gesture-mode)). Saved per device. If another mouse app (Mac
   Mouse Fix, SteerMouse, BetterMouse) takes the side buttons' clicks first, the page names it
   so you know which one to quit.
-- **DPI button remap** over Bluetooth on the Basilisk V3 X HyperSpeed and the Cobra
-  HyperSpeed, and on the Cobra's USB cable. On the Cobra it takes any action, a gesture
+- **DPI button remap** over Bluetooth on the Basilisk V3 X HyperSpeed, the Basilisk X
+  HyperSpeed (experimental) and the Cobra HyperSpeed, and on the Cobra's USB cable. On the Cobra it takes any action, a gesture
   included, through the mouse's driver mode (see [The DPI button](#the-dpi-button)).
 - **Reverse scrolling on Razer mice**, under Settings › General. Reverses wheel and tilt
   scrolling on Razer mice while trackpads and other mice keep their directions. Off by
@@ -384,17 +384,20 @@ keyboard's included. It needs Accessibility and Input Monitoring.
 
 ### The DPI button
 
-Over Bluetooth, the DPI button of the **Basilisk V3 X HyperSpeed** and the **Cobra
-HyperSpeed** can be set to another action, and so can the Cobra's on its USB cable, through
+Over Bluetooth, the DPI button of the **Basilisk V3 X HyperSpeed**, the **Basilisk X
+HyperSpeed** and the **Cobra HyperSpeed** can be set to another action, and so can the Cobra's on its USB cable, through
 driver mode alone (see *On the USB cable* below). It's a section of Configure Buttons that
 appears only for those mice on those links. Over Bluetooth, a function the mouse can do itself
 (DPI Cycle, a mouse button, a keyboard shortcut it can type) is written to the button's entry
-(`0x60`) in the mouse's function table, and keeps working without MacRazer. The two mice differ
+(`0x60`) in the mouse's function table, and keeps working without MacRazer. The mice differ
 in what else they take and how MacRazer carries it out:
 
 - **Basilisk V3 X:** Double Click and the media keys, as before. The mouse types **F20** and
-  MacRazer turns it into the action, which needs Accessibility and Input Monitoring. Nothing
-  about it changes here.
+  MacRazer turns it into the action, which needs Accessibility and Input Monitoring. On
+  the dongle nothing turns F20 back into the action, so choose **DPI Cycle (default)** before
+  you switch.
+- **Basilisk X HyperSpeed:** the same as the Basilisk V3 X. This is experimental: a test report
+  shows its button is set up the same way, but nobody has tried it on a real mouse yet.
 - **Cobra HyperSpeed:** also Launchpad, keys the mouse can't type, and **Gesture…**, through
   the mouse's **driver mode**, described next. Its entry keeps DPI Cycle, so with MacRazer
   closed the button cycles DPI as it came.
