@@ -342,6 +342,8 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     private let schedulesPermissionRechecks: Bool
     /// Reads Input Monitoring now (`IOHIDCheckAccess`), a system call. Tests pass their own.
     private let inputMonitoringCheck: () -> Bool
+    /// Looks at Accessibility again when macOS says it changed. Set by `start`.
+    private var accessibilityChanges: AccessibilityChanges?
     /// Reads Accessibility now (`AXIsProcessTrusted`), which never prompts. Asked before a tap is
     /// made or put back and before an action is posted: macOS says nothing when it is taken
     /// away, and can answer either one with its prompt. Tests pass their own.
@@ -713,6 +715,12 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
         loadMappings()
         loadDpiSoftwareAction()
         refreshAccessibility(prompt: false)
+        // Accessibility switched on or off in System Settings: the tap, and reversed scrolling
+        // through `accessibilityGranted`, come back or go without MacRazer being opened.
+        accessibilityChanges = AccessibilityChanges { [weak self] in
+            GestureDebugLog.log("PERMISSIONS macOS says Accessibility changed")
+            self?.refreshAccessibility(prompt: false, userLooked: false)
+        }
         // Keep the named apps current while the page is open: quitting one is what the note
         // asks for. A launched app may create its tap a moment after it starts.
         let center = NSWorkspace.shared.notificationCenter
@@ -756,7 +764,8 @@ final class ButtonRemapper: ObservableObject, @unchecked Sendable {
     /// popover opens, and every `permissionRecheckInterval` while `waitsForPermission`). Input
     /// Monitoring is looked at too, for the DPI button's driver mode (`refreshDpiDriverModeWant`).
     /// `userLooked`: the user opened something of MacRazer's, so a tap that failed too often is
-    /// tried again (`tapRestarts`, `tapRefusals`). Not for a timer, or the app coming to the front.
+    /// tried again (`tapRestarts`, `tapRefusals`). Not for a timer, the app coming
+    /// to the front, or macOS saying Accessibility changed.
     func refreshAccessibility(prompt: Bool, userLooked: Bool = true) {
         guard !RenderOptions.isActive else { return }
         if prompt { HIDOpenGate.shared.userLooked() }

@@ -1425,6 +1425,8 @@ with a prompt over the user's work, and says nothing when a grant is taken away.
  times a minute. One it won't make is tried 5 times (scrolling's 3).
 - Actions are posted only while Accessibility is granted (`ButtonRemapper.apply`).
 - The DPI button's and side buttons' keys, once refused, are tried again only when the user looks.
+- Accessibility coming back is noticed without opening MacRazer: macOS posts a notification when
+ the list in System Settings changes (`AccessibilityChanges`), and the grant is read again.
 - The user looking is the popover, the Buttons page, Refresh Now, Re-check and the device test's Start. The
  app coming to the front isn't: closing a macOS prompt can cause that.
 - `AccessCallSitesTests` lists every call that can prompt. A new one fails it until it is added
