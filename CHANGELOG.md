@@ -48,6 +48,9 @@ expect rough edges until 1.0.
   update check, and nothing is sent unless you click.
 
 ### Fixed
+- **Basilisk V3 brightness reaches the light underneath.** MacRazer dimmed only the logo and
+  the wheel, so the underglow likely stayed lit even at 0%, and the device test's dimming
+  looked like it did nothing. No Basilisk V3 owner has confirmed this yet.
 - **Profiles saved before a mouse had lighting controls stay active.** Once MacRazer learned a
   mouse's lighting, an older profile lost its active mark soon after you applied it, because it
   never held a brightness. Now its brightness isn't compared.

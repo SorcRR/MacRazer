@@ -15,13 +15,19 @@ final class LightingSlotTests: XCTestCase {
         private let slotRead: Result<UInt8, HIDDevice.HIDError>
         private(set) var sent: [RazerReport] = []
 
-        init(productID: Int, slotRead: Result<UInt8, HIDDevice.HIDError>) {
+        private let refusesBrightness: Set<UInt8>
+
+        init(productID: Int, slotRead: Result<UInt8, HIDDevice.HIDError>, refusesBrightness: Set<UInt8> = []) {
             self.productID = productID
             self.slotRead = slotRead
+            self.refusesBrightness = refusesBrightness
         }
 
         func sendWithRetry(_ report: RazerReport) throws -> RazerReport {
             sent.append(report)
+            if report.commandClass == 0x0F, report.commandId == 0x04, refusesBrightness.contains(report.arguments[1]) {
+                throw HIDDevice.HIDError.commandFailed
+            }
             var reply = report
             reply.status = RazerStatus.successful.rawValue
             if report.commandClass == 0x05, report.commandId == 0x84 { reply.arguments[0] = try slotRead.get() }
@@ -55,6 +61,19 @@ final class LightingSlotTests: XCTestCase {
             try MouseController.writeBrightness(128, to: mouse)
             XCTAssertEqual(mouse.lighting.map { Array($0.arguments.prefix(2)) }, [[2, Razer.logoLed], [2, Razer.scrollLed]])
         }
+    }
+
+    /// The Basilisk V3's slider reaches the underglow, on the slot in use. Nobody has seen the
+    /// mouse take brightness there, so a refusal mustn't fail the logo and wheel.
+    func testBasiliskV3DimsItsUnderglowToo() throws {
+        for refused: Set<UInt8> in [[], [Razer.underglowLed]] {
+            let mouse = SlotTransport(productID: 0x0099, slotRead: .success(3), refusesBrightness: refused)
+            try MouseController.writeBrightness(0, to: mouse)
+            XCTAssertEqual(mouse.lighting.map { Array($0.arguments.prefix(3)) },
+                           [[3, Razer.logoLed, 0], [3, Razer.scrollLed, 0], [3, Razer.underglowLed, 0]])
+        }
+        let logo = SlotTransport(productID: 0x0099, slotRead: .success(1), refusesBrightness: [Razer.logoLed])
+        XCTAssertThrowsError(try MouseController.writeBrightness(0, to: logo), "a confirmed light still counts")
     }
 
     func testARefusedOrOddSlotReadMeansSlotOne() throws {

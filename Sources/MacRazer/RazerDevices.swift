@@ -594,6 +594,12 @@ enum RazerDevices {
         // DPI-stages pair, which answers on 0xFF as razermouse_driver.c says. Battery answers
         // 0x05, as a wired-only mouse should. LOGO and SCROLL answer brightness; ZERO and
         // BACKLIGHT return 0x03. The firmware echoed a 45000 DPI write; 26000 is its sensor's.
+        // Two reports (0.14.0 and 0.15.0, firmware v1.2, 2026-12-22 and 12-27, no credit given)
+        // passed all but lighting: the red showed, the dim didn't, though LOGO and SCROLL read
+        // back 0. The zone effect read answers on 0x0A too, and nothing dimmed that one, so the
+        // underglow likely stayed lit, as on the V3 Pro 35K. It has the 35K's zones now
+        // (`effectZones`). Brightness on 0x0A hasn't been tried on this model, so it stays best
+        // effort, out of `extraBrightnessLeds`, until a report shows it.
         .init(pid: 0x0099, name: "Razer Basilisk V3", unverified: [], hasBattery: false, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, transactionOverrides: [0x0406: 0xff, 0x0486: 0xff], extraBrightnessLeds: [Razer.scrollLed], connection: .wired, silhouette: .cobra, dischargeCurveModelKey: nil, notOnMouse: [.battery]),
         // Basilisk V3 35K (in-app report on 0.10.0, firmware v1.0, no credit given): wired only,
         // so no battery (0x05). DPI and stages, polling and lighting passed with 0x1f, and every
@@ -1877,6 +1883,9 @@ enum RazerDevices {
         0x0060: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed, Razer.rightSideLed],
         // Basilisk V3 35K: as the V3 Pro 35K, from its report's zone read.
         0x00CB: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.underglowLed],
+        // Basilisk V3: the same zones answer. ZERO_LED shows its colours already; the zones are
+        // here so the dim reaches the underglow.
+        0x0099: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.underglowLed],
         // Mamba Elite: logo, scroll wheel and both side strips, from its reports' zone reads.
         0x006C: [Razer.zeroLed, Razer.logoLed, Razer.scrollLed, Razer.leftSideLed, Razer.rightSideLed],
         // Naga X: scroll wheel and side grid (0x01 and 0x11 answer; 0x00 answers as 0x01).
