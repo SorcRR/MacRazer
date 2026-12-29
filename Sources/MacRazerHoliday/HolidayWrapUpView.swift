@@ -19,7 +19,7 @@ public struct HolidayWrapUpView: View {
         self.onClose = onClose
     }
 
-    private var still: Bool { forceStill || holiday.stillMode }
+    private var still: Bool { forceStill || !holiday.decorationsMove }
 
     public var body: some View {
         Group {
