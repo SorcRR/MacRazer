@@ -153,8 +153,13 @@ extension DeviceTestSteps {
     /// there's no write that puts it back, so red is skipped (`redSkipped`) and the mouse keeps
     /// its effect. The questions come afterwards, as on USB. `pid` picks the colour command, the
     /// one the app uses on that mouse.
+    ///
+    /// The mouse may store the red, so one that leaves partway keeps it. `owed` is handed the
+    /// colour that didn't go back, or nil when it did. The next run gets it as `owedColour`: on
+    /// a mouse still red all over, that is what goes back, and not the red.
     static func bluetoothLighting(_ channel: BluetoothWriteChannel, pid: Int?, seconds: Double,
-                                  wait: (Double) -> Void = { Thread.sleep(forTimeInterval: $0) })
+                                  wait: (Double) -> Void = { Thread.sleep(forTimeInterval: $0) },
+                                  owedColour: RGB? = nil, owed: (RGB?) -> Void = { _ in })
         -> DeviceReport.StepRecord<DeviceReport.LightingData> {
         var record = DeviceReport.StepRecord<DeviceReport.LightingData>()
         var data = DeviceReport.LightingData()
@@ -177,11 +182,12 @@ extension DeviceTestSteps {
         let colours = effects.values.map(staticColour(fromEffect:))
         // Every lit light must have said its colour: the colour write goes to the whole mouse,
         // and a light that didn't say could be left red.
+        let red = RGB(r: 255, g: 0, b: 0)
         let original: RGB? = {
             guard lit.allSatisfy({ effects[$0.1] != nil }),
                   let first = colours.first, let colour = first,
                   colours.allSatisfy({ $0 == colour }) else { return nil }
-            return colour
+            return colour == red ? owedColour ?? colour : colour
         }()
 
         var dimmedAny = false
@@ -193,7 +199,6 @@ extension DeviceTestSteps {
         var allBack = restoreBrightness(channel, lit)
 
         if let original {
-            let red = RGB(r: 255, g: 0, b: 0)
             func show(_ colour: RGB) -> Bool {
                 let write = BLEProtocol.staticColourWrite(colour, pid: pid)
                 return (try? channel.write(write.key, payload: write.payload)) != nil
@@ -206,7 +211,9 @@ extension DeviceTestSteps {
             let back = effects.keys.map { led in
                 (try? channel.read(.effectGet(led: led))).flatMap { staticColour(fromEffect: Array($0)) }
             }
-            allBack = back.allSatisfy { $0 == original } && allBack
+            let colourBack = back.allSatisfy { $0 == original }
+            owed(colourBack ? nil : original)
+            allBack = colourBack && allBack
             // A colour write can carry a brightness of its own.
             allBack = restoreBrightness(channel, lit) && allBack
         } else {
@@ -240,25 +247,28 @@ extension DeviceTestSteps {
         /// written. Says nothing about DPI or lighting: the person can try again.
         case unreached(String)
         /// The mouse went off Bluetooth partway. What ran says nothing about the mouse, and
-        /// the restores may not have reached it.
-        case dropped
+        /// the restores may not have reached it. `owedColour` is a colour that didn't go back.
+        case dropped(owedColour: RGB?)
     }
 
     /// What a run of the checks amounts to, from what `BluetoothProbe.check` returned.
     static func checksResult(_ result: (DeviceReport.StepRecord<DeviceReport.DPIData>,
                                         DeviceReport.StepRecord<DeviceReport.LightingData>)?,
-                             error: String?, dropped: Bool) -> ChecksResult {
+                             error: String?, dropped: Bool, owedColour: RGB? = nil) -> ChecksResult {
         guard let result else { return .unreached(error ?? "MacRazer couldn't reach the mouse over Bluetooth.") }
-        if dropped { return .dropped }
+        if dropped { return .dropped(owedColour: owedColour) }
         return .ran(dpi: result.0, lighting: result.1)
     }
 
     /// Both checks over one connection to the mouse macOS lists as `name`. Blocks for as long
     /// as they take: call it off the main thread.
-    static func bluetoothChecks(name: String, pid: Int?, stagesAnswered: Bool, seconds: Double = 3) -> ChecksResult {
+    static func bluetoothChecks(name: String, pid: Int?, stagesAnswered: Bool, owedColour: RGB?,
+                                seconds: Double = 3) -> ChecksResult {
+        var stillOwed: RGB?
         let (result, error, dropped) = BluetoothProbe.check(hidName: name) { channel in
-            (bluetoothDPI(channel, stagesAnswered: stagesAnswered), bluetoothLighting(channel, pid: pid, seconds: seconds))
+            (bluetoothDPI(channel, stagesAnswered: stagesAnswered),
+             bluetoothLighting(channel, pid: pid, seconds: seconds, owedColour: owedColour, owed: { stillOwed = $0 }))
         }
-        return checksResult(result, error: error, dropped: dropped)
+        return checksResult(result, error: error, dropped: dropped, owedColour: stillOwed)
     }
 }

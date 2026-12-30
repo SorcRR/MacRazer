@@ -189,7 +189,8 @@ final class BluetoothChecksTests: XCTestCase {
         let dpi = DeviceReport.StepRecord<DeviceReport.DPIData>(outcome: .failed)
         let lighting = DeviceReport.StepRecord<DeviceReport.LightingData>(outcome: .skipped)
         XCTAssertEqual(DeviceTestSteps.checksResult((dpi, lighting), error: nil, dropped: false), .ran(dpi: dpi, lighting: lighting))
-        XCTAssertEqual(DeviceTestSteps.checksResult((dpi, lighting), error: nil, dropped: true), .dropped)
+        XCTAssertEqual(DeviceTestSteps.checksResult((dpi, lighting), error: nil, dropped: true, owedColour: RGB(r: 1, g: 2, b: 3)),
+                       .dropped(owedColour: RGB(r: 1, g: 2, b: 3)))
         XCTAssertEqual(DeviceTestSteps.checksResult(nil, error: "Bluetooth is off.", dropped: false), .unreached("Bluetooth is off."))
         XCTAssertEqual(DeviceTestSteps.checksResult(nil, error: nil, dropped: false),
                        .unreached("MacRazer couldn't reach the mouse over Bluetooth."))
@@ -279,6 +280,44 @@ final class BluetoothChecksTests: XCTestCase {
         XCTAssertEqual(record.data?.redShown, false)
         XCTAssertEqual(record.data?.restored, true)
         XCTAssertEqual(mouse.effects[0x04], [0x01, 0, 0, 0x01, 0x44, 0xD6, 0x2C, 0, 0, 0])
+    }
+
+    /// The mouse stores the red and leaves Bluetooth. The next run puts the first colour back.
+    func testAColourLostToADroppedRunGoesBackOnTheNext() {
+        final class LeavesOnRed: BluetoothWriteChannel {
+            let mouse: BluetoothWriteChannel
+            var gone = false
+            init(_ mouse: BluetoothWriteChannel) { self.mouse = mouse }
+            func read(_ key: BLEProtocol.Key) throws -> Data {
+                if gone { throw HIDDevice.HIDError.timeout }
+                return try mouse.read(key)
+            }
+            func write(_ key: BLEProtocol.Key, payload: [UInt8]) throws {
+                if gone { throw HIDDevice.HIDError.timeout }
+                try mouse.write(key, payload: payload)
+                if key == .effectSet(led: 0x00) { gone = true }
+            }
+        }
+        let mouse = cobra()
+        let green = mouse.effects[0x04]
+        var owed: RGB?
+        _ = DeviceTestSteps.bluetoothLighting(LeavesOnRed(mouse), pid: 0x00DC, seconds: 0, wait: { _ in }, owed: { owed = $0 })
+        XCTAssertEqual(owed, RGB(r: 0x44, g: 0xD6, b: 0x2C))
+        XCTAssertNotEqual(mouse.effects[0x04], green, "left red")
+        let again = DeviceTestSteps.bluetoothLighting(mouse, pid: 0x00DC, seconds: 0, wait: { _ in }, owedColour: owed,
+                                                      owed: { owed = $0 })
+        XCTAssertEqual(again.data?.restored, true)
+        XCTAssertEqual(mouse.effects[0x04], green)
+        XCTAssertNil(owed)
+    }
+
+    /// A colour picked since the dropped run stays, whatever that run still owed.
+    func testAnOwedColourOnlyReplacesTheTestsRed() {
+        let mouse = cobra()
+        let green = mouse.effects[0x04]
+        _ = DeviceTestSteps.bluetoothLighting(mouse, pid: 0x00DC, seconds: 0, wait: { _ in },
+                                              owedColour: RGB(r: 1, g: 2, b: 3))
+        XCTAssertEqual(mouse.effects[0x04], green)
     }
 
     /// A lit light that won't say its effect could be left red, so red isn't tried.
