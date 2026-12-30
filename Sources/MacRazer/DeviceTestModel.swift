@@ -126,6 +126,9 @@ final class DeviceTestModel: ObservableObject {
     /// Why the last try at the checks couldn't reach the mouse, shown with the offer to try
     /// again. Nil once they ran, or before any try.
     @Published private(set) var bluetoothChecksProblem: String?
+    /// The colour a mouse had before a red check that couldn't put it back, for the next run to
+    /// try again. Kept across tests, and only used for the mouse it came from.
+    private var owedColour: (pid: Int, name: String, colour: RGB)?
     /// The DPI button check is going on now (DeviceTestDpiButton.swift).
     @Published private(set) var dpiButtonRunning = false
     /// It's listening: time to press. Before and after that, it's talking to the mouse.
@@ -642,6 +645,7 @@ final class DeviceTestModel: ObservableObject {
     func startBluetoothChecks() {
         guard offersBluetoothChecks || offersBluetoothChecksAgain, let report else { return }
         let name = report.device.name
+        let pid = report.device.productID
         let stagesAnswered = DeviceTestSteps.stagesAnswered(report)
         if !sessionOpen {
             controller.beginDeviceTest()
@@ -656,15 +660,19 @@ final class DeviceTestModel: ObservableObject {
         self.report = Self.withoutBluetoothChecks(report)
         dimmed = nil
         turnedRed = nil
-        Task { await runBluetoothChecks(name: name, stagesAnswered: stagesAnswered) }
+        Task { await runBluetoothChecks(name: name, pid: pid, stagesAnswered: stagesAnswered) }
     }
 
-    private func runBluetoothChecks(name: String, stagesAnswered: Bool) async {
+    private func runBluetoothChecks(name: String, pid: Int, stagesAnswered: Bool) async {
         running = true
         bluetoothRunning = true
         defer { running = false }
         await controller.releaseBluetoothForDeviceTest()
-        let result = await Task.detached { DeviceTestSteps.bluetoothChecks(name: name, stagesAnswered: stagesAnswered) }.value
+        let owed = owedColour.flatMap { $0.pid == pid && $0.name == name ? $0.colour : nil }
+        let (result, stillOwed) = await Task.detached {
+            DeviceTestSteps.bluetoothChecks(name: name, pid: pid, stagesAnswered: stagesAnswered, owedColour: owed)
+        }.value
+        if let stillOwed { owedColour = (pid, name, stillOwed) } else if owed != nil { owedColour = nil }
         bluetoothRunning = false
         if stage == .bluetooth, report != nil {
             switch result {

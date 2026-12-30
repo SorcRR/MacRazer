@@ -13,12 +13,12 @@ extension DeviceTestSteps {
     /// - the stage table, to select another stage, as the DPI button and the popover do;
     /// - brightness on the scroll wheel (0x01, the V3 X), the logo and the underglow (0x04 and
     ///   0x0A, the Cobra);
-    /// - the whole mouse's static colour.
+    /// - the whole mouse's static colour, by either command (`BLEProtocol.staticColourWrite`).
     static let bluetoothWriteKeys: [BLEProtocol.Key] = [
         .dpiStagesSet,
         .brightnessSet(led: Razer.scrollLed), .brightnessSet(led: Razer.logoLed),
         .brightnessSet(led: Razer.underglowLed),
-        .staticColor,
+        .staticColor, .effectSet(led: Razer.zeroLed),
     ]
 
     /// Whether the checks may write `key`: only the keys in `bluetoothWriteKeys`.
@@ -146,17 +146,21 @@ extension DeviceTestSteps {
         return RGB(r: bytes[4], g: bytes[5], b: bytes[6])
     }
 
-    /// The static colour write the app makes over Bluetooth (`BLEProtocol.request(for:stages:)`).
-    static func staticColourPayload(_ colour: RGB) -> [UInt8] { [0x04, 0, 0, 0, 0, colour.r, colour.g, colour.b] }
-
     /// The USB lighting step's two checks, over Bluetooth. First each lit light that can be
     /// dimmed goes dark for `seconds` and comes back to its exact brightness. Then, only when
     /// every zone that answers reads as one and the same static colour, the mouse turns red for
     /// `seconds` and goes back to that colour, read again to confirm. With any other effect
     /// there's no write that puts it back, so red is skipped (`redSkipped`) and the mouse keeps
-    /// its effect. The questions come afterwards, as on USB.
-    static func bluetoothLighting(_ channel: BluetoothWriteChannel, seconds: Double,
-                                  wait: (Double) -> Void = { Thread.sleep(forTimeInterval: $0) })
+    /// its effect. The questions come afterwards, as on USB. `pid` picks the colour command, the
+    /// one the app uses on that mouse.
+    ///
+    /// The mouse may store the red, so one that leaves partway, or misses the write that puts
+    /// its colour back, keeps it. `colourRestore` hears how that went once red was tried. The
+    /// next run gets a colour still owed as `owedColour`: on a mouse still red all over, that is
+    /// what goes back, and not the red.
+    static func bluetoothLighting(_ channel: BluetoothWriteChannel, pid: Int?, seconds: Double,
+                                  wait: (Double) -> Void = { Thread.sleep(forTimeInterval: $0) },
+                                  owedColour: RGB? = nil, colourRestore: (ColourRestore) -> Void = { _ in })
         -> DeviceReport.StepRecord<DeviceReport.LightingData> {
         var record = DeviceReport.StepRecord<DeviceReport.LightingData>()
         var data = DeviceReport.LightingData()
@@ -174,16 +178,17 @@ extension DeviceTestSteps {
         // Read before anything is written, so the red decision doesn't depend on the dim.
         let effects = Dictionary(bluetoothEffectLeds.compactMap { led in
             // A zone that answers with no bytes isn't there (0x0A on the Naga Pro).
-            (try? channel.read(Key(0x10, 0x83, 0x01, led))).flatMap { $0.isEmpty ? nil : (led, Array($0)) }
+            (try? channel.read(.effectGet(led: led))).flatMap { $0.isEmpty ? nil : (led, Array($0)) }
         }, uniquingKeysWith: { first, _ in first })
         let colours = effects.values.map(staticColour(fromEffect:))
-        // Every lit light must have said its colour: the colour write has no LED byte, and a
-        // light that didn't say could be left red.
+        // Every lit light must have said its colour: the colour write goes to the whole mouse,
+        // and a light that didn't say could be left red.
+        let red = RGB(r: 255, g: 0, b: 0)
         let original: RGB? = {
             guard lit.allSatisfy({ effects[$0.1] != nil }),
                   let first = colours.first, let colour = first,
                   colours.allSatisfy({ $0 == colour }) else { return nil }
-            return colour
+            return colour == red ? owedColour ?? colour : colour
         }()
 
         var dimmedAny = false
@@ -195,16 +200,21 @@ extension DeviceTestSteps {
         var allBack = restoreBrightness(channel, lit)
 
         if let original {
-            let red = RGB(r: 255, g: 0, b: 0)
-            data.redShown = (try? channel.write(.staticColor, payload: staticColourPayload(red))) != nil
+            func show(_ colour: RGB) -> Bool {
+                let write = BLEProtocol.staticColourWrite(colour, pid: pid)
+                return (try? channel.write(write.key, payload: write.payload)) != nil
+            }
+            data.redShown = show(red)
             if data.redShown { wait(seconds) }
             // Put back even when the red write said nothing: it may have landed before a lost
             // reply. Then every zone that answered before reads as the colour it had.
-            _ = try? channel.write(.staticColor, payload: staticColourPayload(original))
+            _ = show(original)
             let back = effects.keys.map { led in
-                (try? channel.read(Key(0x10, 0x83, 0x01, led))).flatMap { staticColour(fromEffect: Array($0)) }
+                (try? channel.read(.effectGet(led: led))).flatMap { staticColour(fromEffect: Array($0)) }
             }
-            allBack = back.allSatisfy { $0 == original } && allBack
+            let colourBack = back.allSatisfy { $0 == original }
+            colourRestore(colourBack ? .back : .owed(original))
+            allBack = colourBack && allBack
             // A colour write can carry a brightness of its own.
             allBack = restoreBrightness(channel, lit) && allBack
         } else {
@@ -218,8 +228,6 @@ extension DeviceTestSteps {
         return record
     }
 
-    private typealias Key = BLEProtocol.Key
-
     /// Each light back to its brightness, read again to confirm. A light already there isn't
     /// written.
     private static func restoreBrightness(_ channel: BluetoothWriteChannel, _ lit: [(String, UInt8, UInt8)]) -> Bool {
@@ -230,6 +238,23 @@ extension DeviceTestSteps {
             allBack = ((try? channel.read(.brightnessGet(led: led)).first) == raw) && allBack
         }
         return allBack
+    }
+
+    /// What became of the mouse's colour in the red check.
+    enum ColourRestore: Equatable {
+        /// Red wasn't tried, so a colour owed from an earlier run still is.
+        case notTried
+        case back
+        case owed(RGB)
+
+        /// The colour to put back on the next run, after a run that started out owing `before`.
+        func stillOwed(_ before: RGB?) -> RGB? {
+            switch self {
+            case .notTried: before
+            case .back: nil
+            case .owed(let colour): colour
+            }
+        }
     }
 
     /// What `bluetoothChecks` came back with.
@@ -254,11 +279,16 @@ extension DeviceTestSteps {
     }
 
     /// Both checks over one connection to the mouse macOS lists as `name`. Blocks for as long
-    /// as they take: call it off the main thread.
-    static func bluetoothChecks(name: String, stagesAnswered: Bool, seconds: Double = 3) -> ChecksResult {
+    /// as they take: call it off the main thread. `owedColour` comes back as what the next run
+    /// owes, however this one ended.
+    static func bluetoothChecks(name: String, pid: Int?, stagesAnswered: Bool, owedColour: RGB?,
+                                seconds: Double = 3) -> (result: ChecksResult, owedColour: RGB?) {
+        var restore = ColourRestore.notTried
         let (result, error, dropped) = BluetoothProbe.check(hidName: name) { channel in
-            (bluetoothDPI(channel, stagesAnswered: stagesAnswered), bluetoothLighting(channel, seconds: seconds))
+            (bluetoothDPI(channel, stagesAnswered: stagesAnswered),
+             bluetoothLighting(channel, pid: pid, seconds: seconds, owedColour: owedColour,
+                               colourRestore: { restore = $0 }))
         }
-        return checksResult(result, error: error, dropped: dropped)
+        return (checksResult(result, error: error, dropped: dropped), restore.stillOwed(owedColour))
     }
 }

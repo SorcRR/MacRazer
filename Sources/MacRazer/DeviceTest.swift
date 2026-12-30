@@ -860,7 +860,7 @@ enum DeviceTestSteps {
         // The LED ids the USB side knows of: ZERO, SCROLL, LOGO, BACKLIGHT and underglow.
         for led: UInt8 in [0x00, 0x01, 0x04, 0x05, 0x0A] {
             reads.append(("brightness", Key(0x10, 0x85, 0x01, led)))
-            reads.append(("zoneEffect", Key(0x10, 0x83, 0x01, led)))
+            reads.append(("zoneEffect", .effectGet(led: led)))
         }
         return reads
     }()

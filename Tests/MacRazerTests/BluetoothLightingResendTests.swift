@@ -24,9 +24,9 @@ final class BluetoothLightingResendTests: XCTestCase {
             sent += 1
             if asleep { throw HIDDevice.HIDError.timeout }
             // What Bluetooth has no command for is refused, as `BluetoothDevice` does.
-            guard let request = BLEProtocol.request(for: report, stages: nil) else { throw HIDDevice.HIDError.notSupported }
+            guard let request = BLEProtocol.request(for: report, stages: nil, pid: productID) else { throw HIDDevice.HIDError.notSupported }
             if report.commandClass == 0x0F, report.commandId == 0x02 {
-                let bytes = request.payload.suffix(3).map { $0 }
+                let bytes = Array(request.payload.dropFirst(request.key == .staticColor ? 5 : 4))
                 colors.append(RGB(r: bytes[0], g: bytes[1], b: bytes[2]))
             }
             var reply = report

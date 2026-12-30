@@ -164,7 +164,11 @@ id, `0x00E1`, uses `0x068E`.
 - **Commands (verified on the Cobra HyperSpeed):** battery `05 81 00 01` (0-255, same scale
  as USB), serial `01 83 00 00` (the same serial as over the dongle), DPI stages get/set
  `0B 84 01 00` / `0B 04 01 00`, brightness get/set `10 85 01 <led>` / `10 05 01 <led>` (LOGO
- `04` and underglow `0A` on the Cobra, like USB), static colour `10 04 00 00`.
+ `04` and underglow `0A` on the Cobra, like USB), a light's stored effect get/set
+ `10 83 01 <led>` / `10 03 01 <led>` (`00` is the whole mouse; static is
+ `01 00 00 01 r g b 00 00 00`). An older static colour command, `10 04 00 00`, stores nothing and
+ colours only the Cobra's logo. The Basilisk V3 X HyperSpeed and DeathAdder V2 Pro still get it
+ (`RazerDevices.paintsBluetoothColour`).
 - **Stage table.** `[activeID, count]` then per stage `[id, x_lo, x_hi, y_lo, y_hi, a, b]`,
  ids from 1, little-endian. Replies drop the last byte. `a` and `b` are zero on most mice. On
  some the first stage's repeat its DPI, and what they mean isn't known, so a write sends them
