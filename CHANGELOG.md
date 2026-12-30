@@ -6,6 +6,8 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-12-30
+
 ### Added
 - **Mamba 2015 on its cable.** Battery, DPI and polling rate passed a device test. Its lights
   don't take MacRazer's commands yet, so lighting stays hidden.
