@@ -86,17 +86,19 @@ final class RazerAccessoriesTests: XCTestCase {
         }
     }
 
-    /// Untested pads follow OpenRazer exactly, and the Goliathus ones have no wave there.
-    func testUntestedPadsFollowOpenRazer() {
-        let pads = RazerAccessories.known.filter { $0.kind == .mousepad && !$0.verified }
-        XCTAssertFalse(pads.isEmpty)
-        for pad in pads {
-            XCTAssertEqual(pad.transactionId, 0x3F, pad.name)
-            XCTAssertEqual(pad.effectLed, Razer.zeroLed, pad.name)
-            XCTAssertEqual(pad.brightnessLed, Razer.zeroLed, pad.name)
-            XCTAssertFalse(pad.isTested(.staticColor), pad.name)
-        }
-        XCTAssertEqual(RazerAccessories.info(pid: 0x0C06)?.supports(.wave), false, "Goliathus Chroma 3XL")
+    /// The 3XL's report: ZERO_LED refused brightness and LOGO_LED took it, but its owner saw no
+    /// change, so it stays untested.
+    func testGoliathus3XLDimsOnTheLogoLed() throws {
+        let pad = try XCTUnwrap(RazerAccessories.info(pid: 0x0C06))
+        XCTAssertEqual(pad.brightnessLed, Razer.logoLed)
+        XCTAssertEqual(pad.effectLed, Razer.zeroLed)
+        XCTAssertEqual(pad.transactionId, 0x3F)
+        XCTAssertFalse(pad.verified)
+        XCTAssertFalse(pad.isTested(.staticColor))
+        XCTAssertFalse(pad.supports(.wave))
+    }
+
+    func testPadsWithAndWithoutWave() {
         XCTAssertEqual(RazerAccessories.info(pid: 0x0C08)?.supports(.wave), true, "Firefly V2 Pro")
         XCTAssertNil(RazerAccessories.info(pid: 0x0C00), "the original Firefly takes other commands")
     }

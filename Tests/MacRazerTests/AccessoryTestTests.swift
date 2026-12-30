@@ -165,7 +165,7 @@ final class AccessoryTestTests: XCTestCase {
         XCTAssertEqual(goliathus.brightnessLed, Razer.logoLed, "ZERO_LED refuses brightness on it")
         XCTAssertEqual(goliathus.effectLed, Razer.zeroLed)
         XCTAssertFalse(goliathus.supports(.wave))
-        XCTAssertFalse(RazerAccessories.info(pid: 0x0C06)!.verified, "the other Goliathus pads are still untried")
+        XCTAssertFalse(RazerAccessories.info(pid: 0x0C06)!.verified, "the Goliathus Chroma 3XL's owner saw no change")
         XCTAssertFalse(RazerAccessories.info(pid: 0x0294)!.verified, "the Ornata V3 X's other id is still untried")
     }
 
