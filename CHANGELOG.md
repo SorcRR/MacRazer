@@ -6,6 +6,11 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Added
+- **Cheaters get the coal.** A player taken off the Santa leaderboard for cheating sees a lump of
+  coal in the popover, once, and can't join again that season. "I didn't cheat…" opens a form to
+  tell me I got it wrong. The game and the rest of the app keep working.
+
 ### Fixed
 - **Cobra HyperSpeed lighting over Bluetooth.** A new colour now reaches the light underneath too.
   It used to change only the logo. Thanks to Eduard.

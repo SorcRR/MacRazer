@@ -48,6 +48,7 @@ public struct HolidayHeadline: View {
 /// report or a connection problem always comes first.
 public struct HolidayNotice: View {
     @ObservedObject private var holiday = Holiday.shared
+    @ObservedObject private var leaderboard = HolidayLeaderboard.shared
     /// The person's own theme, named in the banner as what they'd go back to.
     let themeName: String
     public init(themeName: String) { self.themeName = themeName }
@@ -57,6 +58,8 @@ public struct HolidayNotice: View {
             banner
                 .onAppear { holiday.setBannerInView(true) }
                 .onDisappear { holiday.setBannerInView(false) }
+        } else if leaderboard.showsCoalNotice {
+            HolidayCoalNotice()
         } else if holiday.endingNoticePending {
             ending
         }
@@ -253,7 +256,7 @@ public struct HolidayScoreLine: View {
         Button { onLeaderboard?() } label: {
             HStack(spacing: 5) {
                 Image(systemName: "trophy.fill").font(.system(size: 10)).foregroundStyle(HolidayColor.gold)
-                Text(leaderboard.joined ? "Leaderboard" : "Join the Santa leaderboard")
+                Text(leaderboard.joined || leaderboard.kick != nil ? "Leaderboard" : "Join the Santa leaderboard")
                     .font(.system(size: 11, weight: .semibold))
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.secondary)
@@ -263,7 +266,7 @@ public struct HolidayScoreLine: View {
         }
         .buttonStyle(.plain)
         .padding(.top, 2)
-        .accessibilityLabel(leaderboard.joined ? "Santa leaderboard" : "Join the Santa leaderboard")
+        .accessibilityLabel(leaderboard.joined || leaderboard.kick != nil ? "Santa leaderboard" : "Join the Santa leaderboard")
     }
 
     /// Every character caught so far, Settings' ones included, so the parts add up to the score.
