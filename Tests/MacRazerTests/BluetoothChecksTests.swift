@@ -189,8 +189,7 @@ final class BluetoothChecksTests: XCTestCase {
         let dpi = DeviceReport.StepRecord<DeviceReport.DPIData>(outcome: .failed)
         let lighting = DeviceReport.StepRecord<DeviceReport.LightingData>(outcome: .skipped)
         XCTAssertEqual(DeviceTestSteps.checksResult((dpi, lighting), error: nil, dropped: false), .ran(dpi: dpi, lighting: lighting))
-        XCTAssertEqual(DeviceTestSteps.checksResult((dpi, lighting), error: nil, dropped: true, owedColour: RGB(r: 1, g: 2, b: 3)),
-                       .dropped(owedColour: RGB(r: 1, g: 2, b: 3)))
+        XCTAssertEqual(DeviceTestSteps.checksResult((dpi, lighting), error: nil, dropped: true), .dropped)
         XCTAssertEqual(DeviceTestSteps.checksResult(nil, error: "Bluetooth is off.", dropped: false), .unreached("Bluetooth is off."))
         XCTAssertEqual(DeviceTestSteps.checksResult(nil, error: nil, dropped: false),
                        .unreached("MacRazer couldn't reach the mouse over Bluetooth."))
@@ -300,15 +299,32 @@ final class BluetoothChecksTests: XCTestCase {
         }
         let mouse = cobra()
         let green = mouse.effects[0x04]
-        var owed: RGB?
-        _ = DeviceTestSteps.bluetoothLighting(LeavesOnRed(mouse), pid: 0x00DC, seconds: 0, wait: { _ in }, owed: { owed = $0 })
-        XCTAssertEqual(owed, RGB(r: 0x44, g: 0xD6, b: 0x2C))
+        var restore = DeviceTestSteps.ColourRestore.notTried
+        _ = DeviceTestSteps.bluetoothLighting(LeavesOnRed(mouse), pid: 0x00DC, seconds: 0, wait: { _ in },
+                                              colourRestore: { restore = $0 })
+        XCTAssertEqual(restore, .owed(RGB(r: 0x44, g: 0xD6, b: 0x2C)))
         XCTAssertNotEqual(mouse.effects[0x04], green, "left red")
-        let again = DeviceTestSteps.bluetoothLighting(mouse, pid: 0x00DC, seconds: 0, wait: { _ in }, owedColour: owed,
-                                                      owed: { owed = $0 })
+        let again = DeviceTestSteps.bluetoothLighting(mouse, pid: 0x00DC, seconds: 0, wait: { _ in }, owedColour: restore.stillOwed(nil),
+                                                      colourRestore: { restore = $0 })
         XCTAssertEqual(again.data?.restored, true)
         XCTAssertEqual(mouse.effects[0x04], green)
-        XCTAssertNil(owed)
+        XCTAssertEqual(restore, .back)
+    }
+
+    /// The colour stays owed through runs that never tried red, and any run can come to owe one.
+    func testAColourIsOwedUntilItIsSeenBack() {
+        let green = RGB(r: 0x44, g: 0xD6, b: 0x2C), other = RGB(r: 1, g: 2, b: 3)
+        XCTAssertEqual(DeviceTestSteps.ColourRestore.notTried.stillOwed(green), green)
+        XCTAssertNil(DeviceTestSteps.ColourRestore.back.stillOwed(green))
+        XCTAssertEqual(DeviceTestSteps.ColourRestore.owed(other).stillOwed(nil), other)
+
+        let mouse = cobra()
+        mouse.effects[0x04] = nil
+        var restore = DeviceTestSteps.ColourRestore.notTried
+        let record = DeviceTestSteps.bluetoothLighting(mouse, pid: 0x00DC, seconds: 0, wait: { _ in },
+                                                       colourRestore: { restore = $0 })
+        XCTAssertEqual(record.data?.redSkipped, true)
+        XCTAssertEqual(restore, .notTried)
     }
 
     /// A colour picked since the dropped run stays, whatever that run still owed.

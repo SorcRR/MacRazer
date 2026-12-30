@@ -126,8 +126,8 @@ final class DeviceTestModel: ObservableObject {
     /// Why the last try at the checks couldn't reach the mouse, shown with the offer to try
     /// again. Nil once they ran, or before any try.
     @Published private(set) var bluetoothChecksProblem: String?
-    /// The colour a mouse had before it went off Bluetooth in the red check, for the next run to
-    /// put back. Kept across tests, and only used for the mouse it came from.
+    /// The colour a mouse had before a red check that couldn't put it back, for the next run to
+    /// try again. Kept across tests, and only used for the mouse it came from.
     private var owedColour: (pid: Int, name: String, colour: RGB)?
     /// The DPI button check is going on now (DeviceTestDpiButton.swift).
     @Published private(set) var dpiButtonRunning = false
@@ -669,14 +669,10 @@ final class DeviceTestModel: ObservableObject {
         defer { running = false }
         await controller.releaseBluetoothForDeviceTest()
         let owed = owedColour.flatMap { $0.pid == pid && $0.name == name ? $0.colour : nil }
-        let result = await Task.detached {
+        let (result, stillOwed) = await Task.detached {
             DeviceTestSteps.bluetoothChecks(name: name, pid: pid, stagesAnswered: stagesAnswered, owedColour: owed)
         }.value
-        switch result {
-        case .ran: if owed != nil { owedColour = nil }
-        case .dropped(let colour?): owedColour = (pid, name, colour)
-        case .dropped(nil), .unreached: break
-        }
+        if let stillOwed { owedColour = (pid, name, stillOwed) } else if owed != nil { owedColour = nil }
         bluetoothRunning = false
         if stage == .bluetooth, report != nil {
             switch result {

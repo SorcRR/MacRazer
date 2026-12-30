@@ -154,12 +154,13 @@ extension DeviceTestSteps {
     /// its effect. The questions come afterwards, as on USB. `pid` picks the colour command, the
     /// one the app uses on that mouse.
     ///
-    /// The mouse may store the red, so one that leaves partway keeps it. `owed` is handed the
-    /// colour that didn't go back, or nil when it did. The next run gets it as `owedColour`: on
-    /// a mouse still red all over, that is what goes back, and not the red.
+    /// The mouse may store the red, so one that leaves partway, or misses the write that puts
+    /// its colour back, keeps it. `colourRestore` hears how that went once red was tried. The
+    /// next run gets a colour still owed as `owedColour`: on a mouse still red all over, that is
+    /// what goes back, and not the red.
     static func bluetoothLighting(_ channel: BluetoothWriteChannel, pid: Int?, seconds: Double,
                                   wait: (Double) -> Void = { Thread.sleep(forTimeInterval: $0) },
-                                  owedColour: RGB? = nil, owed: (RGB?) -> Void = { _ in })
+                                  owedColour: RGB? = nil, colourRestore: (ColourRestore) -> Void = { _ in })
         -> DeviceReport.StepRecord<DeviceReport.LightingData> {
         var record = DeviceReport.StepRecord<DeviceReport.LightingData>()
         var data = DeviceReport.LightingData()
@@ -212,7 +213,7 @@ extension DeviceTestSteps {
                 (try? channel.read(.effectGet(led: led))).flatMap { staticColour(fromEffect: Array($0)) }
             }
             let colourBack = back.allSatisfy { $0 == original }
-            owed(colourBack ? nil : original)
+            colourRestore(colourBack ? .back : .owed(original))
             allBack = colourBack && allBack
             // A colour write can carry a brightness of its own.
             allBack = restoreBrightness(channel, lit) && allBack
@@ -239,6 +240,23 @@ extension DeviceTestSteps {
         return allBack
     }
 
+    /// What became of the mouse's colour in the red check.
+    enum ColourRestore: Equatable {
+        /// Red wasn't tried, so a colour owed from an earlier run still is.
+        case notTried
+        case back
+        case owed(RGB)
+
+        /// The colour to put back on the next run, after a run that started out owing `before`.
+        func stillOwed(_ before: RGB?) -> RGB? {
+            switch self {
+            case .notTried: before
+            case .back: nil
+            case .owed(let colour): colour
+            }
+        }
+    }
+
     /// What `bluetoothChecks` came back with.
     enum ChecksResult: Equatable {
         case ran(dpi: DeviceReport.StepRecord<DeviceReport.DPIData>,
@@ -247,28 +265,30 @@ extension DeviceTestSteps {
         /// written. Says nothing about DPI or lighting: the person can try again.
         case unreached(String)
         /// The mouse went off Bluetooth partway. What ran says nothing about the mouse, and
-        /// the restores may not have reached it. `owedColour` is a colour that didn't go back.
-        case dropped(owedColour: RGB?)
+        /// the restores may not have reached it.
+        case dropped
     }
 
     /// What a run of the checks amounts to, from what `BluetoothProbe.check` returned.
     static func checksResult(_ result: (DeviceReport.StepRecord<DeviceReport.DPIData>,
                                         DeviceReport.StepRecord<DeviceReport.LightingData>)?,
-                             error: String?, dropped: Bool, owedColour: RGB? = nil) -> ChecksResult {
+                             error: String?, dropped: Bool) -> ChecksResult {
         guard let result else { return .unreached(error ?? "MacRazer couldn't reach the mouse over Bluetooth.") }
-        if dropped { return .dropped(owedColour: owedColour) }
+        if dropped { return .dropped }
         return .ran(dpi: result.0, lighting: result.1)
     }
 
     /// Both checks over one connection to the mouse macOS lists as `name`. Blocks for as long
-    /// as they take: call it off the main thread.
+    /// as they take: call it off the main thread. `owedColour` comes back as what the next run
+    /// owes, however this one ended.
     static func bluetoothChecks(name: String, pid: Int?, stagesAnswered: Bool, owedColour: RGB?,
-                                seconds: Double = 3) -> ChecksResult {
-        var stillOwed: RGB?
+                                seconds: Double = 3) -> (result: ChecksResult, owedColour: RGB?) {
+        var restore = ColourRestore.notTried
         let (result, error, dropped) = BluetoothProbe.check(hidName: name) { channel in
             (bluetoothDPI(channel, stagesAnswered: stagesAnswered),
-             bluetoothLighting(channel, pid: pid, seconds: seconds, owedColour: owedColour, owed: { stillOwed = $0 }))
+             bluetoothLighting(channel, pid: pid, seconds: seconds, owedColour: owedColour,
+                               colourRestore: { restore = $0 }))
         }
-        return checksResult(result, error: error, dropped: dropped, owedColour: stillOwed)
+        return (checksResult(result, error: error, dropped: dropped), restore.stillOwed(owedColour))
     }
 }
