@@ -397,7 +397,7 @@ struct HolidayAppealForm: View {
     @ViewBuilder
     private var thanks: some View {
         Text("Thanks for telling me").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
-        Text("Your message is on its way. I read every one myself. If I got it wrong, you'll be able to join the board again.")
+        Text("Your message is on its way. I read every one myself. If I got it wrong, I'll put you back on the board.")
             .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
         Button("Close") { model.close() }
             .buttonStyle(CoalButton(filled: true)).keyboardShortcut(.cancelAction)

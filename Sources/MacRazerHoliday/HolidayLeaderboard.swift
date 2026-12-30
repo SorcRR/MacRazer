@@ -343,6 +343,14 @@ public final class HolidayLeaderboard: ObservableObject {
             boardUnreachable = false
             paused = false
             pausedAt = nil
+            // Put back with the old row: you're on the board again without joining.
+            if wasKicked, kick == nil, !joined, let mine = answer.you {
+                name = mine.name
+                holiday.setStored(mine.name, "leaderboard.name")
+                game.adopt(mine.counts)
+                holiday.setStored(HolidayLeaderboard.points(mine.counts), "leaderboard.sent")
+                await sync()
+            }
         } catch HolidaySantaError.paused {
             board = nil
             boardUnreachable = false
@@ -484,14 +492,20 @@ public final class HolidayLeaderboard: ObservableObject {
 
     /// At launch, like the update check: unthrottled.
     public func syncAtLaunch() {
-        Task { await sync() }
+        Task { await syncOrAsk() }
+    }
+
+    /// Kicked, there's nothing to send: it asks the board instead, on the same rhythm, so a
+    /// player who was put back is on it again without opening the page.
+    func syncOrAsk() async {
+        if kick != nil { await syncThenRefreshNow() } else { await sync() }
     }
 
     /// On the update check's tick (every 15 minutes, on wake, when the network comes back,
     /// when the popover opens): sends only when three hours have passed since the last time.
     public func syncIfDue() {
         guard isDue else { return }
-        Task { await sync() }
+        Task { await syncOrAsk() }
     }
 
     var isDue: Bool {

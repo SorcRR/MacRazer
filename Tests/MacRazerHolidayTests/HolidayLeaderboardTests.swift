@@ -806,6 +806,31 @@ final class HolidayLeaderboardTests: XCTestCase {
         XCTAssertTrue(joined)
     }
 
+    func testBeingPutBackRejoinsWithTheOldRowWithoutThePage() async {
+        let source = FakeSource()
+        let parts = make(source)
+        await parts.board.join(as: "Jolly Sprout")
+        caughtOne(parts)
+        source.scoreError = .kicked(coal: true)
+        await parts.board.sync()
+        XCTAssertNotNil(parts.board.kick)
+
+        source.scoreError = nil
+        source.board = HolidayBoard(playerCount: 1, you: HolidayPlayer(id: "aa", name: "Jolly Robin", score: 9, counts: [.santa: 9], gifts: [], isYou: true), yourRank: 1)
+        source.calls = []
+        await parts.board.syncOrAsk()
+        XCTAssertNil(parts.board.kick)
+        XCTAssertFalse(parts.board.showsCoalNotice)
+        XCTAssertEqual(parts.board.name, "Jolly Robin")
+        XCTAssertEqual(parts.game.counts[.santa], 9, "The kept catches, where they're more than this Mac's")
+        XCTAssertFalse(source.calls.contains("join"))
+        XCTAssertEqual(make(source, holiday: holiday()).board.name, "Jolly Robin", "Kept over a relaunch")
+
+        source.calls = []
+        await parts.board.syncOrAsk()
+        XCTAssertFalse(source.calls.contains("board"), "Only a kicked Mac asks")
+    }
+
     func testAKickEndsWithTheSeason() async {
         let source = FakeSource()
         source.joinError = .kicked(coal: true)
