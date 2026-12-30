@@ -349,9 +349,9 @@ struct HolidayAppealForm: View {
         .padding(16)
         .frame(width: 340, alignment: .leading)
         .foregroundStyle(coalText)
-        .background(coalPanel, in: RoundedRectangle(cornerRadius: 14))
+        // The shadow on the panel alone: on the whole form, the text casts one too.
+        .background { RoundedRectangle(cornerRadius: 14).fill(coalPanel).shadow(color: .black.opacity(0.4), radius: 18, y: 8) }
         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.18), lineWidth: 1) }
-        .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
         // The panel is dark on every theme, so its fields and controls are too.
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)

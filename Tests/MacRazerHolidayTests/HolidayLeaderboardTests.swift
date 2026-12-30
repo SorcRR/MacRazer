@@ -774,7 +774,7 @@ final class HolidayLeaderboardTests: XCTestCase {
         let joined = await parts.board.join(as: "Jolly Sprout")
         XCTAssertFalse(joined)
         XCTAssertFalse(parts.board.showsCoalNotice)
-        XCTAssertEqual(parts.board.kick, HolidayKick(coal: false, name: "Jolly Sprout"))
+        XCTAssertEqual(parts.board.kick, HolidayKick(coal: false, name: nil), "Refused after a reinstall: not the name that was kicked")
         XCTAssertNil(parts.board.problem, "The card says it, not an error under the name")
     }
 
@@ -842,9 +842,11 @@ final class HolidayLeaderboardTests: XCTestCase {
 
     private func appeal(status: Int, sent: @escaping (URLRequest) -> Void) async -> (HolidayAppeal, HolidayLeaderboard) {
         let source = FakeSource()
-        source.joinError = .kicked(coal: true)
         let parts = make(source)
         await parts.board.join(as: "Jolly Sprout")
+        caughtOne(parts)
+        source.scoreError = .kicked(coal: true)
+        await parts.board.sync()
         let appeal = HolidayAppeal(holiday: parts.holiday, leaderboard: parts.board)
         appeal.configure(base: URL(string: "https://reports.example"), appVersion: "0.17.0", contactEmail: "me@example.com") { request in
             sent(request)

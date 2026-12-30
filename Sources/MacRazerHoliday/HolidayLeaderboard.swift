@@ -161,9 +161,9 @@ public final class HolidayLeaderboard: ObservableObject {
     }
 
     /// The Worker says this Mac is off the board. The score and the game stay as they are.
-    /// `as proposed` is the name of a join it just refused, for when no other is known.
-    private func kicked(coal: Bool, as proposed: String? = nil) {
-        let known = name ?? kick?.name ?? proposed
+    /// A name it just refused in a join isn't the one that was kicked, so it isn't kept.
+    private func kicked(coal: Bool) {
+        let known = name ?? kick?.name
         if name != nil {
             name = nil
             holiday.removeStored("leaderboard.name")
@@ -303,7 +303,7 @@ public final class HolidayLeaderboard: ObservableObject {
         } catch {
             if wasLeaving { holiday.setStored(true, "leaderboard.leaving") }
             if case HolidaySantaError.kicked(let coal) = error {
-                kicked(coal: coal, as: clean)
+                kicked(coal: coal)
                 return false
             }
             problem = Self.words(for: error as? HolidaySantaError ?? .unavailable)
