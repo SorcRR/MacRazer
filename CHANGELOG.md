@@ -6,6 +6,8 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+## [0.16.1] — 2026-12-31
+
 ### Added
 - **Cheaters get the coal.** I caught a cheater on the Santa leaderboard and reset their score, so
   the places are fair again. From now on, a player taken off the board for cheating gets a lump of
