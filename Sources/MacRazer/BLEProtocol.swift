@@ -49,7 +49,12 @@ enum BLEProtocol {
         static let powerTimeoutSet = Key(0x05, 0x04, 0x00, 0x00)
         static func brightnessGet(led: UInt8) -> Key { Key(0x10, 0x85, 0x01, led) }
         static func brightnessSet(led: UInt8) -> Key { Key(0x10, 0x05, 0x01, led) }
+        /// Paints a colour without storing it, and with no LED byte. On the Cobra HyperSpeed it
+        /// reaches only the logo. Used on the mice in `RazerDevices.paintsBluetoothColour`.
         static let staticColor = Key(0x10, 0x04, 0x00, 0x00)
+        /// A light's stored effect, or the whole mouse's on ZERO_LED (0x00).
+        static func effectGet(led: UInt8) -> Key { Key(0x10, 0x83, 0x01, led) }
+        static func effectSet(led: UInt8) -> Key { Key(0x10, 0x03, 0x01, led) }
         // The DPI button's assignment lives in the mouse's function table, entry 0x60
         // (`RazerDevices.supportsDpiButtonBinding`). Reads target the slot in use (0); writes
         // go to profile slot 1, as the payload's first byte says too. BluetoothDevice writes
@@ -555,8 +560,8 @@ enum BLEProtocol {
 
     /// The BLE request for a USB-style report, or nil when there is no known BLE
     /// equivalent. `stages` is the mouse's current stage table, which a DPI change needs
-    /// because BLE only switches DPI by rewriting that table.
-    static func request(for report: RazerReport, stages: DPIStageTable?) -> Request? {
+    /// because BLE only switches DPI by rewriting that table. `pid` picks the colour command.
+    static func request(for report: RazerReport, stages: DPIStageTable?, pid: Int? = nil) -> Request? {
         let args = report.arguments
         switch (report.commandClass, report.commandId) {
         case (0x07, 0x80):
@@ -588,12 +593,26 @@ enum BLEProtocol {
         case (0x0F, 0x04):
             return Request(key: .brightnessSet(led: args[1]), payload: [args[2]], reply: .ack)
         case (0x0F, 0x02) where args[2] == 0x01:
-            // Static colour only. Layout from #32: [0x04, 0, 0, 0, 0, r, g, b].
-            return Request(key: .staticColor, payload: [0x04, 0, 0, 0, 0, args[6], args[7], args[8]],
-                           reply: .ack)
+            // Static colour only.
+            let write = staticColourWrite(RGB(r: args[6], g: args[7], b: args[8]), led: args[1], pid: pid)
+            return Request(key: write.key, payload: write.payload, reply: .ack)
         default:
             return nil
         }
+    }
+
+    /// The write that shows one static colour, for the app and the device test alike.
+    ///
+    /// The mouse keeps an effect per light, and this sets it in the layout a read of it answers:
+    /// `01 00 00 01 r g b 00 00 00`. On ZERO_LED it sets every light. Seen on a Cobra HyperSpeed
+    /// (2026-12-30): logo and underglow took a colour each, and one write turned both green.
+    /// The mice in `RazerDevices.paintsBluetoothColour` get the older command from #32 instead,
+    /// `[0x04, 0, 0, 0, 0, r, g, b]`, which has no LED byte.
+    static func staticColourWrite(_ colour: RGB, led: UInt8 = Razer.zeroLed, pid: Int?) -> (key: Key, payload: [UInt8]) {
+        if let pid, RazerDevices.paintsBluetoothColour.contains(pid) {
+            return (.staticColor, [0x04, 0, 0, 0, 0, colour.r, colour.g, colour.b])
+        }
+        return (.effectSet(led: led), [0x01, 0, 0, 0x01, colour.r, colour.g, colour.b, 0, 0, 0])
     }
 
     // MARK: - BLE reply → USB report

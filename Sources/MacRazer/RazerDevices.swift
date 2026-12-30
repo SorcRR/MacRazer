@@ -277,6 +277,9 @@ enum RazerDevices {
         // written over USB, so `supportsDpiButtonBinding` stays off: the firmware keeps its DPI
         // Cycle and every other action is MacRazer's.
         .init(pid: 0x00DA, name: "Razer Cobra HyperSpeed (Wired)", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, extraBrightnessLeds: [Razer.underglowLed], connection: .wired, silhouette: .cobraPro, dischargeCurveModelKey: "cobra-hyperspeed", dpiButtonPrivateKeys: .cobraHyperSpeed),
+        // A device test (0.15.0, 2026-12-24, credit Eduard) saw a new colour over Bluetooth reach
+        // the logo only. The newer command sets both lights, seen on the maintainer's
+        // (`BLEProtocol.staticColourWrite`).
         // Over Bluetooth (vendor 0x068E). Hardware-verified with this app: battery, serial,
         // DPI stages and brightness on LOGO_LED, the same LED as over USB. Transaction ids
         // don't apply: BLE frames carry their own request id.
@@ -334,8 +337,10 @@ enum RazerDevices {
         // the HyperSpeed's keys work here. 30000 as on its dongle.
         // A second Bluetooth report from Eduard (0.13.0, 2026-12-12) ran the lighting check: every
         // light dimmed and came back, but only the logo turned red. The scroll wheel and the
-        // light underneath stayed dark. The static colour command names 0x04, the logo
-        // (`BLEProtocol`), so lighting stays hidden until the colour reaches every zone. DPI was
+        // light underneath stayed dark. That build sent the older colour command, which did the
+        // same on the Cobra HyperSpeed. The test now sends the newer one
+        // (`BLEProtocol.staticColourWrite`), and lighting stays hidden until a report shows it
+        // reaching every zone. DPI was
         // skipped: the mouse held one stage.
         // Both side buttons read as set to nothing in that report (entries 4 and 5: current all
         // zeros, factory Back and Forward), and the owner wrote that they were dead on every
@@ -1942,6 +1947,12 @@ enum RazerDevices {
     /// slot, and the device test passed on slot 2. The 05/84 slot read is the V4 Pro's, which
     /// this dongle answers; a refused read means slot 1.
     static let pollingInActiveSlot: Set<Int> = [0x00EA]
+
+    /// Mice whose colour over Bluetooth goes out with the older command, which paints it without
+    /// storing it (`BLEProtocol.staticColourWrite`). It was seen working on both, and both have
+    /// one light. The V3 X HyperSpeed reads its stored effect as zeros whatever it shows, so the
+    /// newer write may do nothing there. Nobody has tried it on the DeathAdder V2 Pro.
+    static let paintsBluetoothColour: Set<Int> = [0x00BA, 0x008E]
 
     /// Every LED group an effect write goes to. ZERO_LED alone unless `effectZones` lists
     /// the model, which is how every mouse here was driven before.

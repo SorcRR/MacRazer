@@ -187,7 +187,7 @@ final class BluetoothDevice: NSObject, RazerTransport, DeviceModeLink, @unchecke
         // see whether the mouse keeps more in its table than the app understands.
         let writesStages = report.commandClass == 0x04 && (report.commandId == 0x05 || report.commandId == 0x06)
         let current = writesStages ? try readStages() : nil
-        guard let request = BLEProtocol.request(for: report, stages: current) else {
+        guard let request = BLEProtocol.request(for: report, stages: current, pid: productID) else {
             throw HIDDevice.HIDError.notSupported
         }
         let payload = try exchange(request)

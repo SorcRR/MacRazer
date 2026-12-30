@@ -229,9 +229,17 @@ final class BLEProtocolTests: XCTestCase {
     }
 
     func testStaticColourOnlyAmongEffects() {
-        let req = BLEProtocol.request(for: RazerCommands.setStatic(rgb: RGB(r: 1, g: 2, b: 3)), stages: nil)
-        XCTAssertEqual(req?.key, .staticColor)
-        XCTAssertEqual(req?.payload, [0x04, 0, 0, 0, 0, 1, 2, 3])
+        let colour = RazerCommands.setStatic(rgb: RGB(r: 1, g: 2, b: 3))
+        let req = BLEProtocol.request(for: colour, stages: nil, pid: 0x00DC)
+        XCTAssertEqual(req?.key.bytes, [0x10, 0x03, 0x01, 0x00], "stored, on every light")
+        XCTAssertEqual(req?.payload, [0x01, 0, 0, 0x01, 1, 2, 3, 0, 0, 0])
+        let logo = RazerCommands.setStatic(led: Razer.logoLed, rgb: RGB(r: 1, g: 2, b: 3))
+        XCTAssertEqual(BLEProtocol.request(for: logo, stages: nil, pid: 0x00DC)?.key.bytes, [0x10, 0x03, 0x01, 0x04])
+        for pid in [0x00BA, 0x008E] {
+            let older = BLEProtocol.request(for: colour, stages: nil, pid: pid)
+            XCTAssertEqual(older?.key, .staticColor)
+            XCTAssertEqual(older?.payload, [0x04, 0, 0, 0, 0, 1, 2, 3])
+        }
         XCTAssertNil(BLEProtocol.request(for: RazerCommands.setBreathingSingle(rgb: RGB(r: 1, g: 2, b: 3)), stages: nil),
                      "no known BLE encoding for breathing; never sent as a guess")
         XCTAssertNil(BLEProtocol.request(for: RazerCommands.setBreathingDual(rgb1: RGB(r: 1, g: 2, b: 3),

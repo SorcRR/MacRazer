@@ -6,6 +6,14 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Fixed
+- **Cobra HyperSpeed lighting over Bluetooth.** A new colour now reaches the light underneath too.
+  It used to change only the logo. Thanks to Eduard.
+
+### Changed
+- **The Bluetooth device test uses the new colour command** on every mouse except the Basilisk
+  V3 X HyperSpeed and DeathAdder V2 Pro, so a report can show whether it works on others.
+
 ## [0.16.0] — 2026-12-30
 
 ### Added
