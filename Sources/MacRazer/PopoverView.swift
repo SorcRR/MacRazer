@@ -204,6 +204,8 @@ struct PopoverView: View {
         .animation(.easeInOut(duration: 0.26), value: page)
         // Wider by a branch each side while the decorations are on; the pages keep their width.
         .holidayPopoverDecorations()
+        // The message form behind "I didn't cheat…", over whichever page asked for it.
+        .holidayAppealModal()
         .overlay {
             if appearance.look(systemIsDark: colorScheme == .dark).hasGreenEdge {
                 // Follows the body's rounded outline; the arrow above it has no edge.

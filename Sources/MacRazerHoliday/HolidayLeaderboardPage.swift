@@ -28,7 +28,7 @@ public struct HolidayLeaderboardPage: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             if board.isAvailable {
-                if renaming || !board.joined { if board.canJoin { joinCard } else { lockedJoinCard } } else { youCard }
+                if let kick = board.kick { HolidayKickedCard(kick: kick) } else if renaming || !board.joined { if board.canJoin { joinCard } else { lockedJoinCard } } else { youCard }
                 if board.paused && board.board == nil {
                     pausedCard
                 } else if board.boardUnreachable && board.board == nil {
@@ -200,7 +200,7 @@ public struct HolidayLeaderboardPage: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Nobody on the board yet")
                 .font(.system(size: 12.5, weight: .semibold))
-            Text(board.joined ? "Your score shows here in a moment." : "Join with a festive name and be the first.")
+            Text(board.joined ? "Your score shows here in a moment." : board.kick != nil ? "Nobody has joined yet." : "Join with a festive name and be the first.")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
         }
         .padding(12)

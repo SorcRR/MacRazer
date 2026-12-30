@@ -585,6 +585,22 @@ case "render-leaderboard":
     writeHostedPNG(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth, height: args.contains("short") ? 560 : 760),
                    look: renderLook(args), to: outputPath(args.dropFirst(), default: "leaderboard-preview.png"))
 
+case "render-coal":
+    _ = NSApplication.shared
+    // The coal notice, or with `page` the leaderboard page after a kick; `form`, `sent` and
+    // `failed` put the message form over it. Needs `MACRAZER_HOLIDAY_LEADERBOARD=mock` and a
+    // season date in `MACRAZER_HOLIDAY_DATE`.
+    HolidayLeaderboard.shared.previewKick()
+    let appealNote = "I just have a very fast mouse."
+    if args.contains("form") { HolidayAppeal.shared.preview(.idle, note: appealNote) }
+    if args.contains("sent") { HolidayAppeal.shared.preview(.sent, note: "") }
+    if args.contains("failed") { HolidayAppeal.shared.preview(.failed(busy: false), note: appealNote) }
+    let coalPage = args.contains("page")
+        ? AnyView(HolidayLeaderboardPage(onBack: {}).frame(width: PopoverLayout.oneColumnWidth, height: 560))
+        : AnyView(HolidayCoalNotice().padding(12).frame(width: PopoverLayout.oneColumnWidth, height: 560, alignment: .top))
+    writeHostedPNG(coalPage.holidayAppealModal(), look: renderLook(args),
+                   to: outputPath(args.dropFirst(), default: "coal-preview.png"))
+
 case "render-presents":
     _ = NSApplication.shared
     // The presents window. Set `MACRAZER_HOLIDAY_DATE` (Dec 24 to 26 for the boxes),

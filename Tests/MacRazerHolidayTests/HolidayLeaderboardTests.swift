@@ -737,6 +737,162 @@ final class HolidayLeaderboardTests: XCTestCase {
         await parts.board.sync()
         XCTAssertNil(parts.board.name)
     }
+
+    // MARK: Kicked off the board
+
+    private func caughtOne(_ parts: Parts) {
+        let spot = UUID()
+        parts.game.register(spot, surface: .popover)
+        parts.game.caught(parts.game.forcePeek(.santa, spot: spot).id)
+    }
+
+    func testAKickTakesYouOffAndShowsTheCoalOnce() async {
+        let source = FakeSource()
+        let parts = make(source)
+        await parts.board.join(as: "Jolly Sprout")
+        caughtOne(parts)
+        source.scoreError = .kicked(coal: true)
+        await parts.board.sync()
+        XCTAssertNil(parts.board.name)
+        XCTAssertEqual(parts.board.kick, HolidayKick(coal: true, name: "Jolly Sprout"))
+        XCTAssertTrue(parts.board.showsCoalNotice)
+        XCTAssertFalse(parts.board.showsJoinNudge)
+        XCTAssertGreaterThan(parts.game.score, 0, "The score on this Mac stays")
+
+        let again = make(source, holiday: holiday()).board
+        XCTAssertTrue(again.showsCoalNotice, "Still waiting after a relaunch")
+        again.dismissCoalNotice()
+        let later = make(source, holiday: holiday()).board
+        XCTAssertFalse(later.showsCoalNotice, "Once is enough")
+        XCTAssertEqual(later.kick?.name, "Jolly Sprout", "The page still says so")
+    }
+
+    func testAKickWithoutCoalShowsNoNotice() async {
+        let source = FakeSource()
+        source.joinError = .kicked(coal: false)
+        let parts = make(source)
+        let joined = await parts.board.join(as: "Jolly Sprout")
+        XCTAssertFalse(joined)
+        XCTAssertFalse(parts.board.showsCoalNotice)
+        XCTAssertEqual(parts.board.kick, HolidayKick(coal: false, name: nil), "Refused after a reinstall: not the name that was kicked")
+        XCTAssertNil(parts.board.problem, "The card says it, not an error under the name")
+    }
+
+    func testBeingLetBackInClearsTheKick() async {
+        let source = FakeSource()
+        source.joinError = .kicked(coal: true)
+        let parts = make(source)
+        await parts.board.join(as: "Jolly Sprout")
+        parts.board.dismissCoalNotice()
+
+        var out = HolidayBoard(playerCount: 3)
+        out.kickedWithCoal = true
+        source.board = out
+        await parts.board.refreshNow()
+        XCTAssertNotNil(parts.board.kick)
+        XCTAssertNotNil(source.boardScoreSent, "A kicked Mac asks with its key, or it would never hear")
+
+        source.boardFails = true
+        await parts.board.refreshNow()
+        XCTAssertNotNil(parts.board.kick, "No answer isn't a yes")
+
+        source.boardFails = false
+        source.board = nil
+        source.joinError = nil
+        await parts.board.refreshNow()
+        XCTAssertNil(parts.board.kick)
+        XCTAssertNil(make(source, holiday: holiday()).board.kick)
+        let joined = await parts.board.join(as: "Jolly Sprout")
+        XCTAssertTrue(joined)
+    }
+
+    func testAKickEndsWithTheSeason() async {
+        let source = FakeSource()
+        source.joinError = .kicked(coal: true)
+        let parts = make(source)
+        await parts.board.join(as: "Jolly Sprout")
+        at(2027, 12, 1)
+        parts.holiday.refresh()
+        XCTAssertNil(parts.board.kick)
+        XCTAssertFalse(parts.board.showsCoalNotice)
+    }
+
+    func testTheClientTellsAKickFromADeletedRow() async throws {
+        var replies: [(Int, String)] = [
+            (404, #"{"ok":false,"error":"not_joined","kicked":true,"coal":true}"#),
+            (404, #"{"ok":false,"error":"not_joined"}"#),
+            (200, #"{"ok":true,"season":2026,"open":true,"playerCount":12,"top":[],"you":null,"kicked":true,"coal":false}"#),
+        ]
+        let client = HolidaySantaClient(base: URL(string: "https://reports.example")!, key: String(repeating: "a", count: 64)) { request in
+            let (status, body) = replies.removeFirst()
+            return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+        }
+        for expected in [HolidaySantaError.kicked(coal: true), .notJoined] {
+            do {
+                _ = try await client.score([.santa: 1])
+                XCTFail("Should be refused")
+            } catch { XCTAssertEqual(error as? HolidaySantaError, expected) }
+        }
+        let board = try await client.board(you: HolidayPlayer(id: "you", name: "x", score: 0, counts: [:], gifts: [], isYou: true))
+        XCTAssertEqual(board.kickedWithCoal, false)
+        XCTAssertNil(board.you)
+    }
+
+    // MARK: "I didn't cheat"
+
+    private func appeal(status: Int, sent: @escaping (URLRequest) -> Void) async -> (HolidayAppeal, HolidayLeaderboard) {
+        let source = FakeSource()
+        let parts = make(source)
+        await parts.board.join(as: "Jolly Sprout")
+        caughtOne(parts)
+        source.scoreError = .kicked(coal: true)
+        await parts.board.sync()
+        let appeal = HolidayAppeal(holiday: parts.holiday, leaderboard: parts.board)
+        appeal.configure(base: URL(string: "https://reports.example"), appVersion: "0.17.0", contactEmail: "me@example.com") { request in
+            sent(request)
+            return (Data(), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+        }
+        return (appeal, parts.board)
+    }
+
+    func testAnAppealGoesOutWithTheBoardName() async throws {
+        var requests: [URLRequest] = []
+        let (appeal, board) = await appeal(status: 200) { requests.append($0) }
+        appeal.open()
+        XCTAssertFalse(appeal.canSend, "Nothing written yet")
+        await appeal.sendNote()
+        XCTAssertTrue(requests.isEmpty)
+        appeal.note = "  I have a fast mouse.\nReally. "
+        appeal.replyEmail = "nope"
+        XCTAssertFalse(appeal.canSend)
+        appeal.replyEmail = "sprout@example.com"
+        await appeal.sendNote()
+        XCTAssertEqual(appeal.sendState, .sent)
+        XCTAssertFalse(board.showsCoalNotice, "Answered")
+        XCTAssertTrue(appeal.isOpen, "The thank-you shows")
+        appeal.popoverClosed()
+        XCTAssertFalse(appeal.isOpen)
+        XCTAssertEqual(requests.first?.url?.path, "/v1/holiday-feedback")
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(requests.first?.httpBody)) as? NSDictionary)
+        XCTAssertEqual(json, ["schema": 1, "season": 2026, "appVersion": "0.17.0", "name": "Jolly Sprout",
+                              "appeal": "I have a fast mouse.\nReally.", "replyEmail": "sprout@example.com"])
+        appeal.open()
+        XCTAssertEqual(appeal.sendState, .idle)
+        XCTAssertEqual(appeal.note, "")
+    }
+
+    func testAFailedAppealKeepsTheWordsAndTheNotice() async {
+        let (appeal, board) = await appeal(status: 502) { _ in }
+        appeal.open()
+        appeal.note = "It wasn't me."
+        await appeal.sendNote()
+        XCTAssertEqual(appeal.sendState, .failed(busy: false))
+        appeal.popoverClosed()
+        XCTAssertTrue(appeal.isOpen, "Still there after a trip to Mail")
+        XCTAssertEqual(appeal.note, "It wasn't me.")
+        XCTAssertTrue(board.showsCoalNotice)
+        XCTAssertTrue(appeal.mailURL?.absoluteString.contains("Jolly%20Sprout") == true)
+    }
 }
 
 /// A Worker that remembers what it was asked.

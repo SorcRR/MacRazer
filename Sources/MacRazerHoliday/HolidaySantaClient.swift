@@ -23,6 +23,9 @@ public enum HolidaySantaError: Error, Equatable, Sendable {
     case badName
     case seasonClosed
     case notJoined
+    /// Taken off the board from the admin page: this Mac can't join again this season. `coal`
+    /// shows the "Cheaters get the coal" notice.
+    case kicked(coal: Bool)
     case notChristmas
     /// Too many requests, or the day's limit: try again later.
     case busy
@@ -101,6 +104,8 @@ final class HolidaySantaClient: HolidayBoardSource {
         }
         let top = (reply["players"] as? [[String: Any]] ?? []).compactMap { Self.player($0, isYou: false) }
         var board = HolidayBoard(playerCount: reply["playerCount"] as? Int ?? 0, top: top, you: nil, yourRank: nil)
+        // Only an answer to this Mac's own key says so.
+        if you != nil, reply["kicked"] as? Bool == true { board.kickedWithCoal = reply["coal"] as? Bool == true }
         if let row = reply["you"] as? [String: Any], var me = Self.player(row, isYou: true) {
             board.yourRank = row["rank"] as? Int
             // Your own row on the board is you too.
@@ -146,6 +151,8 @@ final class HolidaySantaClient: HolidayBoardSource {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if (200..<300).contains(status) { return json }
+        // A kick is a 404 "not_joined" with more in it, so apps from before it leave the board too.
+        if status == 404, json["kicked"] as? Bool == true { throw HolidaySantaError.kicked(coal: json["coal"] as? Bool == true) }
         throw Self.error(status: status, code: json["error"] as? String)
     }
 
@@ -185,6 +192,8 @@ final class HolidaySantaClient: HolidayBoardSource {
 @MainActor
 final class HolidayMockBoard: HolidayBoardSource {
     let players: Int
+    /// Answers as if this Mac was kicked, with the coal. For still renders.
+    var kicked = false
     private var joinedName: String?
     private var stored: [HolidayCharacter: Int] = [:]
 
@@ -204,7 +213,12 @@ final class HolidayMockBoard: HolidayBoardSource {
 
     func presents(opened: Set<Int>) async throws -> HolidayPresentsReply { throw HolidaySantaError.notChristmas }
 
-    func board(you: HolidayPlayer?) async throws -> HolidayBoard { make(you: you) }
+    func board(you: HolidayPlayer?) async throws -> HolidayBoard {
+        guard kicked else { return make(you: you) }
+        var board = make(you: nil)
+        board.kickedWithCoal = true
+        return board
+    }
 
     func make(you: HolidayPlayer?) -> HolidayBoard {
         var rng = SeededRandom(seed: 2026)

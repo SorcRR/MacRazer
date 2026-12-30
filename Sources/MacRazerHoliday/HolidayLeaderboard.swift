@@ -38,6 +38,16 @@ public struct HolidayBoard: Equatable, Sendable {
     public var top: [HolidayPlayer] = []
     public var you: HolidayPlayer?
     public var yourRank: Int?
+    /// Set when this Mac was kicked off the board: whether its app shows the coal notice.
+    public var kickedWithCoal: Bool?
+}
+
+/// This Mac was taken off the season's board from the admin page and can't join again.
+public struct HolidayKick: Equatable, Sendable {
+    /// Whether to say so with the coal notice, or only on the leaderboard page.
+    public var coal: Bool
+    /// The name it played under, for a message about it. Nil if not known any more.
+    public var name: String?
 }
 
 /// The Santa leaderboard: opt in with a festive name, see the top of the board and your own
@@ -58,6 +68,10 @@ public final class HolidayLeaderboard: ObservableObject {
 
     /// The name you play under, once joined. Per season.
     @Published public private(set) var name: String?
+    /// Taken off the board for the season, until the Worker says otherwise. Per season.
+    @Published public private(set) var kick: HolidayKick?
+    /// "Fair enough" on the coal notice, or a message sent from it: it never shows again.
+    @Published private var coalSeen = false
     /// The name offered on the join card.
     @Published public var suggestedName: String
     @Published public private(set) var board: HolidayBoard?
@@ -136,7 +150,38 @@ public final class HolidayLeaderboard: ObservableObject {
 
     /// The one-time card after the first catch that asks to join. Gone once joined, or after
     /// Join or Not now on it, for the rest of the season.
-    public var showsJoinNudge: Bool { isAvailable && !joined && game.score > 0 && !joinNudgeDone }
+    public var showsJoinNudge: Bool { isAvailable && !joined && kick == nil && game.score > 0 && !joinNudgeDone }
+
+    /// The "Cheaters get the coal" card in the popover, once.
+    public var showsCoalNotice: Bool { isAvailable && kick?.coal == true && !coalSeen }
+
+    public func dismissCoalNotice() {
+        coalSeen = true
+        holiday.setStored(true, "leaderboard.coalSeen")
+    }
+
+    /// The Worker says this Mac is off the board. The score and the game stay as they are.
+    /// A name it just refused in a join isn't the one that was kicked, so it isn't kept.
+    private func kicked(coal: Bool) {
+        let known = name ?? kick?.name
+        if name != nil {
+            name = nil
+            holiday.removeStored("leaderboard.name")
+            forgetPresentsSent()
+        }
+        guard kick != HolidayKick(coal: coal, name: known) else { return }
+        kick = HolidayKick(coal: coal, name: known)
+        holiday.setStored(coal, "leaderboard.kicked")
+        if let known { holiday.setStored(known, "leaderboard.kickedName") }
+    }
+
+    /// Let back in: joining works again, and another kick would show its notice again.
+    private func forgetKick() {
+        guard kick != nil else { return }
+        kick = nil
+        coalSeen = false
+        for key in ["kicked", "kickedName", "coalSeen"] { holiday.removeStored("leaderboard.\(key)") }
+    }
 
     /// Join or Not now on the card after the first catch. Per season.
     @Published public private(set) var joinNudgeDone = false
@@ -246,6 +291,7 @@ public final class HolidayLeaderboard: ObservableObject {
             // Taken, so the board isn't paused any more.
             pausedAt = nil
             paused = false
+            forgetKick()
             name = reply.name
             holiday.setStored(reply.name, "leaderboard.name")
             game.adopt(reply.counts)
@@ -256,6 +302,10 @@ public final class HolidayLeaderboard: ObservableObject {
             return true
         } catch {
             if wasLeaving { holiday.setStored(true, "leaderboard.leaving") }
+            if case HolidaySantaError.kicked(let coal) = error {
+                kicked(coal: coal)
+                return false
+            }
             problem = Self.words(for: error as? HolidaySantaError ?? .unavailable)
             return false
         }
@@ -284,7 +334,12 @@ public final class HolidayLeaderboard: ObservableObject {
     func refreshNow() async {
         guard let source, isAvailable else { board = nil; return }
         do {
-            board = try await source.board(you: you)
+            // Kicked, it asks with its key too: that's how it hears it was let back in.
+            let me = you ?? kick.map { HolidayPlayer(id: "you", name: $0.name ?? "", score: 0, counts: [:], gifts: [], isYou: true) }
+            let wasKicked = kick != nil
+            let answer = try await source.board(you: me)
+            board = answer
+            if let coal = answer.kickedWithCoal { kicked(coal: coal) } else if wasKicked { forgetKick() }
             boardUnreachable = false
             paused = false
             pausedAt = nil
@@ -400,6 +455,10 @@ public final class HolidayLeaderboard: ObservableObject {
                 // Paused for traffic: wait the full three hours, not the next tick, and send
                 // no presents either. The score keeps counting here and goes once it's back.
                 pausedOnSend()
+                return
+            } catch HolidaySantaError.kicked(let coal) {
+                kicked(coal: coal)
+                lastSynced = holiday.now()
                 return
             } catch HolidaySantaError.notJoined {
                 // Deleted on the Worker (by the admin): this Mac isn't on the board any more.
@@ -572,6 +631,7 @@ public final class HolidayLeaderboard: ObservableObject {
         case .seasonClosed: "This season's board is closed."
         case .busy: "The leaderboard is busy. Try again in a minute."
         case .paused: "The leaderboard is taking a break. Try again later."
+        case .kicked: "You're off this season's board."
         case .notJoined, .notChristmas, .unavailable: "Couldn't reach the leaderboard. Try again in a moment."
         }
     }
@@ -580,12 +640,23 @@ public final class HolidayLeaderboard: ObservableObject {
         name = holiday.stored(String.self, "leaderboard.name")
         pausedAt = holiday.stored(Date.self, "leaderboard.pausedAt")
         joinNudgeDone = holiday.stored(Bool.self, "leaderboard.joinNudgeDone") == true
+        kick = holiday.stored(Bool.self, "leaderboard.kicked").map {
+            HolidayKick(coal: $0, name: holiday.stored(String.self, "leaderboard.kickedName"))
+        }
+        coalSeen = holiday.stored(Bool.self, "leaderboard.coalSeen") == true
         board = nil
     }
 
     /// For still renders: joined as `name`, with nothing sent.
     public func previewJoin(_ name: String) {
         self.name = name
+        previewBoard()
+    }
+
+    /// For still renders: kicked with the coal, with nothing sent or stored.
+    public func previewKick() {
+        kick = HolidayKick(coal: true, name: "Frosty Gingerbread")
+        (source as? HolidayMockBoard)?.kicked = true
         previewBoard()
     }
 
