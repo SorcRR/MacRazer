@@ -182,7 +182,13 @@ enum RazerAccessories {
               transactionId: 0x3F, effectLed: Razer.zeroLed, brightnessLed: Razer.logoLed,
               effects: LightingEffect.allCases.filter { $0 != .wave },
               untestedEffects: [.breathing, .spectrum, .off]),
-        pad(0x0C06, "Razer Goliathus Chroma 3XL", wave: false),
+        // Goliathus Chroma 3XL, from an in-app report on firmware v1.0 (0.16.0, 2026-12-30, no
+        // credit given): every id answers, and brightness reads on LOGO_LED (ZERO_LED refuses it),
+        // as on the other two. It took and read back both the dim and a red on ZERO_LED, but the
+        // owner saw neither, so it stays untested. SCROLL_LED answers brightness too, and read 0.
+        .init(pid: 0x0C06, name: "Razer Goliathus Chroma 3XL", kind: .mousepad, verified: false,
+              transactionId: 0x3F, effectLed: Razer.zeroLed, brightnessLed: Razer.logoLed,
+              effects: LightingEffect.allCases.filter { $0 != .wave }),
         // Not the original Firefly (0x0C00): OpenRazer drives it with the older standard-matrix
         // commands, which nothing here builds.
 
@@ -216,13 +222,6 @@ enum RazerAccessories {
                                  transactionId: UInt8) -> RazerAccessoryInfo {
         .init(pid: pid, name: name, kind: .keyboard, verified: verified, transactionId: transactionId,
               effectLed: Razer.backlightLed, brightnessLed: Razer.backlightLed)
-    }
-
-    /// An untested pad, exactly as OpenRazer drives it: 0x3F and ZERO_LED for everything.
-    private static func pad(_ pid: Int, _ name: String, wave: Bool = true) -> RazerAccessoryInfo {
-        .init(pid: pid, name: name, kind: .mousepad, verified: false, transactionId: 0x3F,
-              effectLed: Razer.zeroLed, brightnessLed: Razer.zeroLed,
-              effects: LightingEffect.allCases.filter { wave || $0 != .wave })
     }
 
     /// An untested dock, as OpenRazer drives the Thunderbolt 4 one: 0x1F and ZERO_LED.

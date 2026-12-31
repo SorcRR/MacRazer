@@ -6,6 +6,10 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Fixed
+- **Goliathus Chroma 3XL brightness.** MacRazer now sends it to the light the mousepad accepts, as
+  on the other Goliathus pads. It still needs a test from an owner who sees the light change.
+
 ## [0.16.1] — 2026-12-31
 
 ### Added
