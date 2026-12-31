@@ -10,6 +10,10 @@ expect rough edges until 1.0.
 - **Goliathus Chroma 3XL brightness.** MacRazer now sends it to the light the mousepad accepts, as
   on the other Goliathus pads. It still needs a test from an owner who sees the light change.
 
+### Changed
+- **A kinder lump of coal.** The note a player gets when they're taken off the Santa leaderboard no
+  longer calls them a cheater. It says why, and the way to tell me I got it wrong is still there.
+
 ## [0.16.1] — 2026-12-31
 
 ### Added
