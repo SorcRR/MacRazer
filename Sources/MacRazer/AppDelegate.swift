@@ -300,7 +300,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNU
         HolidayWrapUp.shared.configure(base: WorkerEndpoint.base, appVersion: AppInfo.version ?? "",
                                        contactEmail: ProjectLinks.contactEmail, tip: ProjectLinks.tip(from: .holiday),
                                        send: { try await WorkerSession.shared.data(for: $0) })
-        // "I didn't cheat…" on the coal notice: a message to me, sent only when they press Send.
+        // "I caught them myself…" on the coal notice: a message to me, sent only when they press Send.
         HolidayAppeal.shared.configure(base: WorkerEndpoint.base, appVersion: AppInfo.version ?? "",
                                        contactEmail: ProjectLinks.contactEmail,
                                        send: { try await WorkerSession.shared.data(for: $0) })

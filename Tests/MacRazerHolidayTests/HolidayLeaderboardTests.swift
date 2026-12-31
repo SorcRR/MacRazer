@@ -863,7 +863,7 @@ final class HolidayLeaderboardTests: XCTestCase {
         XCTAssertNil(board.you)
     }
 
-    // MARK: "I didn't cheat"
+    // MARK: "I caught them myself"
 
     private func appeal(status: Int, sent: @escaping (URLRequest) -> Void) async -> (HolidayAppeal, HolidayLeaderboard) {
         let source = FakeSource()

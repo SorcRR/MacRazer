@@ -157,7 +157,8 @@ private struct CoalButton: ButtonStyle {
     }
 }
 
-/// "Cheaters get the coal", in the popover: once, for a player taken off the Santa leaderboard.
+/// "Santa left you some coal", in the popover: once, for a player taken off the Santa leaderboard.
+/// It says what the catches looked like and doesn't call anyone a cheater: that's a guess, and it can be wrong.
 /// Behind the app's own notices, like the other holiday ones.
 public struct HolidayCoalNotice: View {
     @ObservedObject private var leaderboard = HolidayLeaderboard.shared
@@ -168,13 +169,13 @@ public struct HolidayCoalNotice: View {
         VStack(alignment: .leading, spacing: 0) {
             HolidayCoalArt(scene: true)
             VStack(alignment: .leading, spacing: 7) {
-                Text("Cheaters get the coal").font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
-                Text("Santa checked your catches twice, and they look like a script's work. "
-                     + "You're off this season's leaderboard.")
+                Text("Santa left you some coal").font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
+                Text("Your catches look like a script's work. It's a clever trick, but the leaderboard is for "
+                     + "catches made by hand, so you're off it this season.")
                 Text("The game still works on this Mac, and so does everything else in MacRazer.")
                 HStack(spacing: 8) {
                     Button("Fair enough") { leaderboard.dismissCoalNotice() }.buttonStyle(CoalButton(filled: true))
-                    Button("I didn't cheat…") { HolidayAppeal.shared.open() }.buttonStyle(CoalButton(filled: false))
+                    Button("I caught them myself…") { HolidayAppeal.shared.open() }.buttonStyle(CoalButton(filled: false))
                 }
                 .padding(.top, 5)
             }
@@ -203,7 +204,7 @@ struct HolidayKickedCard: View {
                 Text("Joining is closed for this Mac until next December. Your catches still count here.")
                     .font(.system(size: 11)).foregroundStyle(coalText)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("I didn't cheat…") { appeal.open() }
+                Button("I caught them myself…") { appeal.open() }
                     .buttonStyle(.plain).font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(HolidayColor.pink)
             }
@@ -216,7 +217,7 @@ struct HolidayKickedCard: View {
     }
 }
 
-/// "I didn't cheat…": a message to me from a kicked player. Goes only when they press Send,
+/// "I caught them myself…": a message to me from a kicked player. Goes only when they press Send,
 /// through the Worker's holiday feedback route, which emails it.
 @MainActor
 public final class HolidayAppeal: ObservableObject {
@@ -323,7 +324,7 @@ public final class HolidayAppeal: ObservableObject {
         parts.scheme = "mailto"
         parts.path = contactEmail
         let name = leaderboard.kick?.name.map { "Board name: \($0)\n\n" } ?? ""
-        parts.queryItems = [URLQueryItem(name: "subject", value: "I didn't cheat"),
+        parts.queryItems = [URLQueryItem(name: "subject", value: "I caught them myself"),
                             URLQueryItem(name: "body", value: name + (message ?? ""))]
         return parts.url
     }
@@ -447,6 +448,6 @@ private struct HolidayAppealModal: ViewModifier {
 }
 
 extension View {
-    /// The message form behind "I didn't cheat…", over the whole popover.
+    /// The message form behind "I caught them myself…", over the whole popover.
     public func holidayAppealModal() -> some View { modifier(HolidayAppealModal()) }
 }

@@ -152,7 +152,7 @@ public final class HolidayLeaderboard: ObservableObject {
     /// Join or Not now on it, for the rest of the season.
     public var showsJoinNudge: Bool { isAvailable && !joined && kick == nil && game.score > 0 && !joinNudgeDone }
 
-    /// The "Cheaters get the coal" card in the popover, once.
+    /// The "Santa left you some coal" card in the popover, once.
     public var showsCoalNotice: Bool { isAvailable && kick?.coal == true && !coalSeen }
 
     public func dismissCoalNotice() {

@@ -24,7 +24,7 @@ public enum HolidaySantaError: Error, Equatable, Sendable {
     case seasonClosed
     case notJoined
     /// Taken off the board from the admin page: this Mac can't join again this season. `coal`
-    /// shows the "Cheaters get the coal" notice.
+    /// shows the "Santa left you some coal" notice.
     case kicked(coal: Bool)
     case notChristmas
     /// Too many requests, or the day's limit: try again later.
