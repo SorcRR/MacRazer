@@ -324,6 +324,8 @@ enum RazerDevices {
         // skipped for a running effect, and DPI because the mouse held one stage.
         // One more (0.15.0, 2026-12-28, no credit given, Razer software running) passed DPI, 800 to
         // 1800 and back, with the trailing bytes zero, and saw the dim. The red was skipped again.
+        // Another (0.16.1, 2026-12-31, no credit given, no Razer software) passed DPI, 2000 to 2100
+        // and back, and saw the dim. The red was skipped for a running effect once more.
         .init(pid: 0x00EC, name: "Razer Basilisk V4 HyperSpeed (Bluetooth)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .bluetooth, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Cobra Pro over Bluetooth (Eduard's report on 0.12.1, 2026-12-06). It advertises as
         // "Cobra Pro" and has Razer's Bluetooth service, as the Cobra HyperSpeed does. The
@@ -669,6 +671,10 @@ enum RazerDevices {
         // One more fail (0.15.0, 2026-12-29, firmware v1.7, slot 1, Razer software running) began on
         // the wave effect at 255. The dim showed, and the red read back as stored on every zone but
         // wasn't seen.
+        // Two more fails (0.16.1, 2026-12-31, slot 1) saw the dim and not the red, which again read
+        // back as stored. One (firmware v1.7) began on spectrum at 85. The other (firmware v1.8,
+        // beside a Mouse Dock, no Razer software) began on a static colour at 255, just as the pass
+        // on v1.8 did. So the effect and level it starts from don't explain the missing red either.
         .init(pid: 0x0088, name: "Razer Basilisk Ultimate (Wireless)", unverified: [.lighting], hasBattery: true, hasLighting: false, maxDPI: 20000, transactionId: 0x1f, matrixTransactionId: 0x1f, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil),
         // Its cable (two in-app reports on 0.9.0, firmware v1.3 and v1.8, no credit given):
         // battery (charging), DPI and stages, and polling passed with 0x1f, and every id
@@ -945,9 +951,11 @@ enum RazerDevices {
         // brightness reads back only on 0x0A (`brightnessReadLed`), which is why the sweep found
         // nothing. Their device test on slot 1 (2026-11-24, a build of #55) dimmed the lights
         // and turned them red, but read 0 on 0x0A before it. On 2026-12-24 60% and 33% each
-        // read back right there, straight after the write. Lighting stays unverified until a
-        // report from this code reads a lit mouse's level before writing anything.
-        .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [.lighting], hasBattery: true, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, brightnessReadLed: Razer.underglowLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, pollingCommand: .basiliskV4HyperSpeed),
+        // read back right there, straight after the write.
+        // A 0.16.1 report (2026-12-31, firmware v1.0, slot 1, no Razer software, no credit given)
+        // settled it: a lit mouse read 85 on 0x0A before anything was written, the owner saw the
+        // dim and the red, and both went back. So lighting is verified.
+        .init(pid: 0x00EA, name: "Razer Basilisk V4 HyperSpeed", unverified: [], hasBattery: true, hasLighting: true, maxDPI: 26000, transactionId: 0x1f, matrixTransactionId: 0x1f, brightnessLed: Razer.zeroLed, brightnessReadLed: Razer.underglowLed, connection: .wirelessDongle, silhouette: .cobra, dischargeCurveModelKey: nil, pollingCommand: .basiliskV4HyperSpeed),
         // Basilisk V4 Pro over the dongle (in-app report, no credit given): battery, DPI and
         // stages, static color and brightness passed with 0x1f. LOGO and SCROLL answer
         // brightness, ZERO and BACKLIGHT return 0x03. The classic polling command answers

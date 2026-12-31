@@ -6,6 +6,10 @@ expect rough edges until 1.0.
 
 ## [Unreleased]
 
+### Added
+- **Basilisk V4 HyperSpeed lighting over the dongle is confirmed.** An owner's test dimmed the lights,
+  turned them red and put them back, so MacRazer no longer asks for a report on it there.
+
 ### Fixed
 - **Goliathus Chroma 3XL brightness.** MacRazer now sends it to the light the mousepad accepts, as
   on the other Goliathus pads. It still needs a test from an owner who sees the light change.
